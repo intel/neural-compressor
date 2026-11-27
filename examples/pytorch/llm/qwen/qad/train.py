@@ -254,6 +254,11 @@ def _normalize_yaml_dict(raw: dict[str, Any], yaml_path: str) -> tuple[dict[str,
         if key not in reserved:
             flat[key] = val
 
+    if "enable_mtp" in flat and "enable_mtp_qad" not in flat:
+        flat["enable_mtp_qad"] = bool(flat.pop("enable_mtp"))
+    if "mix_hidden_states" in flat and "mtp_mix_hidden_states" not in flat:
+        flat["mtp_mix_hidden_states"] = bool(flat.pop("mix_hidden_states"))
+
     if isinstance(raw.get("lora"), dict):
         lora_top = raw["lora"]
         flat["use_lora"] = True
@@ -389,13 +394,22 @@ def run_training(argv: Optional[list[str]] = None) -> QADTrainer:
     if training_args.fsdp and isinstance(training_args.fsdp_config, dict):
         if not training_args.fsdp_config.get("transformer_layer_cls_to_wrap"):
             training_args.fsdp_config["transformer_layer_cls_to_wrap"] = decoder_layer_class_names(student)
+            if hasattr(training_args, "_process_fsdp_args"):
+                training_args.fsdp_plugin_args = training_args._process_fsdp_args()
 
     quant_config = inline_quant or training_args.build_quant_config()
     if quant_config is not None:
+        training_args.apply_algo_overrides(quant_config)
         if training_args.quant_backend and training_args.quant_backend != "auto":
             quant_config.backend = training_args.quant_backend  # type: ignore[assignment]
         if legacy_amax_source or training_args.quantizer_state_path:
             quant_config.quantizer_state_path = None
+
+    mtp_cfg = training_args.build_mtp_config()
+    distill_cfg_preview = training_args.build_distill_config()
+    is_self_teacher = (not model_args.offline_topk_dir) and (
+        distill_cfg_preview.teacher == "self" or distill_cfg_preview.teacher_device == "self"
+    )
 
     lora_cfg: Optional[dict[str, Any]] = None
     if model_args.use_lora:
@@ -431,6 +445,12 @@ def run_training(argv: Optional[list[str]] = None) -> QADTrainer:
             quant_config,
             lora_config=lora_cfg,
             lora_merge_before_quant=training_args.lora_merge_before_quant,
+            fused_lora_qdq=training_args.fused_lora_qdq,
+            use_loftq=training_args.use_loftq,
+            loftq_mode=training_args.loftq_mode,
+            self_teacher=is_self_teacher,
+            mtp_config=mtp_cfg,
+            checkpoint_path=None if model_args.tiny else model_args.model_name_or_path,
         )
         if legacy_amax_source:
             import importlib.util
@@ -503,6 +523,7 @@ def run_training(argv: Optional[list[str]] = None) -> QADTrainer:
         teacher_model=teacher_model,
         distill_config=distill_cfg,
         quant_config=quant_config,
+        mtp_config=mtp_cfg,
         calib_batches=training_args.calib_batches,
         quantizer_state_path=training_args.quantizer_state_path,
         train_dataset=train_dataset,
@@ -515,9 +536,11 @@ def run_training(argv: Optional[list[str]] = None) -> QADTrainer:
     if save_strat != "no" or training_args.export_dir:
         trainer.save_model(training_args.output_dir)
 
-    if training_args.export_dir and trainer.args.should_save and not model_args.tiny:
+    if training_args.export_dir and not model_args.tiny:
+        from neural_compressor.torch.algorithms.fake_quant.trainer import unwrap_model
+
         export_hf_checkpoint(
-            training_args.output_dir,
+            unwrap_model(trainer.model),
             training_args.export_dir,
             export_format="bf16" if training_args.export_format in ("bf16", "bf16_qdq") else "compressed_tensors",
             quant_config=quant_config,
@@ -529,8 +552,6 @@ def run_training(argv: Optional[list[str]] = None) -> QADTrainer:
 
 
 if __name__ == "__main__":
-    try:
-        run_training()
-    finally:
-        if dist.is_available() and dist.is_initialized():
-            dist.destroy_process_group()
+    run_training()
+    if dist.is_available() and dist.is_initialized():
+        dist.destroy_process_group()

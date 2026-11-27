@@ -64,6 +64,10 @@ class QuantizerConfig:
         amax: Optional[float] = None,
         *,
         scheme: Optional[Literal["dynamic", "static"]] = None,
+        learnable_amax: bool = False,
+        lwc: bool = False,
+        lwc_init: float = 4.0,
+        hadamard_block_size: Optional[int] = None,
     ) -> None:
         if isinstance(format, str) and format in ("fp8_static", "fp8_e4m3_static"):
             format = FP8_E4M3
@@ -80,11 +84,21 @@ class QuantizerConfig:
         self.observer: ObserverName = observer
         self.backend: QuantBackendName = backend
         self.amax: Optional[float] = float(amax) if amax is not None else None
+        self.learnable_amax: bool = bool(learnable_amax)
+        self.lwc: bool = bool(lwc)
+        self.lwc_init: float = float(lwc_init)
+        self.hadamard_block_size: Optional[int] = int(hadamard_block_size) if hadamard_block_size is not None else None
 
         if self.enabled and not self.dynamic and not self.format.supports_static:
             raise ValueError(
                 f"Format {self.format.name!r} supports only dynamic block-scaled quantization; set dynamic=True"
             )
+        if self.learnable_amax and self.dynamic:
+            raise ValueError("learnable_amax=True requires a static quantizer (dynamic=False)")
+        if self.hadamard_block_size is not None and (
+            self.hadamard_block_size <= 0 or (self.hadamard_block_size & (self.hadamard_block_size - 1)) != 0
+        ):
+            raise ValueError(f"hadamard_block_size must be a positive power of two, got {self.hadamard_block_size}")
         if self.amax is not None and self.amax < 0:
             raise ValueError(f"amax must be non-negative, got {self.amax}")
 
@@ -137,6 +151,13 @@ class QuantizerConfig:
         if self.amax is not None:
             payload["amax"] = self.amax
             payload["amax_hex"] = float(self.amax).hex()
+        if self.learnable_amax:
+            payload["learnable_amax"] = True
+        if self.lwc:
+            payload["lwc"] = True
+            payload["lwc_init"] = self.lwc_init
+        if self.hadamard_block_size is not None:
+            payload["hadamard_block_size"] = self.hadamard_block_size
         return payload
 
     @classmethod
@@ -154,6 +175,10 @@ class QuantizerConfig:
             backend=payload.get("backend", default_backend),
             amax=amax_val,
             scheme=payload.get("scheme"),
+            learnable_amax=bool(payload.get("learnable_amax", False)),
+            lwc=bool(payload.get("lwc", False)),
+            lwc_init=float(payload.get("lwc_init", 4.0)),
+            hadamard_block_size=payload.get("hadamard_block_size"),
         )
 
     def __eq__(self, other: object) -> bool:
@@ -166,6 +191,10 @@ class QuantizerConfig:
             and self.observer == other.observer
             and self.backend == other.backend
             and self.amax == other.amax
+            and self.learnable_amax == other.learnable_amax
+            and self.lwc == other.lwc
+            and self.lwc_init == other.lwc_init
+            and self.hadamard_block_size == other.hadamard_block_size
         )
 
     def __repr__(self) -> str:
@@ -174,6 +203,12 @@ class QuantizerConfig:
         parts = [f"format={self.format.name!r}", f"dynamic={self.dynamic}"]
         if self.amax is not None:
             parts.append(f"amax={self.amax:.6g}")
+        if self.learnable_amax:
+            parts.append("learnable_amax=True")
+        if self.lwc:
+            parts.append("lwc=True")
+        if self.hadamard_block_size is not None:
+            parts.append(f"hadamard_block_size={self.hadamard_block_size}")
         if self.backend != "auto":
             parts.append(f"backend={self.backend!r}")
         return f"QuantizerConfig({', '.join(parts)})"
@@ -429,6 +464,10 @@ class FakeQuantConfig(BaseConfig):
         quantizer_state_path: Optional[Union[str, Path]] = None,
         *,
         fp8_router: bool = False,
+        quantize_mtp: bool = False,
+        lwc: bool = False,
+        learnable_amax: bool = False,
+        hadamard_block_size: Optional[int] = None,
         backend: QuantBackendName = "auto",
     ) -> "FakeQuantConfig":
         """Hybrid MXFP4 + Static FP8 E4M3 recipe for Qwen3.5 dense & MoE Gated-DeltaNet models.
@@ -437,14 +476,16 @@ class FakeQuantConfig(BaseConfig):
         * Full self-attention (``q/k/v/o_proj``) & Gated DeltaNet main projections
           (``in_proj_qkv``, ``in_proj_z``, ``out_proj``): Static FP8 E4M3.
         * Sensitive DeltaNet decay/beta projections (``in_proj_a``, ``in_proj_b``), ``conv1d``,
-          vision tower (``visual``), MTP modules, embeddings, and ``lm_head``: kept in BF16.
+          vision tower (``visual``), embeddings, and ``lm_head``: kept in BF16.
+        * MTP module: kept in BF16 by default; when ``quantize_mtp=True``, ``mtp.layers.*`` follows
+          backbone MXFP4+FP8 rules while ``mtp.fc`` remains strictly BF16 (matching vLLM #38650).
         * MoE routers (``mlp.gate``): BF16 by default, or static FP8 when ``fp8_router=True``.
         """
         ignore = [
             "lm_head",
             "re:.*embed.*",
             "re:.*visual.*",
-            "re:.*mtp.*",
+            r"re:.*mtp\.fc.*" if quantize_mtp else "re:.*mtp.*",
             r"re:.*linear_attn\.in_proj_(a|b|ba)$",
             "re:.*conv1d.*",
         ]
@@ -453,6 +494,32 @@ class FakeQuantConfig(BaseConfig):
         else:
             ignore.append(r"re:.*mlp\.shared_expert_gate$")
 
+        mlp_w_cfg = QuantizerConfig(
+            format="mxfp4",
+            dynamic=True,
+            lwc=lwc,
+            hadamard_block_size=hadamard_block_size,
+            backend=backend,
+        )
+        mlp_in_cfg = QuantizerConfig(
+            format="mxfp4",
+            dynamic=True,
+            hadamard_block_size=hadamard_block_size,
+            backend=backend,
+        )
+        attn_w_cfg = QuantizerConfig(
+            format="fp8_static",
+            dynamic=False,
+            learnable_amax=learnable_amax,
+            backend=backend,
+        )
+        attn_in_cfg = QuantizerConfig(
+            format="fp8_static",
+            dynamic=False,
+            learnable_amax=learnable_amax,
+            backend=backend,
+        )
+
         groups = [
             QuantSchemeRule(
                 targets=[
@@ -460,24 +527,24 @@ class FakeQuantConfig(BaseConfig):
                     r"re:.*mlp\.(experts|shared_expert).*(gate|up|down|gate_up)_proj$",
                     r"re:.*mlp\.(gate|up|down|gate_up)_proj$",
                 ],
-                weights="mxfp4",
-                input_activations="mxfp4",
+                weights=mlp_w_cfg,
+                input_activations=mlp_in_cfg,
             ),
             QuantSchemeRule(
                 targets=[
                     r"re:.*self_attn\.(q|k|v|o|qkv)_proj$",
                     r"re:.*linear_attn\.(in_proj_qkvz?|in_proj_z|out_proj)$",
                 ],
-                weights="fp8_static",
-                input_activations="fp8_static",
+                weights=attn_w_cfg,
+                input_activations=attn_in_cfg,
             ),
         ]
         if fp8_router:
             groups.append(
                 QuantSchemeRule(
                     targets=[r"re:.*mlp\.gate$"],
-                    weights="fp8_static",
-                    input_activations="fp8_static",
+                    weights=attn_w_cfg,
+                    input_activations=attn_in_cfg,
                 )
             )
         return cls(
@@ -488,6 +555,63 @@ class FakeQuantConfig(BaseConfig):
         )
 
     mxfp4_fp8_hybrid = qwen3_5_mxfp4_hybrid
+
+    @classmethod
+    def vlm_mxfp4_fp8_hybrid(
+        cls,
+        quantizer_state_path: Optional[Union[str, Path]] = None,
+        *,
+        quantize_vision: bool = False,
+        keep_merger_bf16: bool = True,
+        quantize_mtp: bool = False,
+        fp8_router: bool = False,
+        lwc: bool = False,
+        learnable_amax: bool = False,
+        hadamard_block_size: Optional[int] = None,
+        backend: QuantBackendName = "auto",
+    ) -> "FakeQuantConfig":
+        """Multimodal VLM QAD preset for Qwen3.5 / Qwen3.6 / Qwen3.8 VLMs (Dense & MoE).
+
+        * Mode A (``quantize_vision=False``): Frozen BF16 ViT + Merger, MXFP4+FP8 LLM backbone.
+        * Mode B (``quantize_vision=True``): Static FP8 E4M3 on ViT transformer blocks
+          (keeping ``patch_embed``, ``pos_embed``, and optionally ``visual.merger`` in BF16)
+          + MXFP4+FP8 LLM backbone.
+        """
+        cfg = cls.qwen3_5_mxfp4_hybrid(
+            quantizer_state_path=quantizer_state_path,
+            fp8_router=fp8_router,
+            quantize_mtp=quantize_mtp,
+            lwc=lwc,
+            learnable_amax=learnable_amax,
+            hadamard_block_size=hadamard_block_size,
+            backend=backend,
+        )
+        if not quantize_vision:
+            return cfg
+
+        cfg.ignore = [pat for pat in cfg.ignore if pat != "re:.*visual.*"]
+        cfg.ignore.append(r"re:.*visual\.(patch_embed|pos_embed|rotary_pos_emb).*")
+        if keep_merger_bf16:
+            cfg.ignore.append(r"re:.*visual\.merger.*")
+        else:
+            cfg.ignore.append(r"re:.*visual\.merger\.norm.*")
+        fp8_vis = QuantizerConfig(
+            format="fp8_static",
+            dynamic=False,
+            learnable_amax=learnable_amax,
+            backend=backend,
+        )
+        vis_targets = [r"re:.*visual\.blocks\.\d+\.(attn|mlp)\..*"]
+        if not keep_merger_bf16:
+            vis_targets.append(r"re:.*visual\.merger\.linear_fc(1|2)$")
+        cfg.config_groups.append(
+            QuantSchemeRule(
+                targets=vis_targets,
+                weights=fp8_vis,
+                input_activations=fp8_vis,
+            )
+        )
+        return cfg
 
     @classmethod
     def nvfp4_fp8_hybrid(
@@ -598,6 +722,7 @@ class FakeQuantConfig(BaseConfig):
                 "mxfp4_fp8_hybrid": cls.mxfp4_fp8_hybrid,
                 "nvfp4_fp8_hybrid": cls.nvfp4_fp8_hybrid,
                 "diffusion_mxfp4_fp8_hybrid": cls.diffusion_mxfp4_fp8_hybrid,
+                "vlm_mxfp4_fp8_hybrid": cls.vlm_mxfp4_fp8_hybrid,
             }
             if preset not in preset_factories:
                 raise ValueError(
@@ -610,14 +735,24 @@ class FakeQuantConfig(BaseConfig):
                 "mxfp4_fp8_hybrid",
                 "nvfp4_fp8_hybrid",
                 "diffusion_mxfp4_fp8_hybrid",
+                "vlm_mxfp4_fp8_hybrid",
             ):
                 kwargs["quantizer_state_path"] = q_state
             if "fp8_router" in config_dict and preset in (
                 "qwen3_5_mxfp4_hybrid",
                 "mxfp4_fp8_hybrid",
                 "nvfp4_fp8_hybrid",
+                "vlm_mxfp4_fp8_hybrid",
             ):
                 kwargs["fp8_router"] = bool(config_dict["fp8_router"])
+            for opt_key in ("quantize_mtp", "lwc", "learnable_amax", "hadamard_block_size", "quantize_vision"):
+                if opt_key in config_dict:
+                    if opt_key == "quantize_vision" and preset != "vlm_mxfp4_fp8_hybrid":
+                        continue
+                    if opt_key == "hadamard_block_size" and preset == "vlm_mxfp4_fp8_hybrid":
+                        continue
+                    if preset in ("qwen3_5_mxfp4_hybrid", "mxfp4_fp8_hybrid", "vlm_mxfp4_fp8_hybrid"):
+                        kwargs[opt_key] = config_dict[opt_key]
             cfg = preset_factories[preset](**kwargs)
             if "ignore" in config_dict:
                 cfg.ignore = list(config_dict["ignore"])

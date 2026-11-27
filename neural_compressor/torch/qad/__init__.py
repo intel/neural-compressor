@@ -27,6 +27,15 @@ from .diffusion import (
     DiffusionQADTrainingArguments,
     prepare_diffusion_qad_model,
 )
+from .mtp import (
+    MTPQADConfig,
+    Qwen35NativeMTPModule,
+    attach_native_mtp,
+    compute_mtp_qad_loss,
+    configure_mtp_trainable_parameters,
+    ensure_mtp_quant_config,
+    run_mtp_step,
+)
 from .trainer import QADTrainer, prepare_qad_model
 from .utils import (
     PEAK_BF16,
@@ -42,6 +51,18 @@ from .utils import (
     teacher_placement,
     tflops_and_mfu,
 )
+from .vlm import (
+    VLMQADCollator,
+    VLMQADConfig,
+    VLMQADTrainer,
+    build_vlm_lora_target_regex,
+    build_vlm_quant_config,
+    compute_visual_alignment_loss,
+    configure_vlm_trainable_parameters,
+    locate_visual_merger,
+    locate_visual_module,
+    prepare_vlm_qad_model,
+)
 
 __all__ = [
     "DiffusionQADConfig",
@@ -50,19 +71,36 @@ __all__ = [
     "DistillConfig",
     "DistillationConfig",
     "GradDebugCallback",
+    "MTPQADConfig",
     "PEAK_BF16",
     "QADTrainer",
     "QADTrainingArguments",
+    "Qwen35NativeMTPModule",
     "StopAfterSteps",
+    "VLMQADCollator",
+    "VLMQADConfig",
+    "VLMQADTrainer",
+    "attach_native_mtp",
+    "build_vlm_lora_target_regex",
+    "build_vlm_quant_config",
+    "compute_mtp_qad_loss",
+    "compute_visual_alignment_loss",
+    "configure_mtp_trainable_parameters",
+    "configure_vlm_trainable_parameters",
     "decoder_layer_class_names",
     "device_hardware_name",
+    "ensure_mtp_quant_config",
     "gib",
+    "locate_visual_merger",
+    "locate_visual_module",
     "memory_report",
     "param_counts",
     "per_token_flops",
     "prepare_diffusion_qad_model",
     "prepare_qad_model",
+    "prepare_vlm_qad_model",
     "reset_peak_memory",
+    "run_mtp_step",
     "teacher_placement",
     "tflops_and_mfu",
 ]

@@ -25,7 +25,19 @@ import torch.nn.functional as F
 from transformers import Trainer
 
 from .config import DistillationConfig
-from .losses import full_vocab_kl, topk_kl, topk_kl_from_topk
+from .losses import full_vocab_kl, lk_lambda_from_topk, lk_lambda_topk_loss, topk_kl, topk_kl_from_topk
+
+_MULTIMODAL_FORWARD_KEYS = (
+    "pixel_values",
+    "pixel_values_videos",
+    "image_grid_thw",
+    "video_grid_thw",
+    "mm_token_type_ids",
+    "second_per_grid_ts",
+    "aspect_ratio_ids",
+    "aspect_ratio_mask",
+    "cross_attention_mask",
+)
 
 
 def _unwrap_model(model: Any) -> nn.Module:
@@ -278,12 +290,29 @@ class KDTrainer(Trainer):
         if self.teacher is not None:
             self.teacher = _place_teacher_model(self.teacher, self.distill.teacher_device, self.args.device)
 
+    @staticmethod
+    def _extract_extra_model_kwargs(
+        inputs: dict[str, Any],
+        target_device: Optional[torch.device] = None,
+    ) -> dict[str, Any]:
+        """Collect optional multimodal forward kwargs (e.g. ``pixel_values``, ``image_grid_thw``)."""
+        extra: dict[str, Any] = {}
+        for key in _MULTIMODAL_FORWARD_KEYS:
+            val = inputs.get(key)
+            if val is None:
+                continue
+            if target_device is not None and isinstance(val, torch.Tensor):
+                val = val.to(device=target_device)
+            extra[key] = val
+        return extra
+
     def _extract_last_hidden_state(
         self,
         model: nn.Module,
         input_ids: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.Tensor] = None,
+        extra_model_kwargs: Optional[dict[str, Any]] = None,
     ) -> torch.Tensor:
         """Run the transformer stack through ``model.forward`` and return ``[B, S, H]`` without ``[B, S, V]`` logits."""
         core = _core_pretrained_model(model)
@@ -292,6 +321,8 @@ class KDTrainer(Trainer):
             fwd_kwargs["attention_mask"] = attention_mask
         if position_ids is not None:
             fwd_kwargs["position_ids"] = position_ids
+        if extra_model_kwargs:
+            fwd_kwargs.update(extra_model_kwargs)
 
         # Duck-typed fallback if a custom module provides explicit forward_hidden / logits hooks.
         if hasattr(core, "forward_hidden") and hasattr(core, "logits"):
@@ -375,26 +406,36 @@ class KDTrainer(Trainer):
         has_offline_topk = offline_vals is not None and offline_idx is not None
 
         teacher_hidden: Optional[torch.Tensor] = None
+        extra_student_kwargs = self._extract_extra_model_kwargs(inputs, input_ids.device)
         if need_kd and not has_offline_topk:
             if self.self_teacher:
                 with _self_teacher_context(model):
-                    teacher_hidden = self._extract_last_hidden_state(model, input_ids, attention_mask, position_ids)
+                    teacher_hidden = self._extract_last_hidden_state(
+                        model, input_ids, attention_mask, position_ids, extra_student_kwargs
+                    )
             elif self.teacher is not None:
                 with torch.no_grad():
                     if self.distill.teacher_device == "cpu":
                         t_ids = input_ids.cpu()
                         t_attn = attention_mask.cpu() if attention_mask is not None else None
                         t_pos = position_ids.cpu() if position_ids is not None else None
+                        t_extra = self._extract_extra_model_kwargs(inputs, torch.device("cpu"))
                     else:
                         t_ids, t_attn, t_pos = input_ids, attention_mask, position_ids
-                    teacher_hidden = self._extract_last_hidden_state(self.teacher, t_ids, t_attn, t_pos)
+                        t_extra = extra_student_kwargs
+                    teacher_hidden = self._extract_last_hidden_state(self.teacher, t_ids, t_attn, t_pos, t_extra)
             else:
                 raise ValueError(
                     "Online KD requires `teacher_model` (`nn.Module` or `'self'`), or offline "
                     "`teacher_topk_values` and `teacher_topk_indices` in batch inputs."
                 )
 
-        student_hidden = self._extract_last_hidden_state(model, input_ids, attention_mask, position_ids)
+        student_hidden = self._extract_last_hidden_state(
+            model, input_ids, attention_mask, position_ids, extra_student_kwargs
+        )
+        if getattr(self, "_retain_hidden_for_aux", False):
+            self._last_student_hidden = student_hidden
+            self._last_teacher_hidden = teacher_hidden
 
         seq_len = input_ids.shape[1]
         chunk_size = self.distill.chunk_size or seq_len
@@ -414,9 +455,18 @@ class KDTrainer(Trainer):
                     t_vals = offline_vals[:, start:end].to(device=student_logits.device)
                     t_idx = offline_idx[:, start:end].to(device=student_logits.device, dtype=torch.long)
                     s_vals = torch.gather(student_logits, dim=-1, index=t_idx)
-                    if self.distill.reverse:
-                        s_vals, t_vals = t_vals, s_vals
-                    token_kd = topk_kl_from_topk(s_vals, t_vals, temperature=self.distill.temperature)
+                    if self.distill.loss == "lk_lambda":
+                        token_kd, _ = lk_lambda_from_topk(
+                            s_vals,
+                            t_vals,
+                            temperature=self.distill.temperature,
+                            reverse=self.distill.reverse,
+                            lk_lambda=self.distill.lk_lambda,
+                        )
+                    else:
+                        if self.distill.reverse:
+                            s_vals, t_vals = t_vals, s_vals
+                        token_kd = topk_kl_from_topk(s_vals, t_vals, temperature=self.distill.temperature)
                 else:
                     with torch.no_grad():
                         assert teacher_hidden is not None
@@ -435,6 +485,16 @@ class KDTrainer(Trainer):
                             teacher_logits,
                             temperature=self.distill.temperature,
                             reverse=self.distill.reverse,
+                        )
+                    elif self.distill.loss == "lk_lambda":
+                        eff_k = min(self.distill.top_k, student_logits.shape[-1])
+                        token_kd, _ = lk_lambda_topk_loss(
+                            student_logits,
+                            teacher_logits,
+                            k=eff_k,
+                            temperature=self.distill.temperature,
+                            reverse=self.distill.reverse,
+                            lk_lambda=self.distill.lk_lambda,
                         )
                     else:
                         eff_k = min(self.distill.top_k, student_logits.shape[-1])

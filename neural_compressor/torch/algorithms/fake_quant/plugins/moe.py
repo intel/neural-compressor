@@ -302,8 +302,7 @@ class QuantFusedMoEExperts(nn.Module):
                 qmod.down_input_quantizer,
                 qmod.output_quantizer,
             ):
-                if q.amax is not None:
-                    q.amax = q.amax.to(device=param_device, dtype=torch.float32)
+                q.to(device=param_device)
         return qmod
 
     # ------------------------------------------------------------------
@@ -528,6 +527,12 @@ def attach_moe_expert_lora(
     for mod in model.modules():
         if isinstance(mod, QuantFusedMoEExperts):
             mod.enable_lora(r=r, lora_alpha=lora_alpha, use_rslora=use_rslora, quant_order=quant_order)
+            for sub in mod.modules():
+                if isinstance(sub, TensorQuantizer):
+                    if sub.learnable_amax and isinstance(sub.amax, nn.Parameter):
+                        sub.amax.requires_grad_(True)
+                    if sub.lwc and sub.lwc_alpha is not None:
+                        sub.lwc_alpha.requires_grad_(True)
             count += 1
     return count
 

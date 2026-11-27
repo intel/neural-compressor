@@ -252,7 +252,10 @@ class QATTrainer(Trainer):
         return [
             (name, mod)
             for name, mod in base.named_modules()
-            if isinstance(mod, TensorQuantizer) and mod.is_enabled and not mod.is_dynamic and mod.amax is None
+            if isinstance(mod, TensorQuantizer)
+            and mod.is_enabled
+            and not mod.is_dynamic
+            and not mod.has_calibrated_amax
         ]
 
     def _build_calib_dataloader(self):
@@ -340,16 +343,27 @@ class QATTrainer(Trainer):
         self._ensure_qat_calibrated_and_finalized(resume_from_checkpoint=resume_from_checkpoint)
         return super().train(resume_from_checkpoint=resume_from_checkpoint, *args, **kwargs)
 
-    def _save_quant_artifacts(self, out_dir: Union[str, Path]) -> None:
-        out = Path(out_dir)
-        out.mkdir(parents=True, exist_ok=True)
+    def _save_quant_artifacts(self, out_dir: Union[str, Path], *, should_save: bool = True) -> None:
+        from .save_load import get_quantizer_state_dict
+
         base = unwrap_model(self.model)
-        has_static = any(
-            isinstance(m, TensorQuantizer) and m.is_enabled and not m.is_dynamic and m.amax is not None
+        has_state = any(
+            isinstance(m, TensorQuantizer)
+            and m.is_enabled
+            and ((not m.is_dynamic and m.has_calibrated_amax) or (m.lwc and m.lwc_alpha is not None))
             for m in base.modules()
         )
-        if has_static:
-            save_quantizer_state(base, out / self.QUANTIZER_STATE_FILENAME)
+        # Gather DTensor parameters (learnable_amax / lwc_alpha) collectively across all ranks first.
+        state_payload = get_quantizer_state_dict(base) if has_state else None
+        if not should_save:
+            return
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        if state_payload:
+            payload = {"version": 1, "quantizers": state_payload}
+            (out / self.QUANTIZER_STATE_FILENAME).write_text(
+                json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
         if self.quant_config is not None:
             self.quant_config.to_json_file(out / self.QUANT_CONFIG_FILENAME)
 
@@ -360,7 +374,7 @@ class QATTrainer(Trainer):
                 if self.args.should_save:
                     os.makedirs(out, exist_ok=True)
                     torch.save(self.args, os.path.join(out, "training_args.bin"))
-                    self._save_quant_artifacts(out)
+                self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
                 return
         if self.is_fsdp_enabled and not is_peft_model(self.model):
             dtype = torch.bfloat16 if getattr(self.args, "bf16", False) else None
@@ -368,12 +382,11 @@ class QATTrainer(Trainer):
                 if self.args.should_save:
                     os.makedirs(out, exist_ok=True)
                     torch.save(self.args, os.path.join(out, "training_args.bin"))
-                    self._save_quant_artifacts(out)
+                self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
                 return
 
         super().save_model(output_dir, _internal_call)
-        if self.args.should_save:
-            self._save_quant_artifacts(out)
+        self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
 
 
 @dataclass

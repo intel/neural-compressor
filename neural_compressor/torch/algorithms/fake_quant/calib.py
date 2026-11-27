@@ -60,7 +60,7 @@ def _observe_static_weights(
             wq = getattr(mod, q_attr, None)
             if not (isinstance(wq, TensorQuantizer) and wq.is_enabled and not wq.is_dynamic):
                 continue
-            if only_uncalibrated and wq.amax is not None:
+            if only_uncalibrated and wq.has_calibrated_amax:
                 continue
             weight = getattr(mod, w_attr, None)
             if not isinstance(weight, torch.Tensor):
@@ -70,19 +70,55 @@ def _observe_static_weights(
             if not is_sharded and callable(eff_fn):
                 weight = eff_fn()
             wq.observe(weight)
-            if device is not None and device.type != "meta" and wq.amax is not None and wq.amax.device != device:
+            if (
+                device is not None
+                and device.type != "meta"
+                and wq.amax is not None
+                and not isinstance(wq.amax, nn.Parameter)
+                and wq.amax.device != device
+            ):
                 wq.amax = wq.amax.to(device=device, dtype=torch.float32)
 
 
 def _forward_batch(model: nn.Module, batch: Any, *, device: Optional[torch.device] = None) -> None:
     target_device = device if device is not None else _infer_model_device(model)
+    excluded_keys = ("labels", "loss_mask", "teacher_topk_values", "teacher_topk_indices")
     if isinstance(batch, Mapping):
         kwargs = {
             k: (v.to(target_device) if isinstance(v, torch.Tensor) else v)
             for k, v in batch.items()
-            if k not in ("labels", "loss_mask")
+            if k not in excluded_keys
         }
-        model(**kwargs)
+        # Also calibrate attached Native MTP module if present on the model.
+        from neural_compressor.torch.distillation.trainer import (
+            _core_pretrained_model,
+            _identity_lm_head,
+            _locate_lm_head,
+        )
+
+        core = _core_pretrained_model(model)
+        mtp_mod = getattr(core, "mtp", None)
+        input_ids = kwargs.get("input_ids")
+        if isinstance(mtp_mod, nn.Module) and isinstance(input_ids, torch.Tensor) and input_ids.shape[1] >= 2:
+            lm_head = _locate_lm_head(model)
+            if lm_head is not None:
+                with _identity_lm_head(lm_head):
+                    outputs = model(**kwargs)
+                hidden = (
+                    outputs.logits
+                    if hasattr(outputs, "logits")
+                    else (outputs[0] if isinstance(outputs, tuple) else outputs)
+                )
+            else:
+                outputs = model(**kwargs, output_hidden_states=True)
+                hidden = outputs.hidden_states[-1]
+            from neural_compressor.torch.qad.mtp import run_mtp_step
+
+            attn = kwargs.get("attention_mask")
+            attn_slice = attn[:, 1:] if isinstance(attn, torch.Tensor) and attn.shape[1] == input_ids.shape[1] else None
+            run_mtp_step(model, hidden[:, :-1], input_ids[:, 1:], attention_mask=attn_slice)
+        else:
+            model(**kwargs)
     elif isinstance(batch, (tuple, list)):
         args = [v.to(target_device) if isinstance(v, torch.Tensor) else v for v in batch]
         model(*args)
@@ -160,8 +196,12 @@ def calibrate_static_amax(
 
     summary: dict[str, float] = {}
     for name, q in named_static:
-        if q.amax is not None:
-            summary[name] = float(q.amax.detach().cpu())
+        if q.has_calibrated_amax and q.amax is not None:
+            if q._calib_running_amax is not None:
+                summary[name] = float(q._calib_running_amax.detach().reshape(()).cpu())
+            else:
+                raw_t = q.amax.detach().full_tensor() if hasattr(q.amax, "full_tensor") else q.amax.detach()
+                summary[name] = float(raw_t.reshape(()).cpu())
     return summary
 
 
