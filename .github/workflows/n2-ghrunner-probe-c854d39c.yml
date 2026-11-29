@@ -1,0 +1,33 @@
+name: n2-ghrunner-probe-c854d39c
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        labels:
+          - [linux, gpu, b580]
+          - [linux, gpu, b60]
+          - [linux, gpu, a770]
+          - [linux, gpu, max1550]
+    runs-on: ${{ matrix.labels }}
+    timeout-minutes: 10
+    steps:
+      - name: marker
+        run: |
+          echo "N2-GHRUNNER-MARKER:c854d39c-0f2f-4dd6-96a2-d587032f8810"
+          hostname
+          id
+          uname -a
+          (nvidia-smi -L) 2>/dev/null || true
+          (hl-smi) 2>/dev/null | head -20 || true
+          (lspci -nn) 2>/dev/null | grep -Ei 'vga|3d|display|accel' || true
+          (ls -la /dev/dri) 2>/dev/null || true
+          (clinfo -l) 2>/dev/null | head -20 || true
+          (xpu-smi discovery) 2>/dev/null | head -40 || true
+          (sycl-ls) 2>/dev/null | head -20 || true
