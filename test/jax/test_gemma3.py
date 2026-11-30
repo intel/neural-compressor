@@ -479,6 +479,26 @@ def quantization_dtype():
 
 
 @pytest.fixture(scope="module")
+def gemma_270m_f32():
+    return load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_270m", "float32")
+
+
+@pytest.fixture(scope="module")
+def gemma_270m_f16():
+    return load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_270m", "bfloat16")
+
+
+@pytest.fixture(scope="module")
+def gemma_4b_f32():
+    return load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_4b-v1", "float32")
+
+
+@pytest.fixture(scope="module")
+def gemma_4b_f16():
+    return load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_4b-v1", "bfloat16")
+
+
+@pytest.fixture(scope="module")
 def colva_beach_sq():
     repo_root_path = f"{os.path.dirname(__file__)}/../.."
     image_path = f"{repo_root_path}/examples/jax/keras/vit/colva_beach_sq.jpg"
@@ -503,8 +523,10 @@ def random_string():
     "quantization_dtype=fp8_e4m3-model_dtype=float32-const_vars=False-dynamic=True",
     "quantization_dtype=fp8_e4m3-model_dtype=float32-const_vars=True-dynamic=False",
 )
-def test_text_prompt(dynamic, const_vars, model_dtype, quantization_dtype, random_string, monkeypatch):
-    gemma = load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_270m", model_dtype)
+def test_text_prompt(
+    dynamic, const_vars, model_dtype, quantization_dtype, random_string, monkeypatch, gemma_270m_f32, gemma_270m_f16
+):
+    gemma = gemma_270m_f32 if model_dtype == "float32" else gemma_270m_f16
     num_layers = len(gemma.backbone.transformer_layers)
 
     def calib_fn(model):
@@ -617,8 +639,10 @@ def test_text_prompt_dot_product_attention(dynamic, model_dtype, quantization_dt
     "quantization_dtype=fp8_e4m3-model_dtype=bfloat16-const_vars=True-dynamic=True",
     "quantization_dtype=fp8_e5m2-model_dtype=bfloat16-const_vars=False-dynamic=False",
 )
-def test_image_recognition(dynamic, const_vars, model_dtype, quantization_dtype, colva_beach_sq):
-    gemma = load_model_from_preset(Gemma3CausalLM, "gemma3_instruct_4b-v1", model_dtype)
+def test_image_recognition(
+    dynamic, const_vars, model_dtype, quantization_dtype, colva_beach_sq, gemma_4b_f32, gemma_4b_f16
+):
+    gemma = gemma_4b_f32 if model_dtype == "float32" else gemma_4b_f16
 
     def calib_fn(model):
         _ = model.generate(
@@ -637,7 +661,7 @@ def test_image_recognition(dynamic, const_vars, model_dtype, quantization_dtype,
             const_scale=const_vars,
             const_weight=const_vars,
         )
-        gemma_q = quantize_model(gemma, config)
+        gemma_q = quantize_model(gemma, config, inplace=False)
     else:
         config = StaticQuantConfig(
             weight_dtype=quantization_dtype,
@@ -646,7 +670,7 @@ def test_image_recognition(dynamic, const_vars, model_dtype, quantization_dtype,
             const_scale=const_vars,
             const_weight=const_vars,
         )
-        gemma_q = quantize_model(gemma, config, calib_fn)
+        gemma_q = quantize_model(gemma, config, calib_fn, inplace=False)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         save_path = os.path.join(tmpdir, "gemma3_quantized.keras")
