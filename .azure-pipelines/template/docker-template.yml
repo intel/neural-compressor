@@ -62,7 +62,7 @@ steps:
 
   - ${{ if eq(parameters.imageSource, 'pull') }}:
       - script: |
-          docker pull vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
+          docker pull intel/gaudi-pytorch-installer:1.24.2-481-ptfork-2.13.0-ubuntu24.04
         displayName: "Pull habana docker image"
 
   - script: |
