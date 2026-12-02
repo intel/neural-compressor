@@ -49,8 +49,8 @@ Module Contents
    :type cfgs: dict
    :param op_infos_from_cfgs: dict containing configs that have been parsed for each op.
    :type op_infos_from_cfgs: dict
-   :param output_tensor_ids_op_name: dict containing op names corresponding to 'op_infos_from_cfgs'.
-   :type output_tensor_ids_op_name: dict
+   :param output_tensor_id_op_name: dict containing op names corresponding to 'op_infos_from_cfgs'.
+   :type output_tensor_id_op_name: dict
 
    :returns: quantization configuration for ops.
    :rtype: user_cfg (dict)
