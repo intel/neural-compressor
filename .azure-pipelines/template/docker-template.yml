@@ -78,7 +78,7 @@ steps:
           script: |
             if [[ "${{ parameters.imageSource }}" == "build" ]]; then
                 docker run -dit --disable-content-trust --privileged --name=${{ parameters.containerName }} --shm-size="2g" \
-                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor -v /tf_dataset:/tf_dataset -v /tf_dataset2:/tf_dataset2 \
+                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor -v /data:/data \
                 ${{ parameters.repoName }}:${{ parameters.repoTag }}
             else
                 docker run -dit --disable-content-trust --privileged --name=${{ parameters.containerName }} --shm-size="2g" \

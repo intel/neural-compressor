@@ -7,7 +7,7 @@ import pytest
 
 TMP = tempfile.TemporaryDirectory()
 TMP_PATH = Path(TMP.name)
-MODELS_PATH = os.environ.get("MODELS_PATH", "/tf_dataset/jax")
+MODELS_PATH = os.environ.get("MODELS_PATH", "/data/jax")
 REPO_ROOT_PATH = Path(os.path.dirname(__file__)).resolve().parents[1]
 EXAMPLES_PATH = f"{REPO_ROOT_PATH}/examples/jax/keras"
 # fmt: off
