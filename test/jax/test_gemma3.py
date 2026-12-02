@@ -329,6 +329,7 @@ def test_fp8_cache_with_incomplete_kv_calibration(
         for name in ("q_qdq", "attention_softmax_qdq", "k_qdq", "v_qdq"):
             store = {}
             getattr(attention, name).save_own_variables(store)
+            getattr(restored, name).model_is_during_load = True
             getattr(restored, name).load_own_variables(store)
         attention = restored
 
