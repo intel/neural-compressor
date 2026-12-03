@@ -231,7 +231,7 @@ def cmd_suite_run_finish(args: argparse.Namespace) -> None:
         "expected": len(tasks),
         "runs_finished": state["runs_finished"],
         "runs_total": total,
-        "percent": round(state["runs_finished"] / total * 100, 1) if total else 0.0,
+        "percent": round(state["runs_finished"] / total * 100, 1),
     }
     state["message"] = f"run {args.index}/{total} finished"
     save_state(path, state)

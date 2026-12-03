@@ -120,13 +120,15 @@ def device_hardware_name(device: torch.device | str) -> str:
     if dev.type == "cpu":
         return "cpu"
     backend_mod = getattr(torch, dev.type, None)
-    get_name = getattr(backend_mod, "get_device_name", None) if backend_mod is not None else None
-    if callable(get_name):
-        try:
-            return str(get_name(dev))
-        except Exception:
-            return ""
-    return ""
+    if backend_mod is None:
+        return ""
+    get_name = getattr(backend_mod, "get_device_name", None)
+    if get_name is None or not callable(get_name):
+        return ""
+    try:
+        return str(get_name(dev))
+    except Exception:
+        return ""
 
 
 def memory_report(device: torch.device | str) -> dict:
