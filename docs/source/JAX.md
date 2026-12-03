@@ -51,7 +51,7 @@ def quantize_model(
     """
 ```
 
-Complete usage example: [helloworld.py](../../examples/jax/keras/helloworld.py)
+Complete usage example: [helloworld.py](https://github.com/intel/neural-compressor/blob/main/examples/jax/keras/helloworld.py)
 
 ## Post-Training Static Quantization
 
@@ -109,10 +109,10 @@ per-tensor weight scales, BoolQ accuracy goes from 81.07% to 82.14% with `smooth
 Examples of how to quantize a model and use a pre-quantized model can be found below.
 
 - Usage examples shown on simple Keras model:
-  - [Simple model](../../examples/jax/keras/simple_model/README.md)
+  - [Simple model](https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/simple_model)
 - Examples of quantizing real Keras models using Neural Compressor
-  - [Gemma3](../../examples/jax/keras/gemma/README.md)
-  - [ViT](../../examples/jax/keras/vit/README.md)
+  - [Gemma3](https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/gemma)
+  - [ViT](https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/vit)
 
 ## Backend and Device
 
