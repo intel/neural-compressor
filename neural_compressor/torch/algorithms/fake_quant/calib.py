@@ -15,12 +15,26 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 import torch
 import torch.nn as nn
 
 from .tensor_quantizer import TensorQuantizer
+
+# Sibling linear projections merged into a single GEMM (and single static tensor scale) by vLLM:
+#   - ("q_proj", "k_proj", "v_proj") -> QKVParallelLinear (qkv_proj)
+#   - ("in_proj_qkv", "in_proj_z")   -> Qwen3.5/3.8 GatedDeltaNet (in_proj_qkvz; BF16 in_proj_ba stays separate)
+#   - ("in_proj_b", "in_proj_a")     -> GatedDeltaNet beta/alpha pair (only if both are static-quantized)
+#   - ("gate_proj", "up_proj")       -> MergedColumnParallelLinear (gate_up_proj; no-op for dynamic MXFP4/MXFP8)
+#   - ("w1", "w3")                   -> MoE / Mixtral / DeepSeek gate-up pair
+DEFAULT_VLLM_FUSED_PROJECTION_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("q_proj", "k_proj", "v_proj"),
+    ("in_proj_qkv", "in_proj_z"),
+    ("in_proj_b", "in_proj_a"),
+    ("gate_proj", "up_proj"),
+    ("w1", "w3"),
+)
 
 
 def _iter_named_quantizers(model: nn.Module) -> list[tuple[str, TensorQuantizer]]:
@@ -128,6 +142,80 @@ def _forward_batch(model: nn.Module, batch: Any, *, device: Optional[torch.devic
         raise TypeError(f"Unsupported calibration batch type {type(batch).__name__}")
 
 
+def _read_static_quantizer_amax_fp32(q: TensorQuantizer) -> Optional[torch.Tensor]:
+    if not (q.is_enabled and not q.is_dynamic and q.has_calibrated_amax and q.amax is not None):
+        return None
+    if q._calib_running_amax is not None:
+        return q._calib_running_amax.detach().to(torch.float32).reshape(()).cpu()
+    raw = q.amax.detach()
+    if hasattr(raw, "full_tensor"):
+        raw = raw.full_tensor()
+    return raw.to(torch.float32).reshape(()).cpu()
+
+
+def _write_static_quantizer_amax_fp32(q: TensorQuantizer, value_cpu_fp32: torch.Tensor) -> None:
+    val = value_cpu_fp32.detach().to(torch.float32).reshape(())
+    if q._calib_running_amax is not None:
+        q._calib_running_amax = val.to(
+            device=q._calib_running_amax.device, dtype=torch.float32
+        ).reshape_as(q._calib_running_amax)
+    if isinstance(q.amax, nn.Parameter):
+        raw_param = q.amax.detach()
+        dst = raw_param.to_local() if hasattr(raw_param, "to_local") else q.amax.data
+        if dst.numel() > 0:
+            dst.copy_(val.to(device=dst.device, dtype=dst.dtype).reshape_as(dst))
+    elif q.amax is not None:
+        q.amax = val.to(device=q.amax.device, dtype=torch.float32).reshape_as(q.amax)
+    q._amax_calibrated = True
+
+
+def sync_fused_quantizer_amax(
+    model: nn.Module,
+    *,
+    fused_groups: Sequence[Sequence[str]] = DEFAULT_VLLM_FUSED_PROJECTION_GROUPS,
+) -> dict[str, float]:
+    """Synchronize static ``amax`` buffers across sibling projections fused by vLLM at load time.
+
+    When vLLM loads per-tensor static FP8 / NVFP4 checkpoints, sibling projections such as
+    ``(q_proj, k_proj, v_proj)`` and GatedDeltaNet ``(in_proj_qkv, in_proj_z)`` are concatenated
+    into a single linear kernel sharing ``max(weight_scale)`` and ``max(input_scale)`` (triggering
+    lossy FP8->FP8 re-quantization if sibling scales differ). Taking the exact group ``max`` over
+    enabled static quantizers of the same format eliminates train-to-inference scale mismatch while
+    leaving dynamic block-scaled quantizers (e.g. ``mxfp4``) and unquantized BF16 layers
+    (e.g. ``in_proj_a``, ``in_proj_b``) untouched.
+    """
+    synced: dict[str, float] = {}
+    for mod_name, parent in model.named_modules():
+        for group in fused_groups:
+            children = [
+                (attr, getattr(parent, attr, None))
+                for attr in group
+                if isinstance(getattr(parent, attr, None), nn.Module)
+            ]
+            if len(children) < 2:
+                continue
+            for slot in ("weight_quantizer", "input_quantizer"):
+                by_format: dict[str, list[tuple[str, TensorQuantizer, torch.Tensor]]] = {}
+                for attr, child in children:
+                    q = getattr(child, slot, None)
+                    if not isinstance(q, TensorQuantizer):
+                        continue
+                    val = _read_static_quantizer_amax_fp32(q)
+                    if val is None:
+                        continue
+                    q_name = f"{mod_name}.{attr}.{slot}" if mod_name else f"{attr}.{slot}"
+                    by_format.setdefault(q.format.name, []).append((q_name, q, val))
+                for bucket in by_format.values():
+                    if len(bucket) < 2:
+                        continue
+                    group_max = torch.stack([item[2] for item in bucket]).amax()
+                    max_float = float(group_max.item())
+                    for q_name, q, _ in bucket:
+                        _write_static_quantizer_amax_fp32(q, group_max)
+                        synced[q_name] = max_float
+    return synced
+
+
 def calibrate_static_amax(
     model: nn.Module,
     calib_fn: Optional[Callable[[nn.Module], Any]] = None,
@@ -135,6 +223,7 @@ def calibrate_static_amax(
     dataloader: Optional[Iterable[Any]] = None,
     num_batches: Optional[int] = None,
     distributed_sync: bool = True,
+    sync_fused_amax: bool = True,
     device: Optional[torch.device] = None,
 ) -> dict[str, float]:
     """Calibrate all enabled static :class:`TensorQuantizer` modules in ``model``.
@@ -144,7 +233,8 @@ def calibrate_static_amax(
     (matching ModelOpt ``enable_stats_collection``) so static activation quantizers observe clean
     reference activations, then re-enabled upon completion. Static weight quantizers are also
     observed directly so MoE experts unvisited by small calibration sets still acquire valid
-    weight ``amax`` buffers.
+    weight ``amax`` buffers. When ``sync_fused_amax=True`` (default), sibling static quantizers
+    packed together by vLLM (e.g. ``q/k/v_proj``, ``in_proj_qkv/z``) share their group max ``amax``.
     """
     if (calib_fn is None) == (dataloader is None):
         raise ValueError("Provide exactly one of `calib_fn` or `dataloader` to calibrate_static_amax().")
@@ -194,6 +284,9 @@ def calibrate_static_amax(
         for _, q in named_static:
             q.sync_amax_across_distributed()
 
+    if sync_fused_amax:
+        sync_fused_quantizer_amax(model)
+
     summary: dict[str, float] = {}
     for name, q in named_static:
         if q.has_calibrated_amax and q.amax is not None:
@@ -211,6 +304,7 @@ def calibrate(
     run_args: tuple[Any, ...] = (),
     *,
     distributed: bool = True,
+    sync_fused_amax: bool = True,
 ) -> dict[str, float]:
     """INC ``quantize(..., run_fn=..., run_args=...)`` compatible calibration entry point."""
     args = run_args if isinstance(run_args, tuple) else (run_args,)
@@ -218,10 +312,13 @@ def calibrate(
         model,
         calib_fn=lambda m: run_fn(m, *args),
         distributed_sync=distributed,
+        sync_fused_amax=sync_fused_amax,
     )
 
 
 __all__ = [
+    "DEFAULT_VLLM_FUSED_PROJECTION_GROUPS",
     "calibrate",
     "calibrate_static_amax",
+    "sync_fused_quantizer_amax",
 ]

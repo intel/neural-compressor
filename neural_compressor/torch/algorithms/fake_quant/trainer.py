@@ -222,10 +222,14 @@ class QATTrainer(Trainer):
         quant_config: Optional[FakeQuantConfig] = None,
         calib_batches: int = 0,
         quantizer_state_path: Optional[Union[str, Path]] = None,
+        sync_fused_amax: Optional[bool] = None,
         **kwargs,
     ) -> None:
         if calib_batches < 0:
             raise ValueError(f"calib_batches must be >= 0, got {calib_batches}")
+        resolved_sync_fused_amax = (
+            bool(getattr(args, "sync_fused_amax", True)) if sync_fused_amax is None else bool(sync_fused_amax)
+        )
 
         if isinstance(model, nn.Module):
             ensure_peft_gradient_checkpointing_delegation(model)
@@ -245,6 +249,7 @@ class QATTrainer(Trainer):
         super().__init__(model=model, args=args, *pos_args, **kwargs)
         self.quant_config: Optional[FakeQuantConfig] = resolved_quant_cfg
         self.calib_batches: int = int(calib_batches)
+        self.sync_fused_amax: bool = resolved_sync_fused_amax
         self._qat_ready: bool = False
 
     def _uncalibrated_static_quantizers(self) -> list[tuple[str, TensorQuantizer]]:
@@ -288,6 +293,7 @@ class QATTrainer(Trainer):
             dataloader=self._build_calib_dataloader(),
             num_batches=self.calib_batches,
             distributed_sync=True,
+            sync_fused_amax=self.sync_fused_amax,
             device=self.args.device,
         )
 
@@ -404,6 +410,12 @@ class QuantizationTrainingArguments(TrainingArguments):
     calib_batches: int = field(
         default=0,
         metadata={"help": "Number of training batches for automatic static amax calibration."},
+    )
+    sync_fused_amax: bool = field(
+        default=True,
+        metadata={
+            "help": "Synchronize static amax across sibling projections fused by vLLM (q/k/v_proj, in_proj_qkv/z)."
+        },
     )
     quantizer_state_path: Optional[str] = field(
         default=None,

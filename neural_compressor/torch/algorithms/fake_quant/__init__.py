@@ -15,7 +15,12 @@
 
 from __future__ import annotations
 
-from .calib import calibrate, calibrate_static_amax
+from .calib import (
+    DEFAULT_VLLM_FUSED_PROJECTION_GROUPS,
+    calibrate,
+    calibrate_static_amax,
+    sync_fused_quantizer_amax,
+)
 from .config import (
     DEFAULT_IGNORE,
     FP8_DEFAULT_CFG,
