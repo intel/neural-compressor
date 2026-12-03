@@ -156,9 +156,9 @@ def _read_static_quantizer_amax_fp32(q: TensorQuantizer) -> Optional[torch.Tenso
 def _write_static_quantizer_amax_fp32(q: TensorQuantizer, value_cpu_fp32: torch.Tensor) -> None:
     val = value_cpu_fp32.detach().to(torch.float32).reshape(())
     if q._calib_running_amax is not None:
-        q._calib_running_amax = val.to(
-            device=q._calib_running_amax.device, dtype=torch.float32
-        ).reshape_as(q._calib_running_amax)
+        q._calib_running_amax = val.to(device=q._calib_running_amax.device, dtype=torch.float32).reshape_as(
+            q._calib_running_amax
+        )
     if isinstance(q.amax, nn.Parameter):
         raw_param = q.amax.detach()
         dst = raw_param.to_local() if hasattr(raw_param, "to_local") else q.amax.data
