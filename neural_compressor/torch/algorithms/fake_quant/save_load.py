@@ -33,18 +33,30 @@ def _iter_named_quantizers(model: nn.Module) -> list[tuple[str, TensorQuantizer]
 
 
 def get_quantizer_state_dict(model: nn.Module) -> dict[str, dict[str, Any]]:
-    """Export calibrated static quantizer ``amax`` buffers with exact IEEE-754 ``amax_hex`` strings."""
+    """Export calibrated/learned quantizer ``amax`` and ``lwc_alpha`` states with IEEE-754 hex fidelity."""
     state: dict[str, dict[str, Any]] = {}
     for name, q in _iter_named_quantizers(model):
-        if not q.is_enabled or q.is_dynamic or q.amax is None:
+        if not q.is_enabled:
             continue
-        val = float(q.amax.detach().to(torch.float32).cpu())
-        state[name] = {
+        has_static_amax = not q.is_dynamic and q.has_calibrated_amax
+        has_lwc = bool(getattr(q, "lwc", False)) and getattr(q, "lwc_alpha", None) is not None
+        if not has_static_amax and not has_lwc:
+            continue
+        entry: dict[str, Any] = {
             "format": q.format.name,
             "dynamic": q.is_dynamic,
-            "amax": val,
-            "amax_hex": val.hex(),
         }
+        if has_static_amax and q.amax is not None:
+            raw_amax = q.amax.full_tensor() if hasattr(q.amax, "full_tensor") else q.amax
+            val = float(raw_amax.detach().reshape(()).to(torch.float32).cpu())
+            entry["amax"] = val
+            entry["amax_hex"] = val.hex()
+        if has_lwc and q.lwc_alpha is not None:
+            raw_lwc = q.lwc_alpha.full_tensor() if hasattr(q.lwc_alpha, "full_tensor") else q.lwc_alpha
+            lwc_val = float(raw_lwc.detach().reshape(()).to(torch.float32).cpu())
+            entry["lwc_alpha"] = lwc_val
+            entry["lwc_alpha_hex"] = lwc_val.hex()
+        state[name] = entry
     return state
 
 
@@ -58,6 +70,18 @@ def _parse_state_entry(raw: Any) -> float:
             return float(raw["amax"])
     raise ValueError(f"Invalid quantizer state entry: {raw!r}")
 
+
+QUANTIZER_SLOT_NAMES: tuple[str, ...] = (
+    "weight_quantizer",
+    "input_quantizer",
+    "output_quantizer",
+    "gate_up_weight_quantizer",
+    "gate_up_input_quantizer",
+    "down_weight_quantizer",
+    "down_input_quantizer",
+)
+
+QUANTIZER_BUFFER_MARKERS: tuple[str, ...] = tuple(f".{slot}." for slot in QUANTIZER_SLOT_NAMES)
 
 _LEGACY_SLOT_SUFFIXES = {
     ".weight": ".weight_quantizer",
@@ -118,7 +142,8 @@ def _normalize_quantizer_key(key: str) -> str:
 def canonicalize_quantizer_key(key: str) -> str:
     """Normalize a quantizer key across wrapper prefixes/infixes and legacy slot suffixes."""
     norm = _normalize_quantizer_key(key)
-    for slot_suffix in (".weight_quantizer", ".input_quantizer", ".output_quantizer"):
+    for slot_name in QUANTIZER_SLOT_NAMES:
+        slot_suffix = f".{slot_name}"
         if norm.endswith(slot_suffix):
             mod_part = norm[: -len(slot_suffix)]
             return f"{canonicalize_module_name(mod_part)}{slot_suffix}"
@@ -135,6 +160,8 @@ def load_amax_map_from_state(state_or_path: Union[Mapping[str, Any], str, Path])
     resolved: dict[str, float] = {}
     for key, val in raw.items():
         if val is None:
+            continue
+        if isinstance(val, Mapping) and val.get("amax") is None and val.get("amax_hex") is None:
             continue
         amax_val = _parse_state_entry(val)
         norm_key = _normalize_quantizer_key(str(key))
@@ -153,8 +180,14 @@ def apply_amax_map_to_module_config(
     canonical = canonicalize_module_name(module_name)
     prefixes = (module_name,) if canonical == module_name else (module_name, canonical)
     slot_candidates = (
-        (module_cfg.weights, ("weight_quantizer", "weight", "weights")),
-        (module_cfg.input_activations, ("input_quantizer", "input", "input_activations")),
+        (
+            module_cfg.weights,
+            ("weight_quantizer", "weight", "weights", "gate_up_weight_quantizer", "down_weight_quantizer"),
+        ),
+        (
+            module_cfg.input_activations,
+            ("input_quantizer", "input", "input_activations", "gate_up_input_quantizer", "down_input_quantizer"),
+        ),
         (module_cfg.output_activations, ("output_quantizer", "output", "output_activations")),
     )
     for q_cfg, suffixes in slot_candidates:
@@ -202,15 +235,27 @@ def load_quantizer_state_dict(
         if q is None:
             unexpected.append(raw_key)
             continue
-        q.set_amax(_parse_state_entry(entry))
-        q.disable_calib()
+        has_amax = not isinstance(entry, Mapping) or entry.get("amax") is not None or entry.get("amax_hex") is not None
+        if has_amax:
+            q.set_amax(_parse_state_entry(entry))
+            q.disable_calib()
+        if isinstance(entry, Mapping) and (
+            entry.get("lwc_alpha_hex") is not None or entry.get("lwc_alpha") is not None
+        ):
+            lwc_v = (
+                float.fromhex(str(entry["lwc_alpha_hex"]))
+                if entry.get("lwc_alpha_hex") is not None
+                else float(entry["lwc_alpha"])
+            )
+            if getattr(q, "lwc_alpha", None) is not None:
+                q.lwc_alpha.data.fill_(lwc_v)
         loaded.append(matched_name)
 
     loaded_set = set(loaded)
     missing = [
         name
         for name, q in quantizers.items()
-        if q.is_enabled and not q.is_dynamic and q.amax is None and name not in loaded_set
+        if q.is_enabled and not q.is_dynamic and not q.has_calibrated_amax and name not in loaded_set
     ]
     if strict and (missing or unexpected):
         parts = []

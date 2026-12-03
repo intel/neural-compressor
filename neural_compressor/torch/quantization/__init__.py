@@ -87,6 +87,7 @@ from neural_compressor.torch.algorithms.fake_quant import (
     register_peft_quant_modules,
     replace_quant_modules,
     save_quantizer_state,
+    sync_fused_quantizer_amax,
 )
 
 

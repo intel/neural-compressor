@@ -1,0 +1,81 @@
+# Phase 2: Qwen3.6-35B-A3B (256-Expert Hybrid GDN+MoE) Online Joint Backbone + Native MoE MTP QAD + Algo
+# Validates:
+#   1. 40L 256-expert QuantFusedMoEExperts + 256-expert Native MoE MTP (mtp.layers.0.mlp.experts)
+#   2. LoftQ Self-Teacher-Safe SVD Init + LWC + LSQ+ Learnable Amax + Block-32 RHT Hadamard
+#   3. Online Backbone + Native MoE MTP Co-Distillation (Leviathan-Kalman acceptance tracking)
+#   4. Direct per-expert MXFP4/FP8 compressed-tensors export (language_model + visual + mtp)
+model_name_or_path: /home/kaokaolv/models/Qwen3.6-35B-A3B
+model_dtype: bfloat16
+data_prefix: /home/kaokaolv/qad/data/tokenized_cascade2_full/nvidia--Nemotron-Cascade-2-SFT-Data_chat_train_messages_max150000
+
+quant:
+  preset: qwen3_5_mxfp4_hybrid
+  backend: auto
+
+calib_batches: 4
+
+use_lora: true
+lora_r: 16
+lora_alpha: 16
+lora_dropout: 0.0
+lora_merge_before_quant: true
+fused_lora_qdq: true
+use_loftq: true
+loftq_mode: auto
+lwc: true
+lwc_init: 4.0
+learnable_amax: true
+hadamard_block_size: 0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - in_proj_qkv
+  - in_proj_z
+  - out_proj
+  - gate_proj
+  - up_proj
+  - gate_up_proj
+  - down_proj
+
+enable_mtp_qad: true
+mtp_mode: online
+mtp_ttt_steps: 1
+mtp_loss_type: lk_lambda
+mtp_lk_lambda: 0.1
+mtp_loss_weight: 0.3
+quantize_mtp_layers: true
+
+teacher_model_name_or_path: self
+teacher_placement: self
+kd_loss_type: topk_kl
+kd_top_k: 4096
+kd_temperature: 1.0
+kd_loss_weight: 1.0
+ce_loss_weight: 0.0
+logits_chunk_size: 1024
+
+bf16: true
+seq_length: 1024
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 10
+learning_rate: 1.5e-4
+lr_scheduler_type: cosine
+warmup_steps: 2
+weight_decay: 0.0
+max_grad_norm: 1.0
+seed: 42
+logging_steps: 1
+save_strategy: "no"
+fsdp: "full_shard auto_wrap"
+fsdp_config:
+  fsdp_version: 2
+  reshard_after_forward: true
+  activation_checkpointing: true
+  transformer_layer_cls_to_wrap:
+    - Qwen3_5MoeDecoderLayer
+
+export_format: compressed_tensors
+keep_vision_on_export: true
