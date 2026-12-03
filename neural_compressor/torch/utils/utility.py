@@ -351,6 +351,12 @@ def load_empty_model(pretrained_model_name_or_path, cls=None, **kwargs):
     else:
         path = dowload_hf_model(pretrained_model_name_or_path)
     if cls.__base__ == _BaseAutoModelClass:
+        from packaging.version import Version
+        from transformers import __version__ as transformers_version
+
+        # hub kernels can't kernelize a model on the 'meta' device
+        if Version(transformers_version) >= Version("4.53.0"):
+            kwargs.setdefault("use_kernels", False)
         with init_empty_weights():
             model = cls.from_pretrained(path, **kwargs)
     else:  # pragma: no cover

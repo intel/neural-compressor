@@ -163,7 +163,7 @@ def load_image(image_path, target_size):
 
 
 def load_model_from_preset(model_type, preset, dtype="float32"):
-    root_models_path = os.environ.get("MODELS_PATH", "/tf_dataset/jax")
+    root_models_path = os.environ.get("MODELS_PATH", "/data/jax")
     model_path = f"{root_models_path}/{preset}"
     if os.path.exists(model_path):
         return model_type.from_preset(model_path, dtype=dtype)

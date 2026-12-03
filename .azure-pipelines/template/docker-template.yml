@@ -62,7 +62,7 @@ steps:
 
   - ${{ if eq(parameters.imageSource, 'pull') }}:
       - script: |
-          docker pull vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
+          docker pull intel/gaudi-pytorch-installer:1.24.2-481-ptfork-2.13.0-ubuntu24.04
         displayName: "Pull habana docker image"
 
   - script: |
@@ -78,12 +78,12 @@ steps:
           script: |
             if [[ "${{ parameters.imageSource }}" == "build" ]]; then
                 docker run -dit --disable-content-trust --privileged --name=${{ parameters.containerName }} --shm-size="2g" \
-                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor -v /tf_dataset:/tf_dataset -v /tf_dataset2:/tf_dataset2 \
+                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor -v /data:/data \
                 ${{ parameters.repoName }}:${{ parameters.repoTag }}
             else
                 docker run -dit --disable-content-trust --privileged --name=${{ parameters.containerName }} --shm-size="2g" \
                 --runtime=habana -e HABANA_VISIBLE_DEVICES=all -e OMPI_MCA_btl_vader_single_copy_mechanism=none --cap-add=sys_nice --net=host --ipc=host \
-                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
+                -v ${BUILD_SOURCESDIRECTORY}:/neural-compressor intel/gaudi-pytorch-installer:1.24.2-481-ptfork-2.13.0-ubuntu24.04
                 docker exec ${{ parameters.containerName }} bash -c "ln -sf \$(which python3) /usr/bin/python"
             fi
             echo "Show the container list after docker run ... "
