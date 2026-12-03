@@ -97,3 +97,32 @@ def test_dot_product_attention_enable(monkeypatch, dynamic, dot_product_attentio
         assert calls["count"] > 0, "Expected the fused dot_product_attention path to be used"
     else:
         assert calls["count"] == 0, "Expected the einsum fallback path (no dot_product_attention)"
+
+
+@pytest.mark.parametrize("symmetric_attention_value", [False, True], ids=["sym_v=False", "sym_v=True"])
+def test_symmetric_attention_value(tmp_path, symmetric_attention_value):
+    """``symmetric_attention_value`` makes the int8 MHA value QDQ symmetric, and survives save / load.
+
+    Only the value tensor changes: query, key and attention-probability QDQs stay asymmetric for int8.
+    """
+    model = _build_mha_model()
+    sample = jnp.ones((1, 4, 8), dtype=jnp.float32)
+    config = StaticQuantConfig(
+        weight_dtype="int8", activation_dtype="int8", symmetric_attention_value=symmetric_attention_value
+    )
+    q_model = quantize_model(model, config, lambda m: m(sample))
+
+    def _mha(m):
+        return next(layer for layer in m._flatten_layers() if layer.name == "mha")
+
+    mha = _mha(q_model)
+    assert mha.v_qdq._is_asymmetric is (not symmetric_attention_value)
+    assert mha.q_qdq._is_asymmetric and mha.k_qdq._is_asymmetric
+    output_before = q_model(sample)
+
+    save_path = str(tmp_path / "model.keras")
+    keras.saving.save_model(q_model, save_path)
+    loaded = keras.saving.load_model(save_path)
+    assert loaded._quant_config.symmetric_attention_value is symmetric_attention_value
+    assert _mha(loaded).v_qdq._is_asymmetric is (not symmetric_attention_value)
+    assert jnp.allclose(output_before, loaded(sample), rtol=1e-5)
