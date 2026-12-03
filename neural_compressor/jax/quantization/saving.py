@@ -524,8 +524,11 @@ def prepare_deserialized_quantized_model(
             cfg.weight_scale_granularity,
             cfg.dot_product_attention_enable,
         )
+        extra = {}
+        if cfg.name == STATIC_QUANT:
+            extra["symmetric_attention_value"] = getattr(cfg, "symmetric_attention_value", False)
         layer.model_is_during_load = True
-        layers_mapping[layer.__class__].prepare(layer, *additional_params)
+        layers_mapping[layer.__class__].prepare(layer, *additional_params, **extra)
         layer.add_variables()
         layer.post_quantization_cleanup()
 
