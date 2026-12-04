@@ -26,7 +26,7 @@ import keras_hub.layers
 import numpy as np
 from jax import numpy as jnp
 from keras import ops
-from keras.src.backend import set_keras_mask
+from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
 from keras_hub.src.vllm.context import get_vllm_context
@@ -278,6 +278,7 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
             None: Initializes the layer instance.
         """
         super().__init__(name=name, dtype=dtype)
+        self._is_quantized = None
         self.activation_dtype = activation_dtype
         self._is_asymmetric = asymmetric
         self.supports_masking = True
@@ -564,6 +565,7 @@ class QStaticDenseMixin(SaveableLayerMixin):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig.const_scale = const_scale
@@ -1686,6 +1688,7 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
