@@ -713,6 +713,13 @@ def get_module(model, key):
     return module
 
 
+def _dict_output_to_tensor_tuple(module, args, output):
+    """Forward hook that turns a dict-like output (e.g. transformers ModelOutput) into a tuple of its tensors."""
+    if isinstance(output, dict):
+        return tuple(value for value in output.values() if isinstance(value, torch.Tensor))
+    return output
+
+
 # copy from neural_compressor/adaptor/torch_utils/smooth_quant.py
 class GraphTrace:
     """GraphTrace."""
@@ -762,11 +769,11 @@ class GraphTrace:
         if orig_device != "cpu" and orig_device != "meta":  # pragma: no cover
             model = model.to("cpu")
             dummy_input = move_input_to_device(dummy_input, "cpu")
-        reset_model_config_return_dict = False
-        if getattr(getattr(model, "config", None), "return_dict", False):
-            # set return_dict=False to help transformers model jit.trace success, orig_return_dict is True here
-            reset_model_config_return_dict = True
-            model.config.return_dict = False
+        # jit.trace cannot return dict-like outputs such as transformers' ModelOutput. Setting
+        # ``config.return_dict = False`` is not an option: with current transformers (4.57, 5.x) the inner model
+        # then returns a tuple and the outer ``*ForCausalLM.forward`` fails on ``outputs.last_hidden_state``.
+        # Convert the top-level output to a tuple of tensors instead (this also drops the KV cache object).
+        hook_handle = model.register_forward_hook(_dict_output_to_tensor_tuple)
         if isinstance(dummy_input, dict) or isinstance(dummy_input, UserDict):
             try:
                 # pylint: disable=E1123, E1120
@@ -788,9 +795,7 @@ class GraphTrace:
                 except Exception as e:
                     logger.warning(e)
                     logger.warning("Jit trace in GraphTrace failed, absorb layer detection is skipped")
-        if reset_model_config_return_dict:
-            # recover return_dict original value for transformers model
-            model.config.return_dict = True
+        hook_handle.remove()
         model = model.to(orig_device)
         return traced_model
 
