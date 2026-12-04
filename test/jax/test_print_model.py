@@ -48,7 +48,7 @@ def _build_sequential_model(dynamic, const_vars):
 
 
 def _build_gemma_model(dynamic):
-    model_path = os.environ.get("MODELS_PATH", "/tf_dataset/jax") + "/gemma3_instruct_270m"
+    model_path = os.environ.get("MODELS_PATH", "/data/jax") + "/gemma3_instruct_270m"
     gemma = Gemma3CausalLM.from_preset(model_path, dtype="bfloat16")
 
     def calib_fn(model):
