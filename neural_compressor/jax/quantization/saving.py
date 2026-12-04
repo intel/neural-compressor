@@ -147,7 +147,7 @@ class SaveableLayerMixin:
         # Since this function modifies weights and removes variables, this behaviour causes crashes during loading.
         # To prevent that we can check if _is_quantized is None, since this should be initial value and is
         # modified later in this function
-        if hasattr(self, "_is_quantized") and self._is_quantized is not None:
+        if self._is_quantized is not None:
             return
 
         if self.__class__.__name__.startswith("Dynamic") or self.__class__.__name__.startswith("QDynamic"):
@@ -277,6 +277,9 @@ class KerasQuantizedModelBackboneWrapper(Backbone):
         model = keras.saving.deserialize_keras_object(config["_wrapped_model"])
         quant_config_json = config.get("_quant_config")
         quant_config = JaxBaseConfig.from_dict(quant_config_json)
+        build_config = config["_wrapped_model"].get("build_config")
+        if not model.built and build_config:
+            model.build_from_config(build_config)
         qmodel = prepare_deserialized_quantized_model(model, quant_config)
         return qmodel
 
@@ -403,8 +406,10 @@ class KerasQuantizedModelWrapperMixin:
         model = keras.saving.deserialize_keras_object(config["_wrapped_model"])
         quant_config_json = config.get("_quant_config")
         quant_config = JaxBaseConfig.from_dict(quant_config_json)
+        build_config = config["_wrapped_model"].get("build_config")
+        if not model.built and build_config:
+            model.build_from_config(build_config)
         qmodel = prepare_deserialized_quantized_model(model, quant_config)
-
         return qmodel
 
     def save_to_preset(self, preset_dir, max_shard_size=10):
