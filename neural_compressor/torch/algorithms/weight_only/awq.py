@@ -464,9 +464,6 @@ class ActAwareWeightQuant:
                         "scheme": cur_scheme,
                     }
                 self.weight_config[module_name]["quantile"] = best_clip_ratio
-                if isinstance(module, MulLinear):
-                    self.weight_config[module_name + ".linear"] = self.weight_config[module_name]
-                    self.weight_config.pop(module_name)
                 logger.debug("The best clip ratio for {}:{}".format(module_name, best_clip_ratio))
 
     def apply_quantize_with_clip(self, return_int=False):
@@ -479,6 +476,12 @@ class ActAwareWeightQuant:
         # apply quantization and clip
         logger.info("Quantizing the AWQ optimized fp32 model")
         from .rtn import RTNQuantizer
+
+        # apply_scale wraps self-absorbed linears in MulLinear, so the Linear that RTN quantizes is now
+        # named "<name>.linear". Move its config there, otherwise RTN skips it and leaves it unquantized.
+        for name, module in self.model.named_modules():
+            if isinstance(module, MulLinear) and name in self.weight_config:
+                self.weight_config[name + ".linear"] = self.weight_config.pop(name)
 
         rtn_quantizer = RTNQuantizer(quant_config=self.weight_config)
 
