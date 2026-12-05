@@ -462,12 +462,12 @@ class WOQModelLoader:
             {'bits': 4, ...}
         """
         module_quantization_config = self.quantization_config
-        pattern = rf"(\(.*{re.escape(module_name)}.*{re.escape(type(module).__name__)}.*\))"
+        module_key = str((module_name, type(module).__name__))
         _is_autoround = False
         # for loop is used to find quantization config of the target module in INC weight-only quantization model
         for q_config_key, q_config_value in self.quantization_config.items():
-            if re.search(pattern, q_config_key):
-                # pattern will map (module_name, moduele_type)
+            if q_config_key == module_key:
+                # Match the exact saved (module_name, module_type) pair.
                 if isinstance(q_config_value, dict) and [algo for algo in q_config_value.keys()][0] == "autoround":
                     _is_autoround = True
                 module_quantization_config = [config for config in q_config_value.values()][0]
