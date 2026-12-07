@@ -497,6 +497,7 @@ class QDynamicMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAtten
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.dot_product_attention_enable = dot_product_attention_enable
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, orig._is_int8)
@@ -705,6 +706,7 @@ class QDynamicCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.dot_product_attention_enable = dot_product_attention_enable
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, False)
         orig._tracker.lock()
@@ -861,6 +863,7 @@ class QDynamicGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, False)
         orig._tracker.lock()
         return orig

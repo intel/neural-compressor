@@ -282,7 +282,6 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
         self.activation_dtype = activation_dtype
         self._is_asymmetric = asymmetric
         self.supports_masking = True
-        self._is_quantized = None
         self.const_scale = const_scale
         self.fixed_range = fixed_range
         if fixed_range is not None:
@@ -571,7 +570,6 @@ class QStaticDenseMixin(SaveableLayerMixin):
         orig.const_scale = const_scale
         orig.const_weight = const_weight
         orig.w_quant_granularity = w_quant_granularity
-        orig._is_quantized = None
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.kernel_shape = orig.kernel.shape
         if const_scale:
@@ -1698,7 +1696,6 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
         orig.inputs_qdq = StaticQDQLayer(
             "inputs_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, orig.const_scale
         )
-        orig._is_quantized = None
         if const_scale:
             orig._const_variables = ["w_scale"]
         else:
