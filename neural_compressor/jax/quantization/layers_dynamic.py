@@ -25,7 +25,7 @@ import keras_hub.layers
 import numpy as np
 from jax import numpy as jnp
 from keras import ops
-from keras.src.backend import set_keras_mask
+from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
 
@@ -85,6 +85,7 @@ class DynamicQDQLayer(SaveableLayerMixin, keras.layers.Layer):
             None: Initializes the layer instance.
         """
         super().__init__(name=name, dtype=dtype)
+        self._is_quantized = None
         self.activation_dtype = activation_dtype
         self._is_asymmetric = asymmetric
         self.supports_masking = True
@@ -288,6 +289,7 @@ class QDynamicDenseMixin(SaveableLayerMixin):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.const_scale = const_scale
         orig.const_weight = const_weight
@@ -495,6 +497,7 @@ class QDynamicMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAtten
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.dot_product_attention_enable = dot_product_attention_enable
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, orig._is_int8)
@@ -703,6 +706,7 @@ class QDynamicCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.dot_product_attention_enable = dot_product_attention_enable
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, False)
         orig._tracker.lock()
@@ -859,6 +863,7 @@ class QDynamicGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.qdq = DynamicQDQLayer("qdq", activation_dtype, orig.dtype_policy, False)
         orig._tracker.lock()
         return orig
@@ -976,6 +981,7 @@ class QDynamicReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmb
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
