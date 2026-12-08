@@ -740,7 +740,9 @@ class RAWGPTQuantizer(object):
                         ] = scale_bf16_to_fp8
                     if not weight_config_this_layer["sym"]:
                         gptq_config[self.get_full_layer_name(layer_name, block_idx)]["zero"] = zp
-                    if weight_config_this_layer["act_order"]:  # save perm for restoring the weights
+                    if weight_config_this_layer["act_order"] and not weight_config_this_layer["static_groups"]:
+                        # save perm for restoring the weights. With static_groups, Q is already in the original
+                        # channel order and the scales follow the original groups, so no perm is needed.
                         gptq_config[self.get_full_layer_name(layer_name, block_idx)]["perm"] = gptq_for_this_block[
                             layer_name
                         ].perm
@@ -779,10 +781,9 @@ class RAWGPTQuantizer(object):
                         gptq_zp = gptq_config[self.get_full_layer_name(layer_name, block_idx)]["zero"].cpu()
                     else:
                         gptq_zp = None
-                    if weight_config_this_layer["act_order"]:  # save perm for restoring the weights
-                        gptq_perm = gptq_config[self.get_full_layer_name(layer_name, block_idx)]["perm"].cpu()
-                    else:
-                        gptq_perm = None
+                    # perm is only recorded for act_order without static_groups
+                    gptq_perm = gptq_config[self.get_full_layer_name(layer_name, block_idx)].get("perm")
+                    gptq_perm = gptq_perm.cpu() if gptq_perm is not None else None
                     if self.use_layer_wise:
                         state_dict = torch.load(
                             LWQ_WORKSPACE + f"/{self.get_full_layer_name(layer_name, block_idx)}.pt", weights_only=True
@@ -792,7 +793,7 @@ class RAWGPTQuantizer(object):
 
                     else:
                         Q = sequential_layers[layer_name].weight.data
-                    if weight_config_this_layer["act_order"]:
+                    if gptq_perm is not None:
                         Q.copy_(Q[:, gptq_perm])
                     if is_transformers_imported() and isinstance(sequential_layers[layer_name], transformers.Conv1D):
                         Q = Q.t_().contiguous()
@@ -807,7 +808,7 @@ class RAWGPTQuantizer(object):
                         dtype=weight_config_this_layer["dtype"],
                         fp8_aware=weight_config_this_layer["fp8_aware"],
                     )
-                    if weight_config_this_layer["act_order"]:
+                    if gptq_perm is not None:
                         invperm = torch.argsort(gptq_perm)
                         Q.copy_(Q[:, invperm])
                     int_weight = Q.type(torch.int32)  # copy_ is not workable for different types.
@@ -1008,17 +1009,16 @@ class RAWGPTQuantizer(object):
                     gptq_zp = gptq_config[full_layer_name]["zero"].cpu()
                 else:
                     gptq_zp = None
-                if weight_config_this_layer["act_order"]:  # save perm for restoring the weights
-                    gptq_perm = gptq_config[full_layer_name]["perm"].cpu()
-                else:
-                    gptq_perm = None
+                # perm is only recorded for act_order without static_groups
+                gptq_perm = gptq_config[full_layer_name].get("perm")
+                gptq_perm = gptq_perm.cpu() if gptq_perm is not None else None
                 if self.use_layer_wise:  # pragma: no cover
                     state_dict = torch.load(LWQ_WORKSPACE + f"/{full_layer_name}.pt", weights_only=True)
                     Q = state_dict["weight"].data
                     bias = state_dict["bias"] if "bias" in state_dict.keys() else None
                 else:
                     Q = sub_layers[layer_name].weight.data
-                if weight_config_this_layer["act_order"]:
+                if gptq_perm is not None:
                     Q.copy_(Q[:, gptq_perm])
                 if is_transformers_imported() and isinstance(
                     sub_layers[layer_name], transformers.Conv1D
@@ -1034,7 +1034,7 @@ class RAWGPTQuantizer(object):
                     weight_config_this_layer["group_size"],
                     dtype=weight_config_this_layer["dtype"],
                 )
-                if weight_config_this_layer["act_order"]:
+                if gptq_perm is not None:
                     invperm = torch.argsort(gptq_perm)
                     Q.copy_(Q[:, invperm])
                 int_weight = Q.type(torch.int32)  # copy_ is not workable for different types.
@@ -1338,6 +1338,11 @@ class GPTQ:
         if DEBUG:
             logger.info(f"{torch.sum((self.layer(self.inp1) - self.out1) ** 2)}")
 
+        if static_groups and groupsize != -1:
+            # the static quantizers were computed on the original (un-permuted) groups,
+            # so export their parameters in the original group order.
+            scale = [quantizer.scale for quantizer in groups]
+            zero = [quantizer.zero for quantizer in groups]
         if scale == []:
             scale.append(self.quantizer.scale)
             zero.append(self.quantizer.zero)
