@@ -370,7 +370,7 @@ def quant_tensor(
             zp = None if (zp1 is None or zp2 is None) else torch.cat([zp1, zp2], dim=1)
             accelerator.synchronize()
             orig_weight.copy_(weight)
-            return orig_weight, scale, zp
+            q_state = orig_weight, scale, zp
         else:
             orig_weight.copy_(torch.cat([weight1, weight2], dim=1))
             return orig_weight
@@ -413,12 +413,13 @@ def quant_tensor(
         if return_int:
             return weight, scale, zp
         else:
+            # expand the per-group params to per-column; the last group may be shorter
+            # than group_size when the number of columns is not a multiple of it.
+            columns = orig_shape[1]
+            scale = scale.repeat_interleave(group_size, dim=1)[:, :columns]
             if zp is not None:
-                weight = weight.reshape(-1, group_size) - zp.reshape(-1, 1)
-            else:
-                weight = weight.reshape(-1, group_size)
-            weight = weight.mul_(scale.reshape(-1, 1))
-            weight = weight.reshape(orig_shape[0], -1)
+                weight = weight - zp.repeat_interleave(group_size, dim=1)[:, :columns]
+            weight = weight.mul_(scale)
             orig_weight.copy_(weight)
             return orig_weight
     else:
