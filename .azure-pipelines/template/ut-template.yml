@@ -67,7 +67,12 @@ steps:
     inputs:
       targetType: "inline"
       script: |
-        docker exec ${{ parameters.utContainerName }} bash -c "rm -fr /neural-compressor/* && rm -fr /neural-compressor/.* || true"
-        docker stop ${{ parameters.utContainerName }}
-        docker rm -vf ${{ parameters.utContainerName }} || true
+        CONTAINER="${{ parameters.utContainerName }}"
+        IMAGE=$(docker inspect --format '{{.Config.Image}}' "${CONTAINER}" 2>/dev/null || true)
+        docker stop "${CONTAINER}" || true
+        docker rm -vf "${CONTAINER}" || true
+        if [ -n "${IMAGE}" ]; then
+          docker run --rm -v "${BUILD_SOURCESDIRECTORY}":/neural-compressor \
+            "${IMAGE}" bash -c "find /neural-compressor -mindepth 1 -delete || true; chown -R $(id -u):$(id -g) /neural-compressor || true" || true
+        fi
     displayName: "Docker clean up"

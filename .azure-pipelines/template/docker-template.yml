@@ -21,23 +21,27 @@ parameters:
     default: "build"
 
 steps:
-  - ${{ if eq(parameters.dockerConfigName, 'commonDockerConfig') }}:
-      - script: |
-          rm -fr ${BUILD_SOURCESDIRECTORY} || sudo rm -fr ${BUILD_SOURCESDIRECTORY} || true
-        displayName: "Clean workspace"
+  - script: |
+      rm -fr "${BUILD_SOURCESDIRECTORY}" || sudo rm -fr "${BUILD_SOURCESDIRECTORY}" || true
+      if [ -d "${BUILD_SOURCESDIRECTORY}" ] && \
+         find "${BUILD_SOURCESDIRECTORY}" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
+        PREV_IMAGE=$(docker inspect --format '{{.Config.Image}}' "${{ parameters.containerName }}" 2>/dev/null || true)
+        if [ -n "${PREV_IMAGE}" ]; then
+          echo "Workspace still has files, removing them from a one-off root container (${PREV_IMAGE})."
+          docker run --rm -v "${BUILD_SOURCESDIRECTORY}":/neural-compressor \
+            "${PREV_IMAGE}" bash -c 'find /neural-compressor -mindepth 1 -delete' || true
+        fi
+        rm -fr "${BUILD_SOURCESDIRECTORY}" || true
+      fi
+    displayName: "Clean workspace"
 
+  - ${{ if eq(parameters.dockerConfigName, 'commonDockerConfig') }}:
       - checkout: self
         clean: true
         displayName: "Checkout out Repo"
         fetchDepth: 0
 
   - ${{ if eq(parameters.dockerConfigName, 'gitCloneDockerConfig') }}:
-      - script: |
-          rm -fr ${BUILD_SOURCESDIRECTORY} || sudo rm -fr ${BUILD_SOURCESDIRECTORY} || true
-          mkdir ${BUILD_SOURCESDIRECTORY}
-          chmod 777 ${BUILD_SOURCESDIRECTORY}
-        displayName: "Clean workspace"
-
       - checkout: none
 
       - script: |
