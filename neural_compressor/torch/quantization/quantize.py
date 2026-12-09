@@ -21,14 +21,8 @@ import torch
 
 from neural_compressor.common.base_config import BaseConfig, ComposableConfig, config_registry
 from neural_compressor.common.utils import FAKE_QUANT, Mode, call_counter, log_process
-from neural_compressor.torch.quantization.config import (
-    AutoRoundConfig,
-    FP8Config,
-    HybridGPTQConfig,
-    INT8StaticQuantConfig,
-    SmoothQuantConfig,
-)
-from neural_compressor.torch.utils import is_ipex_available, logger
+from neural_compressor.torch.quantization.config import AutoRoundConfig, FP8Config, HybridGPTQConfig
+from neural_compressor.torch.utils import logger
 from neural_compressor.torch.utils.utility import WHITE_MODULE_LIST, algos_mapping, get_model_info
 
 FRAMEWORK_NAME = "torch"
@@ -86,25 +80,7 @@ def preprocess_quant_config(model, quant_config, mode="prepare", example_inputs=
     logger.debug("Quantize model with config:")
     logger.debug(quant_config.to_dict())
 
-    if is_ipex_available and (
-        isinstance(quant_config, INT8StaticQuantConfig) or isinstance(quant_config, SmoothQuantConfig)
-    ):
-        if mode == "quantize":
-            if isinstance(quant_config, SmoothQuantConfig):
-                from neural_compressor.torch.algorithms.smooth_quant import TorchSmoothQuant
-
-                sq = TorchSmoothQuant(
-                    model, dataloader=None, example_inputs=example_inputs, q_func=run_fn, record_max_info=True
-                )
-                model.sq_info = sq
-                model = sq.transform(
-                    alpha=quant_config.alpha,
-                    folding=quant_config.folding,
-                    auto_alpha_args=quant_config.auto_alpha_args,
-                    scale_sharing=quant_config.scale_sharing,
-                )
-        model_info = quant_config.get_model_info(model, example_inputs)
-    elif isinstance(quant_config, AutoRoundConfig):
+    if isinstance(quant_config, AutoRoundConfig):
         if _is_autoround_string_model_reference(model, quant_config):
             # Keep optional large objects on config when model is a string reference.
             model_info = quant_config.get_model_info(model=None)
@@ -355,12 +331,7 @@ def convert(
     logger.debug(quant_config.to_dict())
 
     # select quantization algo according to config
-    if is_ipex_available and (
-        isinstance(quant_config, INT8StaticQuantConfig) or isinstance(quant_config, SmoothQuantConfig)
-    ):
-        model_info = quant_config.get_model_info(q_model, example_inputs)
-    else:
-        model_info = quant_config.get_model_info(model=q_model)
+    model_info = quant_config.get_model_info(model=q_model)
     configs_mapping = quant_config.to_config_mapping(model_info=model_info)
     logger.debug(configs_mapping)
 

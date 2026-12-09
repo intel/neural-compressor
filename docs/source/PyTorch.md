@@ -8,7 +8,7 @@ Torch
 
 ## Introduction
 
-`neural_compressor.torch` provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including classic INT8 quantization, SmoothQuant, and the popular weight-only quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.
+`neural_compressor.torch` provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including the popular weight-only quantization and FP8 quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.
 
 In terms of ease of use, neural compressor is committed to providing an easy-to-use user interface and easy to extend the structure design, on the one hand, reuse the PyTorch prepare, convert API, on the other hand, through the Quantizer base class for prepare and convert customization to provide a convenient.
 
@@ -169,24 +169,8 @@ def load(output_dir="./saved_results", model=None):
     <td class="tg-9wq8"><a href="PT_WeightOnlyQuant.md#hqq">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8">Smooth Quantization</td>
-    <td class="tg-9wq8"><a href=https://proceedings.mlr.press/v202/xiao23c.html>SmoothQuant</a></td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/tutorials/recipes/recipes/intel_extension_for_pytorch.html>intel-extension-for-pytorch</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_SmoothQuant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8" rowspan="3">Static Quantization</td>
-    <td class="tg-9wq8" rowspan="3"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
-    <td class="tg-9wq8">intel-extension-for-pytorch (INT8)</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/stable/torch.compiler_deepdive.html>TorchDynamo (INT8)</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.md">link</a></td>
-  <tr>
+    <td class="tg-9wq8">Static Quantization</td>
+    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
     <td class="tg-9wq8"><a href=https://docs.habana.ai/en/latest/index.html>Intel Gaudi AI accelerator (FP8)</a></td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_FP8Quant.md">link</a></td>
@@ -207,13 +191,6 @@ Deep Learning</a></td>
     <td class="tg-9wq8"><a href="PT_MXQuant.md">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8">Mixed Precision</td>
-    <td class="tg-9wq8"><a href=https://arxiv.org/abs/1710.03740>Mixed precision</a></td>
-    <td class="tg-9wq8">PyTorch eager mode</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_MixedPrecision.md">link</a></td>
-  </tr>
-  <tr>
     <td class="tg-9wq8">Quantization Aware Training</td>
     <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#quantization-aware-training-for-static-quantization>Quantization Aware Training</a></td>
     <td class="tg-9wq8">PyTorch eager mode</td>
@@ -224,26 +201,7 @@ Deep Learning</a></td>
 
 ## Common Problems
 
-1. How to choose backend between `intel-extension-for-pytorch` and `PyTorchDynamo`?
-    > Neural Compressor provides automatic logic to detect which backend should be used.
-    > <table class="tg"><thead>
-    <tr>
-        <th class="tg-9wq8">Environment</th>
-        <th class="tg-9wq8">Automatic Backend</th>
-    </tr></thead>
-    <tbody>
-    <tr>
-        <td class="tg-9wq8">import torch</td>
-        <td class="tg-9wq8">torch.dynamo</td>
-    </tr>
-    <tr>
-        <td class="tg-9wq8">import torch<br>import intel-extension-for-pytorch</td>
-        <td class="tg-9wq8">intel-extension-for-pytorch</td>
-    </tr>
-    </tbody>
-    </table>
-
-2. How to set different configuration for specific op_name or op_type?
+1. How to set different configuration for specific op_name or op_type?
     > Neural Compressor extends a `set_local` method based on the global configuration object to set custom configuration.
 
     ```python
@@ -264,7 +222,7 @@ Deep Learning</a></td>
     quant_config.set_local("Conv1d", RTNConfig(dtype="fp32"))  # For Conv1d layers, do not quantize them.
     ```
 
-3. How to specify an accelerator?
+2. How to specify an accelerator?
 
     > Neural Compressor provides automatic accelerator detection, including HPU, Intel GPU, CUDA, and CPU.
 

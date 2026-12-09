@@ -129,13 +129,8 @@ model = load(
     </tr>
     <tr>
         <td colspan="3" align="center"><a href="./docs/source/quantization.md#dynamic-quantization">动态量化</a></td>
-        <td colspan="3" align="center"><a href="./docs/source/PT_StaticQuant.md">静态量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_SmoothQuant.md">平滑量化 (SmoothQuant)</a></td>
-    </tr>
-    <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_WeightOnlyQuant.md">仅权重量化</a></td>
-        <td colspan="3" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_MixedPrecision.md">混合精度</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 量化</a></td>
     </tr>
     <tr>
         <td colspan="4" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
