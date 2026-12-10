@@ -161,8 +161,8 @@ def param_counts(model: torch.nn.Module) -> dict:
 
 
 def _find_layers(model: nn.Module) -> Optional[nn.ModuleList]:
-    """Walk wrapper attributes (PeftModel/VLM/DDP) looking for decoder ``nn.ModuleList``."""
-    for list_attr in ("layers", "h", "blocks", "block"):
+    """Walk wrapper attributes (PeftModel/VLM/DiT/DDP) looking for decoder ``nn.ModuleList``."""
+    for list_attr in ("layers", "h", "blocks", "block", "transformer_blocks", "single_transformer_blocks"):
         layers = getattr(model, list_attr, None)
         if isinstance(layers, nn.ModuleList) and len(layers) > 0:
             return layers
@@ -176,15 +176,31 @@ def _find_layers(model: nn.Module) -> Optional[nn.ModuleList]:
 
 
 def decoder_layer_class_names(model: nn.Module) -> List[str]:
-    """Return decoder block class names for ``fsdp_config["transformer_layer_cls_to_wrap"]``.
+    """Return decoder/vision block class names for ``fsdp_config["transformer_layer_cls_to_wrap"]``.
 
     Discovers actual decoder layer classes (including hybrid GatedDeltaNet + Attention or MoE
-    blocks) directly from ``model`` while walking ``PeftModel`` / VLM / DDP wrappers, falling
-    back to HuggingFace ``_no_split_modules`` when available.
+    blocks, plus VLM ``visual.blocks``) directly from ``model`` while walking ``PeftModel`` / VLM /
+    DDP wrappers, falling back to HuggingFace ``_no_split_modules`` when available.
     """
+    names: set[str] = set()
     layers = _find_layers(model)
     if layers is not None and len(layers) > 0:
-        return sorted({type(layer).__name__ for layer in layers})
+        names.update(type(layer).__name__ for layer in layers)
+
+    # Also discover multimodal vision encoder block classes (e.g., Qwen3_5VisionBlock) if present
+    cur_vis: nn.Module = model
+    for attr in ("module", "base_model", "model"):
+        sub = getattr(cur_vis, attr, None)
+        if isinstance(sub, nn.Module):
+            cur_vis = sub
+        vis = getattr(cur_vis, "visual", None)
+        if isinstance(vis, nn.Module):
+            vis_blocks = _find_layers(vis)
+            if vis_blocks is not None and len(vis_blocks) > 0:
+                names.update(type(blk).__name__ for blk in vis_blocks)
+
+    if names:
+        return sorted(names)
 
     cur: nn.Module = model
     for attr in ("module", "base_model", "model"):

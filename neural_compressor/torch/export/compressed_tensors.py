@@ -45,7 +45,9 @@ from neural_compressor.torch.algorithms.fake_quant.pack import (
     dequantize_packed_weight,
     pack_weight,
 )
+from neural_compressor.torch.algorithms.fake_quant.plugins.moe import QuantFusedMoEExperts
 from neural_compressor.torch.algorithms.fake_quant.quant_linear import QuantLinear
+from neural_compressor.torch.algorithms.fake_quant.save_load import QUANTIZER_BUFFER_MARKERS
 from neural_compressor.torch.algorithms.fake_quant.tensor_quantizer import TensorQuantizer
 from neural_compressor.torch.utils import logger
 
@@ -102,7 +104,7 @@ def _extract_amax_tensor(
 ) -> Optional[torch.Tensor]:
     if quantizer is None or not quantizer.is_enabled:
         return None
-    amax = quantizer.amax
+    amax = quantizer.amax if quantizer.has_calibrated_amax else None
     if amax is None:
         if not quantizer.is_dynamic:
             raise RuntimeError(
@@ -124,6 +126,15 @@ def _fp8_static_scale_from_amax(amax: torch.Tensor) -> torch.Tensor:
     return inv_scale.reshape(1).cpu().contiguous()
 
 
+def _resolve_export_compute_device(fallback: torch.device) -> torch.device:
+    """Select CUDA device for fast vectorized bit-packing when available."""
+    if fallback.type == "cuda":
+        return fallback
+    if torch.cuda.is_available():
+        return torch.device(f"cuda:{torch.cuda.current_device()}")
+    return fallback
+
+
 @torch.no_grad()
 def pack_linear_tensors(
     module_name: str,
@@ -134,6 +145,7 @@ def pack_linear_tensors(
     *,
     tensor_prefix: Optional[str] = None,
     dtype: torch.dtype = torch.bfloat16,
+    promote_to_cuda: bool = False,
 ) -> tuple[dict[str, torch.Tensor], Optional[LayerSchemeSpec]]:
     """Pack a single linear module's weight/bias/scales into ``compressed-tensors`` keys.
 
@@ -164,7 +176,13 @@ def pack_linear_tensors(
     in_enabled = input_quantizer is not None and input_quantizer.is_enabled and input_quantizer.format.name != "bf16"
     in_amax = _extract_amax_tensor(input_quantizer, role="input", module_name=module_name) if in_enabled else None
 
-    pk = pack_weight(weight.detach(), fmt, amax=w_amax)
+    w_in = weight.detach()
+    if promote_to_cuda:
+        compute_dev = _resolve_export_compute_device(w_in.device)
+        if w_in.device != compute_dev:
+            w_in = w_in.to(device=compute_dev)
+    w_for_pack = weight_quantizer.preprocess_weight_for_export(w_in)
+    pk = pack_weight(w_for_pack, fmt, amax=w_amax)
 
     if fmt == "mxfp4":
         assert pk.scale is not None
@@ -420,6 +438,56 @@ def dequantize_compressed_tensors_layer(
     raise ValueError(f"Unsupported compressed-tensors scheme format {scheme_format!r}")
 
 
+def _cpu_quantizer_for_export(
+    quantizer: Optional[TensorQuantizer],
+    raw_state: dict[str, torch.Tensor],
+    q_prefix: str,
+) -> Optional[TensorQuantizer]:
+    """Build a standalone CPU :class:`TensorQuantizer` populated from gathered ``raw_state`` (DTensor-free)."""
+    if quantizer is None:
+        return None
+    q_cpu = TensorQuantizer(quantizer.config)
+    amax_key = f"{q_prefix}.amax" if q_prefix else "amax"
+    lwc_key = f"{q_prefix}.lwc_alpha" if q_prefix else "lwc_alpha"
+    if amax_key in raw_state:
+        val = raw_state[amax_key].detach().to(device="cpu", dtype=torch.float32)
+        if val.numel() > 0:
+            q_cpu.set_amax(val)
+    elif quantizer._calib_running_amax is not None:
+        q_cpu.set_amax(quantizer._calib_running_amax.detach().cpu())
+    elif quantizer.has_calibrated_amax and quantizer.amax is not None and not hasattr(quantizer.amax, "full_tensor"):
+        q_cpu.set_amax(quantizer.amax.detach().cpu())
+
+    if q_cpu.lwc and lwc_key in raw_state:
+        alpha_val = raw_state[lwc_key].detach().to(device="cpu", dtype=torch.float32)
+        if alpha_val.numel() > 0 and q_cpu.lwc_alpha is not None:
+            with torch.no_grad():
+                q_cpu.lwc_alpha.copy_(alpha_val.reshape_as(q_cpu.lwc_alpha))
+    return q_cpu
+
+
+def _clean_wrapper_segments(name: str) -> str:
+    """Strip FSDP2 activation-checkpointing and ``torch.compile`` wrapper segments."""
+    name = name.replace("._checkpoint_wrapped_module.", ".")
+    while name.startswith("_checkpoint_wrapped_module."):
+        name = name[len("_checkpoint_wrapped_module.") :]
+    if name.endswith("._checkpoint_wrapped_module"):
+        name = name[: -len("._checkpoint_wrapped_module")]
+    name = name.replace("._orig_mod.", ".")
+    while name.startswith("_orig_mod."):
+        name = name[len("_orig_mod.") :]
+    if name.endswith("._orig_mod"):
+        name = name[: -len("._orig_mod")]
+    return name
+
+
+def _strip_peft_prefix(name: str) -> str:
+    name = _clean_wrapper_segments(name)
+    while name.startswith("base_model.model."):
+        name = name[len("base_model.model.") :]
+    return name
+
+
 @torch.no_grad()
 def pack_model_to_compressed_tensors(
     model: nn.Module,
@@ -430,14 +498,24 @@ def pack_model_to_compressed_tensors(
 ) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
     """Pack an in-memory ``QuantLinear`` model into ``(compressed_state_dict, quantization_config)``.
 
-    Any ``QuantLoraLinear`` or PEFT wrapper on ``model`` should be merged beforehand via
-    :func:`merge_lora_into_quant_linear` (handled automatically by ``export_hf_checkpoint``).
+    Supports both unsharded single-process models and multi-GPU FSDP2-sharded ``PeftModel`` /
+    ``QuantFusedMoEExperts`` models (gathering state dicts collectively across all ranks while
+    performing CPU tensor packing only on rank 0).
     """
-    from neural_compressor.torch.algorithms.fake_quant import merge_lora_into_quant_linear
+    import torch.distributed as dist
 
-    model = merge_lora_into_quant_linear(model)
+    from neural_compressor.torch.algorithms.fake_quant import QuantLoraLinear, merge_lora_into_quant_linear
+    from neural_compressor.torch.algorithms.fake_quant.save_load import get_quantizer_state_dict
 
-    # Gather full model state dict safely if FSDP2 sharded
+    has_dtensor = any(hasattr(p, "full_tensor") for p in model.parameters())
+    is_dist = dist.is_available() and dist.is_initialized()
+    rank = dist.get_rank() if is_dist else 0
+
+    if not has_dtensor:
+        model = merge_lora_into_quant_linear(model)
+
+    # Gather quantizer state + full model state dict collectively across all ranks if FSDP2 sharded
+    q_state = get_quantizer_state_dict(model) if has_dtensor else {}
     raw_state: dict[str, torch.Tensor]
     try:
         from torch.distributed.checkpoint.state_dict import StateDictOptions, get_model_state_dict
@@ -449,19 +527,50 @@ def pack_model_to_compressed_tensors(
     except Exception:
         raw_state = model.state_dict()
 
+    if is_dist and rank != 0:
+        return {}, {}
+
+    raw_state = {_clean_wrapper_segments(k): v for k, v in raw_state.items()}
+    q_state = {_clean_wrapper_segments(k): v for k, v in q_state.items()}
+
+    # Fold gathered quantizer_state_dict entries (e.g. calibrated static buffers) into raw_state
+    for k, entry in q_state.items():
+        if "amax" in entry and f"{k}.amax" not in raw_state:
+            val = float.fromhex(entry["amax_hex"]) if "amax_hex" in entry else float(entry["amax"])
+            raw_state[f"{k}.amax"] = torch.tensor(val, dtype=torch.float32)
+        if "lwc_alpha" in entry and f"{k}.lwc_alpha" not in raw_state:
+            val = float.fromhex(entry["lwc_alpha_hex"]) if "lwc_alpha_hex" in entry else float(entry["lwc_alpha"])
+            raw_state[f"{k}.lwc_alpha"] = torch.tensor([val], dtype=torch.float32)
+
     def _map_module_name(name: str) -> str:
+        name = _strip_peft_prefix(name)
         if not target_prefix:
             return name
-        if name == "lm_head" or name.startswith("lm_head."):
+        if (
+            name == "lm_head"
+            or name.startswith("lm_head.")
+            or name == "mtp"
+            or name.startswith("mtp.")
+            or name == "model.visual"
+            or name.startswith("model.visual.")
+            or name.startswith(target_prefix)
+        ):
             return name
         if name.startswith("model."):
             return target_prefix + name[len("model.") :]
         return target_prefix + name
 
     def _map_tensor_key(key: str) -> str:
+        key = _strip_peft_prefix(key)
         if not target_prefix:
             return key
-        if key == "lm_head.weight" or key.startswith("lm_head."):
+        if (
+            key == "lm_head.weight"
+            or key.startswith("lm_head.")
+            or key.startswith("mtp.")
+            or key.startswith("model.visual.")
+            or key.startswith(target_prefix)
+        ):
             return key
         if key.startswith("model."):
             return target_prefix + key[len("model.") :]
@@ -471,22 +580,112 @@ def pack_model_to_compressed_tensors(
     layer_schemes: dict[str, LayerSchemeSpec] = {}
     ignore_targets: list[str] = []
     handled_module_prefixes: set[str] = set()
+    lora_wrapper_prefixes: set[str] = set()
+    compute_dev = _resolve_export_compute_device(torch.device("cpu"))
 
-    for mod_name, mod in model.named_modules():
+    for raw_mod_name, mod in model.named_modules():
+        if hasattr(mod, "_checkpoint_wrapped_module"):
+            continue
+        mod_name = _clean_wrapper_segments(raw_mod_name)
+        if isinstance(mod, QuantLoraLinear):
+            lora_wrapper_prefixes.add(mod_name)
+            handled_module_prefixes.add(mod_name)
+            handled_module_prefixes.add(f"{mod_name}.base_layer")
+            for adp in mod.lora_A.keys():
+                handled_module_prefixes.add(f"{mod_name}.lora_A.{adp}")
+                handled_module_prefixes.add(f"{mod_name}.lora_B.{adp}")
+            mapped_mod = _map_module_name(mod_name)
+            w_key = f"{mod_name}.base_layer.weight"
+            b_key = f"{mod_name}.base_layer.bias"
+            weight = raw_state.pop(w_key).detach().to(device=compute_dev)
+            for adp in mod.active_adapters:
+                a_key = f"{mod_name}.lora_A.{adp}.weight"
+                lb_key = f"{mod_name}.lora_B.{adp}.weight"
+                if a_key in raw_state and lb_key in raw_state:
+                    la = raw_state.pop(a_key).to(device=compute_dev, dtype=torch.float32)
+                    lb = raw_state.pop(lb_key).to(device=compute_dev, dtype=torch.float32)
+                    weight = weight + (float(mod.scaling[adp]) * (lb @ la)).to(dtype=weight.dtype)
+            bias = raw_state.pop(b_key, None) if mod.base_layer.bias is not None else None
+            wq = _cpu_quantizer_for_export(mod.weight_quantizer, raw_state, f"{mod_name}.base_layer.weight_quantizer")
+            iq = _cpu_quantizer_for_export(mod.input_quantizer, raw_state, f"{mod_name}.base_layer.input_quantizer")
+            assert wq is not None
+            tensors, spec = pack_linear_tensors(
+                _strip_peft_prefix(mod_name),
+                weight,
+                bias,
+                wq,
+                iq,
+                tensor_prefix=mapped_mod,
+                dtype=dtype,
+                promote_to_cuda=True,
+            )
+            del weight
+            packed_state.update(tensors)
+            if spec is not None:
+                layer_schemes[mapped_mod] = spec
+            else:
+                ignore_targets.append(mapped_mod)
+        elif (
+            hasattr(mod, "base_layer")
+            and isinstance(getattr(mod, "base_layer", None), nn.Linear)
+            and hasattr(mod, "lora_A")
+            and hasattr(mod, "lora_B")
+        ):
+            lora_wrapper_prefixes.add(mod_name)
+            handled_module_prefixes.add(mod_name)
+            handled_module_prefixes.add(f"{mod_name}.base_layer")
+            for adp in mod.lora_A.keys():
+                handled_module_prefixes.add(f"{mod_name}.lora_A.{adp}")
+                handled_module_prefixes.add(f"{mod_name}.lora_B.{adp}")
+            mapped_mod = _map_module_name(mod_name)
+            w_key = f"{mod_name}.base_layer.weight"
+            b_key = f"{mod_name}.base_layer.bias"
+            weight = raw_state.pop(w_key).detach().to(device=compute_dev)
+            for adp in getattr(mod, "active_adapters", list(mod.lora_A.keys())):
+                a_key = f"{mod_name}.lora_A.{adp}.weight"
+                lb_key = f"{mod_name}.lora_B.{adp}.weight"
+                if a_key in raw_state and lb_key in raw_state:
+                    la = raw_state.pop(a_key).to(device=compute_dev, dtype=torch.float32)
+                    lb = raw_state.pop(lb_key).to(device=compute_dev, dtype=torch.float32)
+                    weight = weight + (float(mod.scaling[adp]) * (lb @ la)).to(dtype=weight.dtype)
+            packed_state[f"{mapped_mod}.weight"] = weight.to(dtype=dtype).cpu().contiguous()
+            del weight
+            if mod.base_layer.bias is not None and b_key in raw_state:
+                packed_state[f"{mapped_mod}.bias"] = raw_state.pop(b_key).detach().to(dtype=dtype).cpu().contiguous()
+            ignore_targets.append(mapped_mod)
+
+    for raw_mod_name, mod in model.named_modules():
+        if hasattr(mod, "_checkpoint_wrapped_module"):
+            continue
+        mod_name = _clean_wrapper_segments(raw_mod_name)
+        if any(mod_name == p or mod_name.startswith(f"{p}.") for p in lora_wrapper_prefixes):
+            continue
         if isinstance(mod, QuantLinear):
             mapped_mod = _map_module_name(mod_name)
             w_key = f"{mod_name}.weight" if mod_name else "weight"
             b_key = f"{mod_name}.bias" if mod_name else "bias"
-            weight = raw_state.get(w_key, mod.weight)
-            bias = raw_state.get(b_key, mod.bias) if mod.bias is not None else None
+            weight = raw_state.pop(w_key, mod.weight)
+            bias = raw_state.pop(b_key, mod.bias) if mod.bias is not None else None
+            wq = (
+                _cpu_quantizer_for_export(mod.weight_quantizer, raw_state, f"{mod_name}.weight_quantizer")
+                if has_dtensor
+                else mod.weight_quantizer
+            )
+            iq = (
+                _cpu_quantizer_for_export(mod.input_quantizer, raw_state, f"{mod_name}.input_quantizer")
+                if has_dtensor
+                else mod.input_quantizer
+            )
+            assert wq is not None
             tensors, spec = pack_linear_tensors(
-                mod_name,
+                _strip_peft_prefix(mod_name),
                 weight,
                 bias,
-                mod.weight_quantizer,
-                mod.input_quantizer,
+                wq,
+                iq,
                 tensor_prefix=mapped_mod,
                 dtype=dtype,
+                promote_to_cuda=True,
             )
             packed_state.update(tensors)
             handled_module_prefixes.add(mod_name)
@@ -494,14 +693,160 @@ def pack_model_to_compressed_tensors(
                 layer_schemes[mapped_mod] = spec
             else:
                 ignore_targets.append(mapped_mod)
+        elif isinstance(mod, QuantFusedMoEExperts):
+            mapped_mod = _map_module_name(mod_name)
+            up_key = f"{mod_name}.gate_up_proj" if mod.has_gate else f"{mod_name}.up_proj"
+            dn_key = f"{mod_name}.down_proj"
+            gu_w = (
+                raw_state.pop(up_key).detach().to(device=compute_dev)
+                if up_key in raw_state
+                else mod.effective_gate_up_weight().detach().to(device=compute_dev)
+            )
+            dn_w = (
+                raw_state.pop(dn_key).detach().to(device=compute_dev)
+                if dn_key in raw_state
+                else mod.effective_down_weight().detach().to(device=compute_dev)
+            )
+            if has_dtensor and mod.has_lora:
+                gua_k, gub_k = f"{mod_name}.lora_gate_up_A", f"{mod_name}.lora_gate_up_B"
+                dna_k, dnb_k = f"{mod_name}.lora_down_A", f"{mod_name}.lora_down_B"
+                if gua_k in raw_state and gub_k in raw_state:
+                    gu_a = raw_state.pop(gua_k).to(device=compute_dev, dtype=torch.float32)
+                    gu_b = raw_state.pop(gub_k).to(device=compute_dev, dtype=torch.float32)
+                    gu_delta = torch.bmm(float(mod.lora_scaling) * gu_b, gu_a)
+                    if mod.is_transposed:
+                        gu_delta = gu_delta.transpose(1, 2)
+                    gu_w = gu_w + gu_delta.to(dtype=gu_w.dtype)
+                    del gu_a, gu_b, gu_delta
+                if dna_k in raw_state and dnb_k in raw_state:
+                    dn_a = raw_state.pop(dna_k).to(device=compute_dev, dtype=torch.float32)
+                    dn_b = raw_state.pop(dnb_k).to(device=compute_dev, dtype=torch.float32)
+                    dn_delta = torch.bmm(float(mod.lora_scaling) * dn_b, dn_a)
+                    if mod.is_transposed:
+                        dn_delta = dn_delta.transpose(1, 2)
+                    dn_w = dn_w + dn_delta.to(dtype=dn_w.dtype)
+                    del dn_a, dn_b, dn_delta
+            gu_wq = (
+                _cpu_quantizer_for_export(
+                    mod.gate_up_weight_quantizer, raw_state, f"{mod_name}.gate_up_weight_quantizer"
+                )
+                if has_dtensor
+                else mod.gate_up_weight_quantizer
+            )
+            gu_iq = (
+                _cpu_quantizer_for_export(mod.gate_up_input_quantizer, raw_state, f"{mod_name}.gate_up_input_quantizer")
+                if has_dtensor
+                else mod.gate_up_input_quantizer
+            )
+            dn_wq = (
+                _cpu_quantizer_for_export(mod.down_weight_quantizer, raw_state, f"{mod_name}.down_weight_quantizer")
+                if has_dtensor
+                else mod.down_weight_quantizer
+            )
+            dn_iq = (
+                _cpu_quantizer_for_export(mod.down_input_quantizer, raw_state, f"{mod_name}.down_input_quantizer")
+                if has_dtensor
+                else mod.down_input_quantizer
+            )
+            assert gu_wq is not None and dn_wq is not None
+            handled_module_prefixes.add(mod_name)
+            if mod.is_transposed:
+                gu_w = gu_w.transpose(1, 2).contiguous()
+                dn_w = dn_w.transpose(1, 2).contiguous()
+
+            def _batch_pack_moe_3d(
+                w_3d: torch.Tensor,
+                proj_suffix: str,
+                wq_i: TensorQuantizer,
+                iq_i: Optional[TensorQuantizer],
+            ) -> bool:
+                if not wq_i.is_enabled or wq_i.format.name not in ("mxfp4", "mxfp8"):
+                    return False
+                fmt_i = wq_i.format.name
+                pk_3d = pack_weight(wq_i.preprocess_weight_for_export(w_3d), fmt_i)
+                assert pk_3d.scale is not None
+                data_cpu = pk_3d.data.cpu().contiguous()
+                scale_cpu = pk_3d.scale.cpu().contiguous()
+                in_en = iq_i is not None and iq_i.is_enabled and iq_i.format.name != "bf16"
+                ref_prefix = f"{mapped_mod}.0.{proj_suffix}"
+                ref_tensors, ref_spec = pack_linear_tensors(
+                    f"{_strip_peft_prefix(mod_name)}.0.{proj_suffix}",
+                    w_3d[0],
+                    None,
+                    wq_i,
+                    iq_i if in_en else None,
+                    tensor_prefix=ref_prefix,
+                    dtype=dtype,
+                    promote_to_cuda=True,
+                )
+                assert ref_spec is not None
+                data_suffix = "weight_packed" if fmt_i == "mxfp4" else "weight"
+                extra_suffixes = {
+                    k[len(ref_prefix) + 1 :]: v.cpu().contiguous()
+                    for k, v in ref_tensors.items()
+                    if k not in (f"{ref_prefix}.{data_suffix}", f"{ref_prefix}.weight_scale")
+                }
+                for e_idx in range(mod.num_experts):
+                    proj_mod = f"{mapped_mod}.{e_idx}.{proj_suffix}"
+                    packed_state[f"{proj_mod}.{data_suffix}"] = data_cpu[e_idx].contiguous()
+                    packed_state[f"{proj_mod}.weight_scale"] = scale_cpu[e_idx].contiguous()
+                    for extra_k, extra_v in extra_suffixes.items():
+                        packed_state[f"{proj_mod}.{extra_k}"] = extra_v.clone()
+                    layer_schemes[proj_mod] = ref_spec
+                return True
+
+            if mod.has_gate:
+                gate_3d, up_3d = gu_w.chunk(2, dim=1)
+                up_3d_list = [("gate_proj", gate_3d.contiguous()), ("up_proj", up_3d.contiguous())]
+            else:
+                up_3d_list = [("up_proj", gu_w)]
+
+            for proj_suffix, proj_3d in up_3d_list:
+                if not _batch_pack_moe_3d(proj_3d, proj_suffix, gu_wq, gu_iq):
+                    for e_idx in range(mod.num_experts):
+                        proj_mod = f"{mapped_mod}.{e_idx}.{proj_suffix}"
+                        tensors, spec = pack_linear_tensors(
+                            f"{_strip_peft_prefix(mod_name)}.{e_idx}.{proj_suffix}",
+                            proj_3d[e_idx],
+                            None,
+                            gu_wq,
+                            gu_iq,
+                            tensor_prefix=proj_mod,
+                            dtype=dtype,
+                            promote_to_cuda=True,
+                        )
+                        packed_state.update(tensors)
+                        if spec is not None:
+                            layer_schemes[proj_mod] = spec
+                        else:
+                            ignore_targets.append(proj_mod)
+
+            if not _batch_pack_moe_3d(dn_w, "down_proj", dn_wq, dn_iq):
+                for e_idx in range(mod.num_experts):
+                    dn_mod = f"{mapped_mod}.{e_idx}.down_proj"
+                    tensors_dn, spec_dn = pack_linear_tensors(
+                        f"{_strip_peft_prefix(mod_name)}.{e_idx}.down_proj",
+                        dn_w[e_idx],
+                        None,
+                        dn_wq,
+                        dn_iq,
+                        tensor_prefix=dn_mod,
+                        dtype=dtype,
+                        promote_to_cuda=True,
+                    )
+                    packed_state.update(tensors_dn)
+                    if spec_dn is not None:
+                        layer_schemes[dn_mod] = spec_dn
+                    else:
+                        ignore_targets.append(dn_mod)
+            del gu_w, dn_w
         elif isinstance(mod, nn.Linear):
             mapped_mod = _map_module_name(mod_name)
             ignore_targets.append(mapped_mod)
 
     # Copy all remaining non-quantizer parameters/buffers (embeddings, norms, unquantized linears, etc.)
-    quantizer_markers = (".weight_quantizer.", ".input_quantizer.", ".output_quantizer.")
     for key, val in raw_state.items():
-        if any(m in f".{key}" for m in quantizer_markers):
+        if any(m in f".{key}" for m in QUANTIZER_BUFFER_MARKERS) or ".moe_" in f".{key}" or ".lora_" in f".{key}":
             continue
         mod_prefix = key.rsplit(".", 1)[0] if "." in key else ""
         if mod_prefix in handled_module_prefixes:

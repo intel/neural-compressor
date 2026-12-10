@@ -67,7 +67,7 @@ python examples/pytorch/llm/qwen/qad/prepare_data.py \
 CUDA_VISIBLE_DEVICES=0 python examples/pytorch/llm/qwen/qad/calibrate_amax.py \
   --model /path/Qwen3.8-27B \
   --recipe examples/pytorch/llm/qwen/qad/recipes/qwen3_5_27b_mxfp4_fp8_full_fsdp2.yaml \
-  --data /path/tokenized_cascade2 --samples 32 --out /path/quantizer_state.json
+  --data /path/tokenized_cascade2 --samples 128 --out /path/quantizer_state.json
 
 # 3) Formal 4×GPU RTX Pro 6000 / H200 MXFP4+FP8 LoRA Path-B QAD (seq8192, gbs16, native online calibration)
 QAD_GPUS=0,1,2,3 QAD_MODEL=/path/Qwen3.8-27B QAD_DATA=/path/tokenized_cascade2 \
@@ -132,8 +132,8 @@ fsdp_config:
 
 Static quantizers (`dynamic: false`, such as `fp8_e4m3`) calibrate FP32 `amax` buffers natively without external toolkits:
 
-1. **Native online FSDP2 calibration (`calib_batches`, default)**: `QADTrainer` automatically bypasses dynamic quantizers during calibration, observes static activations across distributed ranks, and all-reduces exact `MAX` `amax` buffers before step 1 (`0.0`-ULP identical to ModelOpt `mtq.quantize`).
-2. **Standalone pre-calibration (`calibrate_amax.py`)**: Runs `calibrate_static_amax` over `N` sequences on 1 GPU and writes lossless `quantizer_state.json` (`amax` + IEEE-754 `amax_hex`), reusable via `--quantizer_state_path`.
+1. **Native online FSDP2 calibration (`calib_batches`, default)**: `QADTrainer` automatically bypasses dynamic quantizers during calibration, observes static activations across distributed ranks, all-reduces exact `MAX` `amax` buffers, and synchronizes sibling projections fused by vLLM (`q_proj/k_proj/v_proj`, `in_proj_qkv/in_proj_z`, etc.; configurable via `sync_fused_amax`) before step 1 for zero train-to-inference scale mismatch.
+2. **Standalone pre-calibration (`calibrate_amax.py`)**: Runs `calibrate_static_amax` over `--samples 128` packed sequences on 1 GPU (matching 4-GPU `calib_batches=32`) with default vLLM fused-sibling `amax` sync and writes lossless `quantizer_state.json` (`amax` + IEEE-754 `amax_hex`), reusable via `--quantizer_state_path`.
 3. **Optional ModelOpt import (`tools/convert_modelopt_amax.py`)**: Converts legacy ModelOpt `.quant_summary.txt` or `.pt` state files into `quantizer_state.json` for cross-framework parity experiments.
 
 ## Training Metrics & Checkpoints

@@ -22,7 +22,7 @@ from typing import Any, Optional
 import torch.distributed as dist
 from transformers import TrainingArguments
 
-_VALID_LOSSES = ("topk_kl", "kl", "ce")
+_VALID_LOSSES = ("topk_kl", "kl", "ce", "lk_lambda")
 _VALID_TEACHER_DEVICES = ("auto", "shard", "sharded", "local", "cuda", "cpu", "self", "offline")
 
 
@@ -55,6 +55,7 @@ class DistillationConfig:
     chunk_size: int = 1024
     teacher_device: str = "shard"
     offline_topk_dir: Optional[str] = None
+    lk_lambda: float = 0.5
 
     def __init__(
         self,
@@ -68,6 +69,7 @@ class DistillationConfig:
         chunk_size: int = 1024,
         teacher_device: str = "shard",
         offline_topk_dir: Optional[str] = None,
+        lk_lambda: float = 0.5,
         *,
         chunk: Optional[int] = None,
     ) -> None:
@@ -81,6 +83,7 @@ class DistillationConfig:
         self.chunk_size = chunk if chunk is not None else chunk_size
         self.teacher_device = "self" if teacher == "self" and teacher_device == "shard" else teacher_device
         self.offline_topk_dir = offline_topk_dir
+        self.lk_lambda = float(lk_lambda)
         self.__post_init__()
 
     def __post_init__(self) -> None:
@@ -126,6 +129,8 @@ class DistillationConfig:
         }
         if self.offline_topk_dir is not None:
             payload["offline_topk_dir"] = self.offline_topk_dir
+        if self.lk_lambda != 0.5:
+            payload["lk_lambda"] = self.lk_lambda
         return payload
 
     @classmethod
@@ -155,6 +160,7 @@ class DistillationTrainingArguments(TrainingArguments):
     kd_loss_weight: float = field(default=1.0)
     ce_loss_weight: float = field(default=0.0)
     logits_chunk_size: int = field(default=1024)
+    kd_lk_lambda: float = field(default=0.5)
 
     def __post_init__(self) -> None:
         fsdp_str = str(getattr(self, "fsdp", "") or "")

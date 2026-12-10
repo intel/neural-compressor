@@ -137,6 +137,17 @@ class TestFormatsAndConfigs(unittest.TestCase):
         self.assertEqual(resolved.weights.amax, tricky_amax)
         self.assertFalse(resolved.input_activations.dynamic)
 
+    def test_from_dict_resolves_preset_shorthand(self):
+        for preset_name in (
+            "mxfp4",
+            "fp8_static",
+            "qwen3_5_mxfp4_hybrid",
+            "diffusion_mxfp4_fp8_hybrid",
+        ):
+            cfg = FakeQuantConfig.from_dict({"preset": preset_name, "backend": "pytorch"})
+            self.assertGreater(len(cfg.config_groups), 0, msg=f"Empty config_groups for preset={preset_name}")
+            self.assertEqual(cfg.backend, "pytorch")
+
 
 class TestTensorQuantizerInvariants(unittest.TestCase):
     def test_fp32_amax_survives_model_to_bf16_and_fp16(self):
@@ -352,6 +363,77 @@ class TestPlanCalibrationAndQwen35Preset(unittest.TestCase):
                 report.plan["model.layers.1.linear_attn.in_proj_qkv"].input_activations.amax,
                 expected_amax,
             )
+
+    def test_vllm_fused_group_amax_sync_default_and_opt_out(self):
+        torch.manual_seed(0)
+        base = TinyHybridModel(dim=32)
+        with torch.no_grad():
+            base.model.layers[0].self_attn.q_proj.weight.zero_().fill_(1.0)
+            base.model.layers[0].self_attn.k_proj.weight.zero_().fill_(2.0)
+            base.model.layers[0].self_attn.v_proj.weight.zero_().fill_(3.5)
+            base.model.layers[0].self_attn.o_proj.weight.zero_().fill_(0.75)
+            base.model.layers[1].linear_attn.in_proj_qkv.weight.zero_().fill_(1.25)
+            base.model.layers[1].linear_attn.in_proj_z.weight.zero_().fill_(4.5)
+            # BF16 unquantized in_proj_a/b must NEVER pollute in_proj_qkv/z fused amax.
+            base.model.layers[1].linear_attn.in_proj_a.weight.zero_().fill_(99.0)
+            base.model.layers[1].linear_attn.in_proj_b.weight.zero_().fill_(88.0)
+            base.model.layers[1].linear_attn.out_proj.weight.zero_().fill_(0.5)
+
+        calib_batch = [torch.randn(2, 32)]
+
+        # 1) Default sync_fused_amax=True: q/k/v share 3.5, in_proj_qkv/z share 4.5, o_proj/out_proj stay independent
+        synced_model = TinyHybridModel(dim=32)
+        synced_model.load_state_dict(base.state_dict())
+        prepare_qat(synced_model, FakeQuantConfig.qwen3_5_mxfp4_hybrid())
+        summary = calibrate_static_amax(synced_model, dataloader=calib_batch, distributed_sync=False)
+
+        for proj in ("q_proj", "k_proj", "v_proj"):
+            q = getattr(synced_model.model.layers[0].self_attn, proj).weight_quantizer
+            self.assertEqual(float(q.amax), 3.5)
+            self.assertEqual(summary[f"model.layers.0.self_attn.{proj}.weight_quantizer"], 3.5)
+        self.assertEqual(float(synced_model.model.layers[0].self_attn.o_proj.weight_quantizer.amax), 0.75)
+
+        for proj in ("in_proj_qkv", "in_proj_z"):
+            q = getattr(synced_model.model.layers[1].linear_attn, proj).weight_quantizer
+            self.assertEqual(float(q.amax), 4.5)
+            self.assertEqual(summary[f"model.layers.1.linear_attn.{proj}.weight_quantizer"], 4.5)
+        self.assertEqual(float(synced_model.model.layers[1].linear_attn.out_proj.weight_quantizer.amax), 0.5)
+        # Dynamic MXFP4 MLP quantizers remain untouched
+        self.assertIsNone(synced_model.model.layers[0].mlp.gate_proj.weight_quantizer.amax)
+
+        # 2) Opt-out sync_fused_amax=False preserves unfused per-projection amax
+        unfused_model = TinyHybridModel(dim=32)
+        unfused_model.load_state_dict(base.state_dict())
+        prepare_qat(unfused_model, FakeQuantConfig.qwen3_5_mxfp4_hybrid())
+        calibrate_static_amax(
+            unfused_model,
+            dataloader=calib_batch,
+            distributed_sync=False,
+            sync_fused_amax=False,
+        )
+        self.assertEqual(float(unfused_model.model.layers[0].self_attn.q_proj.weight_quantizer.amax), 1.0)
+        self.assertEqual(float(unfused_model.model.layers[0].self_attn.k_proj.weight_quantizer.amax), 2.0)
+        self.assertEqual(float(unfused_model.model.layers[0].self_attn.v_proj.weight_quantizer.amax), 3.5)
+        self.assertEqual(float(unfused_model.model.layers[1].linear_attn.in_proj_qkv.weight_quantizer.amax), 1.25)
+        self.assertEqual(float(unfused_model.model.layers[1].linear_attn.in_proj_z.weight_quantizer.amax), 4.5)
+
+        # 3) learnable_amax=True Parameter buffers also synchronize cleanly
+        learnable_cfg = FakeQuantConfig(
+            config_groups=[
+                QuantSchemeRule(
+                    targets=[r"re:.*\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"],
+                    weights=QuantizerConfig(format="fp8_e4m3", dynamic=False, learnable_amax=True),
+                    input_activations=QuantizerConfig(format="fp8_e4m3", dynamic=False, learnable_amax=True),
+                )
+            ]
+        )
+        learnable_model = TinyHybridModel(dim=32)
+        learnable_model.load_state_dict(base.state_dict())
+        prepare_qat(learnable_model, learnable_cfg)
+        calibrate_static_amax(learnable_model, dataloader=calib_batch, distributed_sync=False)
+        self.assertIsInstance(learnable_model.model.layers[0].self_attn.q_proj.weight_quantizer.amax, nn.Parameter)
+        self.assertEqual(float(learnable_model.model.layers[0].self_attn.q_proj.weight_quantizer.amax.item()), 3.5)
+        self.assertEqual(float(learnable_model.model.layers[0].self_attn.k_proj.weight_quantizer.amax.item()), 3.5)
 
     def test_idiomatic_conversion_api_and_flat_quantization_facade(self):
         import subprocess

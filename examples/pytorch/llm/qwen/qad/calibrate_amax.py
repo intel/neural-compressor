@@ -53,7 +53,18 @@ def parse() -> argparse.Namespace:
     parser.add_argument("--recipe", "--config", dest="recipe", required=True, help="QAD recipe YAML")
     parser.add_argument("--model", default=None, help="override model checkpoint path")
     parser.add_argument("--data", required=True, help="Megatron bin/idx prefix")
-    parser.add_argument("--samples", type=int, default=32)
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=128,
+        help="number of packed calibration sequences (default: 128, matching 4-GPU calib_batches=32)",
+    )
+    parser.add_argument(
+        "--sync-fused-amax",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="synchronize static amax across sibling projections fused by vLLM (default: True)",
+    )
     parser.add_argument("--seq-length", type=int, default=None)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--out", required=True)
@@ -84,7 +95,12 @@ def main() -> None:
         }
         for index in range(min(args.samples, len(dataset)))
     )
-    calibrated = calibrate_static_amax(model, dataloader=batches, num_batches=args.samples)
+    calibrated = calibrate_static_amax(
+        model,
+        dataloader=batches,
+        num_batches=args.samples,
+        sync_fused_amax=args.sync_fused_amax,
+    )
     save_quantizer_state(model, args.out)
     print(f"calibrated {len(calibrated)} static quantizers -> {args.out}", flush=True)
 

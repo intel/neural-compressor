@@ -24,6 +24,7 @@ Design invariants for training hot paths:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Literal, Optional
 
@@ -262,9 +263,11 @@ def _resolve_backend(backend: QuantBackendName, device: torch.device) -> _Backen
 
 
 from .triton_kernels import (
+    can_triton_fuse_lora_qdq,
     is_triton_qdq_available,
     triton_dynamic_qdq,
     triton_fp8_static_amax_qdq,
+    triton_fused_lora_qdq,
 )
 
 register_quant_backend(
@@ -355,13 +358,145 @@ def ste_fake_quant(
     return StraightThroughFakeQuant.apply(x, spec, amax, dynamic, backend)
 
 
+class LearnableAmaxFakeQuant(torch.autograd.Function):
+    """LSQ+ Clipping-Aware STE for static FP8 quantization with learnable ``amax``."""
+
+    @staticmethod
+    def forward(
+        ctx,
+        x: torch.Tensor,
+        fmt: QuantFormat,
+        amax: torch.Tensor,
+        backend: str,
+    ) -> torch.Tensor:
+        entry = _resolve_backend(backend, x.device)  # type: ignore[arg-type]
+        q_x = entry.fp8_static_fn(x, amax)
+        ctx.save_for_backward(x, amax, q_x)
+        ctx.qmax = E4M3_MAX
+        return q_x
+
+    @staticmethod
+    def backward(ctx, grad_output: torch.Tensor):
+        x, amax, q_x = ctx.saved_tensors
+        safe_amax = amax.to(device=x.device, dtype=torch.float32).clamp_min(2.0**-24)
+        xf = x.float()
+        inside = xf.abs() <= safe_amax
+
+        grad_x = None
+        if ctx.needs_input_grad[0]:
+            grad_x = torch.where(inside, grad_output, torch.zeros_like(grad_output))
+
+        grad_amax = None
+        if ctx.needs_input_grad[2]:
+            # LSQ derivative: d(q_x)/d(amax) = (q_x - x)/amax inside [-amax, amax], sign(x) outside.
+            d_amax = torch.where(inside, (q_x.float() - xf) / safe_amax, xf.sign())
+            grad_scale = 1.0 / math.sqrt(max(x.numel(), 1) * float(ctx.qmax))
+            raw_grad = (grad_output.float() * d_amax).sum() * grad_scale
+            grad_amax = raw_grad.reshape_as(amax).to(device=amax.device, dtype=amax.dtype)
+
+        return grad_x, None, grad_amax, None
+
+
+def ste_learnable_amax_fake_quant(
+    x: torch.Tensor,
+    fmt: str | QuantFormat,
+    amax: torch.Tensor,
+    *,
+    backend: QuantBackendName = "auto",
+) -> torch.Tensor:
+    """Apply static FP8 fake quantization with LSQ+ clipping-aware gradient wrt ``x`` and ``amax``."""
+    spec = get_format(fmt)
+    if spec.name == "bf16":
+        return x
+    return LearnableAmaxFakeQuant.apply(x, spec, amax, backend)
+
+
+class FusedLoraQDQFunction(torch.autograd.Function):
+    """Fused Path-B ``QDQ(W_base + ((s * B) @ A).to(W.dtype))`` saving only ``(A, B)`` in autograd."""
+
+    @staticmethod
+    def forward(
+        ctx,
+        w_base: torch.Tensor,
+        lora_a: torch.Tensor,
+        lora_b: torch.Tensor,
+        scaling: float,
+        fmt: QuantFormat,
+        dynamic: bool,
+        amax: Optional[torch.Tensor],
+    ) -> torch.Tensor:
+        out = triton_fused_lora_qdq(
+            w_base,
+            lora_a,
+            lora_b,
+            scaling,
+            fmt,
+            dynamic=dynamic,
+            amax=amax,
+        )
+        ctx.save_for_backward(lora_a, lora_b)
+        ctx.scaling = float(scaling)
+        ctx.w_dtype = w_base.dtype
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_output: torch.Tensor):
+        lora_a, lora_b = ctx.saved_tensors
+        scaling = ctx.scaling
+        w_dtype = ctx.w_dtype
+        grad_w_eff = grad_output.to(dtype=w_dtype)
+
+        grad_w_base = grad_w_eff if ctx.needs_input_grad[0] else None
+        grad_delta = grad_w_eff.to(dtype=lora_b.dtype)
+        grad_a = None
+        grad_b = None
+        if ctx.needs_input_grad[1]:
+            b_scaled = scaling * lora_b
+            grad_a = (b_scaled.transpose(0, 1) @ grad_delta).to(dtype=lora_a.dtype)
+        if ctx.needs_input_grad[2]:
+            a_cast = lora_a.to(dtype=lora_b.dtype)
+            grad_b = (grad_delta @ a_cast.transpose(0, 1)) * scaling
+        return grad_w_base, grad_a, grad_b, None, None, None, None
+
+
+def ste_fused_lora_qdq(
+    w_base: torch.Tensor,
+    lora_a: torch.Tensor,
+    lora_b: torch.Tensor,
+    scaling: float,
+    fmt: str | QuantFormat,
+    *,
+    dynamic: bool = True,
+    amax: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Apply fused Triton ``LoRA-Merge + QDQ`` with STE backward saving zero ``[O, I]`` tensors."""
+    spec = get_format(fmt)
+    if not torch.is_grad_enabled() or not (w_base.requires_grad or lora_a.requires_grad or lora_b.requires_grad):
+        with torch.no_grad():
+            return triton_fused_lora_qdq(
+                w_base,
+                lora_a,
+                lora_b,
+                scaling,
+                spec,
+                dynamic=dynamic,
+                amax=amax,
+            )
+    return FusedLoraQDQFunction.apply(w_base, lora_a, lora_b, float(scaling), spec, dynamic, amax)
+
+
 __all__ = [
+    "FusedLoraQDQFunction",
+    "LearnableAmaxFakeQuant",
     "QuantBackendName",
     "StraightThroughFakeQuant",
+    "can_triton_fuse_lora_qdq",
     "fake_quant_dynamic",
     "fake_quant_fp8_static_amax",
     "get_quant_backend",
     "register_quant_backend",
     "set_quant_backend",
     "ste_fake_quant",
+    "ste_fused_lora_qdq",
+    "ste_learnable_amax_fake_quant",
 ]

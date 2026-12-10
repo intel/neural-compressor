@@ -77,6 +77,63 @@ def full_vocab_kl(
     return F.kl_div(student_log_probs, teacher_log_probs, reduction="none", log_target=True).sum(dim=-1)
 
 
+def lk_acceptance_loss_from_topk(
+    student_topk: torch.Tensor,
+    teacher_topk_values: torch.Tensor,
+    *,
+    temperature: float = 1.0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Compute Leviathan-Kalman expected speculative rejection ``1 - sum(min(p_t, q_s))`` over Top-K.
+
+    In speculative decoding (Leviathan et al., ICML 2023), the exact expected token acceptance
+    rate for target distribution ``p_t`` and draft distribution ``q_s`` is
+    ``alpha = sum_v min(p_t(v), q_s(v)) = 1 - TV(p_t, q_s)``.
+
+    Returns:
+        ``(rejection_loss, accept_rate)`` each of shape ``student_topk.shape[:-1]`` in FP32.
+    """
+    q_s = F.softmax(student_topk.float() / temperature, dim=-1)
+    p_t = F.softmax(teacher_topk_values.float() / temperature, dim=-1)
+    accept_rate = torch.minimum(p_t, q_s).sum(dim=-1)
+    return 1.0 - accept_rate, accept_rate
+
+
+def lk_lambda_from_topk(
+    student_topk: torch.Tensor,
+    teacher_topk_values: torch.Tensor,
+    *,
+    temperature: float = 1.0,
+    reverse: bool = False,
+    lk_lambda: float = 0.5,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Combined Top-K KL + ``lk_lambda * (1 - sum(min(p_t, q_s)))`` speculative alignment loss."""
+    s_kl, t_kl = (teacher_topk_values, student_topk) if reverse else (student_topk, teacher_topk_values)
+    kl_term = topk_kl_from_topk(s_kl, t_kl, temperature=temperature)
+    lk_rej, accept_rate = lk_acceptance_loss_from_topk(student_topk, teacher_topk_values, temperature=temperature)
+    return kl_term + float(lk_lambda) * lk_rej, accept_rate
+
+
+def lk_lambda_topk_loss(
+    student_logits: torch.Tensor,
+    teacher_logits: torch.Tensor,
+    *,
+    k: int = 4096,
+    temperature: float = 1.0,
+    reverse: bool = False,
+    lk_lambda: float = 0.5,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Compute per-token ``TopK-KL + lk_lambda * TV`` loss and speculative ``accept_rate``."""
+    teacher_values, teacher_indices = teacher_topk(teacher_logits, k)
+    student_values = torch.gather(student_logits, dim=-1, index=teacher_indices)
+    return lk_lambda_from_topk(
+        student_values,
+        teacher_values,
+        temperature=temperature,
+        reverse=reverse,
+        lk_lambda=lk_lambda,
+    )
+
+
 class TopKLogitsKLLoss(nn.Module):
     """Sequence-chunked Top-K KL loss supporting both online teacher logits and precomputed ``(values, indices)``."""
 
@@ -186,6 +243,9 @@ __all__ = [
     "LogitsKLLoss",
     "TopKLogitsKLLoss",
     "full_vocab_kl",
+    "lk_acceptance_loss_from_topk",
+    "lk_lambda_from_topk",
+    "lk_lambda_topk_loss",
     "teacher_topk",
     "topk_kl",
     "topk_kl_from_topk",

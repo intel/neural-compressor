@@ -14,7 +14,17 @@
 """Knowledge Distillation package (chunked Top-K KL, online/self/offline teacher, KDTrainer)."""
 
 from .config import DistillationConfig, DistillationTrainingArguments, DistillConfig
-from .losses import LogitsKLLoss, TopKLogitsKLLoss, full_vocab_kl, teacher_topk, topk_kl, topk_kl_from_topk
+from .losses import (
+    LogitsKLLoss,
+    TopKLogitsKLLoss,
+    full_vocab_kl,
+    lk_acceptance_loss_from_topk,
+    lk_lambda_from_topk,
+    lk_lambda_topk_loss,
+    teacher_topk,
+    topk_kl,
+    topk_kl_from_topk,
+)
 from .offline_topk import (
     PrecomputedTopKCollator,
     PrecomputedTopKDataset,
@@ -34,6 +44,9 @@ __all__ = [
     "TopKLogitsKLLoss",
     "extract_teacher_topk_batch",
     "full_vocab_kl",
+    "lk_acceptance_loss_from_topk",
+    "lk_lambda_from_topk",
+    "lk_lambda_topk_loss",
     "pack_sft_sequences",
     "save_precomputed_topk_shard",
     "teacher_topk",

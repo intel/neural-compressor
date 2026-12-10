@@ -26,6 +26,7 @@ import torch
 import torch.nn as nn
 
 from neural_compressor.torch.algorithms.fake_quant import (
+    QUANTIZER_BUFFER_MARKERS,
     FakeQuantConfig,
     QuantLinear,
     TensorQuantizer,
@@ -97,10 +98,9 @@ def _gather_dense_state_dict(model: nn.Module, dtype: torch.dtype) -> dict[str, 
         )
     except Exception:
         raw = model.state_dict()
-    quantizer_markers = (".weight_quantizer.", ".input_quantizer.", ".output_quantizer.")
     clean: dict[str, torch.Tensor] = {}
     for k, v in raw.items():
-        if any(m in f".{k}" for m in quantizer_markers):
+        if any(m in f".{k}" for m in QUANTIZER_BUFFER_MARKERS):
             continue
         t = v.detach()
         if t.is_floating_point():
@@ -311,9 +311,42 @@ def export_hf_checkpoint(
     # Path A: In-memory nn.Module
     # ------------------------------------------------------------------
     if isinstance(model_or_checkpoint, nn.Module):
-        model = _merge_any_lora(model_or_checkpoint)
+        import torch.distributed as dist
+
+        from neural_compressor.torch.algorithms.fake_quant.save_load import get_quantizer_state_dict
+
+        has_dtensor = any(hasattr(p, "full_tensor") for p in model_or_checkpoint.parameters())
+        is_dist = dist.is_available() and dist.is_initialized()
+        is_rank0 = (not is_dist) or dist.get_rank() == 0
+
+        model = model_or_checkpoint if has_dtensor else _merge_any_lora(model_or_checkpoint)
         if quant_state_path is not None:
             load_quantizer_state(model, quant_state_path, strict=False)
+
+        def _strip_peft(n: str) -> str:
+            n = n.replace("._checkpoint_wrapped_module.", ".")
+            while n.startswith("_checkpoint_wrapped_module."):
+                n = n[len("_checkpoint_wrapped_module.") :]
+            n = n.replace("._orig_mod.", ".")
+            while n.startswith("_orig_mod."):
+                n = n[len("_orig_mod.") :]
+            while n.startswith("base_model.model."):
+                n = n[len("base_model.model.") :]
+            return n
+
+        stripped_names = {_strip_peft(n) for n, _ in model.named_modules()}
+        has_in_memory_mtp = any(n == "mtp" or n.startswith("mtp.") for n in stripped_names)
+        has_in_memory_visual = any(
+            n == "model.visual" or n.startswith("model.visual.") or n == "visual" or n.startswith("visual.")
+            for n in stripped_names
+        )
+        if keep_vlm:
+            dyn_ignore: list[str] = []
+            if not has_in_memory_visual:
+                dyn_ignore.append("re:.*visual.*")
+            if not has_in_memory_mtp:
+                dyn_ignore.append("re:.*mtp.*")
+            extra_ignore = dyn_ignore or None
 
         if export_format == "compressed_tensors":
             if not any(isinstance(m, QuantLinear) for m in model.modules()):
@@ -333,21 +366,44 @@ def export_hf_checkpoint(
                 extra_ignore=extra_ignore,
                 dtype=dtype,
             )
-            writer.add_tensors(packed_state)
+            if is_rank0:
+                writer.add_tensors(packed_state)
         else:
             dense_state = _gather_dense_state_dict(model, dtype=dtype)
-            for key in sorted(dense_state):
-                mapped = remap_text_key_to_vlm(key, vlm_target_prefix) if keep_vlm else key
-                writer.add_tensor(mapped, dense_state[key])
-            if any(isinstance(m, TensorQuantizer) for m in model.modules()):
-                save_quantizer_state(model, out / "quantizer_state.json")
+            q_state_dense = (
+                get_quantizer_state_dict(model)
+                if any(isinstance(m, TensorQuantizer) for m in model.modules())
+                else None
+            )
+            if is_rank0:
+                for key in sorted(dense_state):
+                    s_key = _strip_peft(key)
+                    mapped = remap_text_key_to_vlm(s_key, vlm_target_prefix) if keep_vlm else s_key
+                    writer.add_tensor(mapped, dense_state[key])
+                if q_state_dense is not None:
+                    (out / "quantizer_state.json").write_text(
+                        json.dumps({"schema_version": "1.0", "quantizers": q_state_dense}, indent=2, sort_keys=True)
+                        + "\n",
+                        encoding="utf-8",
+                    )
+
+        if not is_rank0:
+            if is_dist:
+                dist.barrier()
+            return out
 
         if keep_vlm and base_path is not None:
+            skip_pfx: list[str] = []
+            if has_in_memory_mtp:
+                skip_pfx.append("mtp.")
+            if has_in_memory_visual:
+                skip_pfx.append("model.visual.")
             stream_non_text_tensors_from_vlm(
                 base_path,
                 writer,
                 vlm_target_prefix=vlm_target_prefix,
                 dtype=dtype if export_format == "bf16" else None,
+                skip_prefixes=tuple(skip_pfx),
             )
 
         writer.finalize()
@@ -363,6 +419,8 @@ def export_hf_checkpoint(
             copy_auxiliary_hf_files(base_path, out)
         if tokenizer is not None and hasattr(tokenizer, "save_pretrained"):
             tokenizer.save_pretrained(out)
+        if is_dist:
+            dist.barrier()
         logger.info(f"[export] wrote {export_format} checkpoint to {out} (keep_vlm={keep_vlm})")
         return out
 
@@ -427,10 +485,8 @@ def export_hf_checkpoint(
 
     layer_schemes: dict[str, LayerSchemeSpec] = {}
     ignore_targets: list[str] = []
-    quantizer_markers = (".weight_quantizer.", ".input_quantizer.", ".output_quantizer.")
-
     for raw_key, tensor in iter_safetensors_tensors(weight_source_dir):
-        if any(m in f".{raw_key}" for m in quantizer_markers):
+        if any(m in f".{raw_key}" for m in QUANTIZER_BUFFER_MARKERS):
             continue
 
         if source_is_vlm and not is_vlm_text_key(raw_key, vlm_target_prefix=vlm_target_prefix):
@@ -473,6 +529,7 @@ def export_hf_checkpoint(
                         iq,
                         tensor_prefix=mapped_mod,
                         dtype=dtype,
+                        promote_to_cuda=True,
                     )
                     writer.add_tensors(packed_tensors)
                     if spec is not None:
