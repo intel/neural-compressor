@@ -53,29 +53,32 @@ pip install neural-compressor-jax
 **注意**：更多安装方式请参阅[安装指南](./docs/source/installation_guide.md)。如遇问题，请查看我们的[常见问题解答（FAQ）](./docs/source/faq.md)。
 
 ## 快速上手
-安装 Intel Neural Compressor 与 [AutoRound](https://github.com/intel/auto-round)（`pip install neural-compressor-pt auto-round`）后，即可尝试您的第一个量化程序。以下示例使用 AutoRound 将大语言模型量化为 **MXFP4**，并使用量化后的模型进行推理。
+安装 Intel Neural Compressor 与 [AutoRound](https://github.com/intel/auto-round)（`pip install neural-compressor-pt auto-round`）后，即可尝试您的第一个量化程序。以下示例以 model-free 模式将大语言模型量化为 **MXFP4**：无需加载模型，直接量化 checkpoint 权重（RTN，0.6B 模型在 CPU 上约需一分钟），随后使用量化后的模型进行推理。
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoTokenizer
 
 from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
 
-model_name = "Qwen/Qwen3-0.6B"
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
-tokenizer = AutoTokenizer.from_pretrained(model_name)
 
-# MXFP4 quantization with AutoRound (iters=0 means RTN; use the default iters=200 for better accuracy)
-quant_config = AutoRoundConfig(
-    tokenizer=tokenizer, scheme="MXFP4", iters=0, export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
-)
-model = prepare(model, quant_config)
-model = convert(model)  # the quantized model is saved to output_dir and reloaded for inference
+def main():
+    model_name = "Qwen/Qwen3-0.6B"
+    # Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model
+    quant_config = AutoRoundConfig(
+        model_free=True, scheme="MXFP4", export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
+    )
+    model = convert(prepare(model_name, quant_config))  # saved to output_dir, then reloaded for inference
 
-inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
-print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+    print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
+
+
+if __name__ == "__main__":  # required: model-free mode uses multiprocessing
+    main()
 ```
 
-更多详情：[MX 量化](./docs/source/PT_MXQuant.md)、[AutoRound](./docs/source/PT_AutoRound.md)、[FP8 量化](./docs/source/PT_FP8Quant.md)、[仅权重量化](./docs/source/PT_WeightOnlyQuant.md)。
+如需更高精度，请加载模型并使用 AutoRound 调优（`iters>0`），详见 [MX 量化](./docs/source/PT_MXQuant.md)。更多详情：[AutoRound](./docs/source/PT_AutoRound.md)、[FP8 量化](./docs/source/PT_FP8Quant.md)、[仅权重量化](./docs/source/PT_WeightOnlyQuant.md)。
 
 ## 文档导航
 

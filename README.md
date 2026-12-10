@@ -56,29 +56,32 @@ pip install neural-compressor-jax
 **Note**: Further installation methods can be found under [Installation Guide](./docs/source/installation_guide.md). check out our [FAQ](./docs/source/faq.md) for more details.
 
 ## Getting Started
-After installing Intel Neural Compressor and [AutoRound](https://github.com/intel/auto-round) (`pip install neural-compressor-pt auto-round`), try your first quantization program. The following example quantizes an LLM to **MXFP4** with AutoRound and runs inference with the quantized model.
+After installing Intel Neural Compressor and [AutoRound](https://github.com/intel/auto-round) (`pip install neural-compressor-pt auto-round`), try your first quantization program. The following example quantizes an LLM to **MXFP4** in model-free mode, which quantizes the checkpoint weights directly without loading the model (RTN, about one minute on CPU for a 0.6B model), and then runs inference with the quantized model.
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoTokenizer
 
 from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
 
-model_name = "Qwen/Qwen3-0.6B"
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
-tokenizer = AutoTokenizer.from_pretrained(model_name)
 
-# MXFP4 quantization with AutoRound (iters=0 means RTN; use the default iters=200 for better accuracy)
-quant_config = AutoRoundConfig(
-    tokenizer=tokenizer, scheme="MXFP4", iters=0, export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
-)
-model = prepare(model, quant_config)
-model = convert(model)  # the quantized model is saved to output_dir and reloaded for inference
+def main():
+    model_name = "Qwen/Qwen3-0.6B"
+    # Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model
+    quant_config = AutoRoundConfig(
+        model_free=True, scheme="MXFP4", export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
+    )
+    model = convert(prepare(model_name, quant_config))  # saved to output_dir, then reloaded for inference
 
-inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
-print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+    print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
+
+
+if __name__ == "__main__":  # required: model-free mode uses multiprocessing
+    main()
 ```
 
-More details: [MX quantization](./docs/source/PT_MXQuant.md), [AutoRound](./docs/source/PT_AutoRound.md), [FP8 quantization](./docs/source/PT_FP8Quant.md), [weight-only quantization](./docs/source/PT_WeightOnlyQuant.md).
+For better accuracy, load the model and use AutoRound tuning (`iters>0`) instead, see [MX quantization](./docs/source/PT_MXQuant.md). More details: [AutoRound](./docs/source/PT_AutoRound.md), [FP8 quantization](./docs/source/PT_FP8Quant.md), [weight-only quantization](./docs/source/PT_WeightOnlyQuant.md).
 
 ## Documentation
 
