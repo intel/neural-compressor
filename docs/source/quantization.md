@@ -57,23 +57,12 @@ or
 
 If UINT8 is specified, $Scale = max(abs(X_{f_{max}}), abs(X_{f_{min}})) / 255$ and $ZeroPoint = 128$.
 
-*NOTE*
-
-Sometimes the reduce_range feature, that's using 7 bit width (1 sign bit + 6 data bits) to represent int8 range, may be needed on some early Xeon platforms, it's because those platforms may have overflow issues due to fp16 intermediate calculation result when executing int8 dot product operation. After AVX512_VNNI instruction is introduced, this issue gets solved by supporting fp32 intermediate data.
-
-
 #### Quantization Scheme in PyTorch
 + Symmetric Quantization
     + int8: scale = max(abs(rmin), abs(rmax)) / (float(max(int8) - min(int8)) / 2)
     + uint8: scale = max(abs(rmin), abs(rmax)) / (float(max(int8) - min(int8)) / 2)
 + Asymmetric Quantization
     + uint8: scale = (rmax - rmin) / (max(uint8) - min(uint8)); zero_point = min(uint8)  - round(rmin / scale)
-
-
-#### Quantization Scheme in IPEX
-+ Symmetric Quantization
-    + int8: scale = 2 * max(abs(rmin), abs(rmax)) / (max(int8) - min(int8) - 1)
-    + uint8: scale = max(rmin, rmax) / (max(uint8) - min(uint8))
 
 
 ### Per-tensor & Per-channel
@@ -361,9 +350,9 @@ Quantization aware training emulates inference-time quantization in the forward 
 
 Accuracy aware tuning is one of unique features provided by Intel(R) Neural Compressor, compared with other 3rd party model compression tools. This feature can be used to solve accuracy loss pain points brought by applying low precision quantization and other lossy optimization methods. 
 
-This tuning algorithm creates a tuning space by querying framework quantization capability and model structure, selects the ops to be quantized by the tuning strategy, generates quantized graph, and evaluates the accuracy of this quantized graph. The optimal model will be yielded if the pre-defined accuracy goal is met. The `autotune` serves as a main interface of this algorithm.
+This tuning algorithm builds a tuning space from the given quantization configuration set, quantizes the model with each candidate configuration in turn, and evaluates the accuracy of the quantized model. The optimal model will be yielded if the pre-defined accuracy goal is met. The `autotune` serves as a main interface of this algorithm.
 
-Neural compressor also support to quantize all quantizable ops without accuracy tuning, using `quantize_model` interface to achieve that. 
+Neural compressor also supports quantizing the model without accuracy tuning, using the `prepare`/`convert` (or `quantize`) interface for PyTorch and the `quantize_model` interface for JAX.
 
 For supported quantization methods for `accuracy aware tuning` and the detailed API usage, please refer to the documentation for [PyTorch](PyTorch.md) or [JAX](JAX.md).
 

@@ -146,7 +146,7 @@ run_fn(model)  # calibration
 model = convert(model)
 
 # Inference code
-# This can be implemented in one or two steps. See neural-compressor-fork/examples/fp8_sample/README.md for more details.
+# This can be implemented in one or two steps. See examples/helloworld/fp8_example/README.md for more details.
 model = load(path_to_quantized_model)  # loading a model with 4-bit weights
 config = HybridGPTQConfig.from_json_file(path_to_measure_json)  # measure.json is required
 model = prepare(model, config)

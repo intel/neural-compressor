@@ -24,7 +24,7 @@ quantized_model = convert(model=prepared_model)
 Intel Neural Compressor extends PyTorch and JAX's APIs to support compression techniques.
 The below table provides a quick overview of the APIs available in Intel Neural Compressor 3.X.
 The project mainly focuses on quantization-related features, especially for algorithms that benefit LLM accuracy and inference.
-It also provides some common modules across different frameworks. For example, Auto-tune support accuracy driven quantization and mixed precision, benchmark aimed to measure the multiple instances performance of the quantized model.
+It also provides some common modules across different frameworks. For example, Auto-tune supports accuracy-driven quantization.
 
 <table class="docutils">
   <thead>
@@ -35,7 +35,7 @@ It also provides some common modules across different frameworks. For example, A
   <tbody>
     <tr>
       <td colspan="2" align="center"><a href="design.md#architecture">Architecture</a></td>
-      <td colspan="2" align="center"><a href="design.md#workflow">Workflow</a></td>
+      <td colspan="2" align="center"><a href="design.md#workflows">Workflow</a></td>
       <td colspan="2" align="center"><a href="https://intel.github.io/neural-compressor/latest/docs/source/api-doc/apis.html">APIs</a></td>
       <td colspan="2" align="center"><a href="/examples/README.md">Examples</a></td>
     </tr>
@@ -48,9 +48,14 @@ It also provides some common modules across different frameworks. For example, A
   <tbody>
     <tr>
         <td colspan="2" align="center"><a href="PyTorch.md">Overview</a></td>
-        <td colspan="2" align="center"><a href="PT_DynamicQuant.md">Dynamic Quantization</a></td>
         <td colspan="2" align="center"><a href="PT_WeightOnlyQuant.md">Weight-Only Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_MXQuant.md">MX Quantization</a></td>
+        <td colspan="2" align="center"><a href="PT_FP8Quant.md">FP8 Quantization</a></td>
+        <td colspan="2" align="center"><a href="PT_AutoRound.md">AutoRound</a></td>
+    </tr>
+    <tr>
+        <td colspan="3" align="center"><a href="PT_MXQuant.md">MX Quantization</a></td>
+        <td colspan="3" align="center"><a href="PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
+        <td colspan="2" align="center"><a href="PT_QAT.md">Quantization-Aware Training</a></td>
     </tr>
   </tbody>
   <thead>

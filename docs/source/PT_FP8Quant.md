@@ -224,7 +224,7 @@ $ python setup.py develop --user
 
 ## Check
 $ pip list |grep vllm
-vllm                              0.6.3.dev1122+g2f43ebf5.d20241121.gaudi118 /home/fengding/vllm-fork
+vllm                              0.6.3.dev1122+g2f43ebf5.d20241121.gaudi118 /path/to/vllm-fork
 vllm-hpu-extension                0.1
 
 ## Validation
@@ -243,7 +243,7 @@ $ git clone https://github.com/HabanaAI/vllm-hpu-extension
 $ cd vllm-hpu-extension/calibration
 
 # For Llama-3.1.8B-Instruct
-$ ./calibrate_model.sh -m meta-llama/Llama-3.1-8B-Instruct -d /home/fengding/processed-data.pkl -o ./output_llama3.1.8b.Instruct -b 128 -t 1 -l 128
+$ ./calibrate_model.sh -m meta-llama/Llama-3.1-8B-Instruct -d /path/to/processed-data.pkl -o ./output_llama3.1.8b.Instruct -b 128 -t 1 -l 128
     ## Generate scale factors in ./output_llama3.1.8b.Instruct
 ```
 

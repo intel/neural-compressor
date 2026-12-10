@@ -215,7 +215,6 @@ model = autotune(fp32_model, tuning_config, eval_fn=eval_fn)
 
 ### PyTorch Examples
 
-- **Multimodal Models**: [Llama-4-Scout-17B-16E-Instruct with MXFP4](/examples/pytorch/multimodal/llama4)
 - **Language Models**: [Llama3 series with MXFP4/MXFP8 and Mix Precision](/examples/pytorch/llm/llama3)
   - Llama 3.1 8B: MXFP8, MXFP4, and Mix Precision (target_bits=7.8)
   - Llama 3.3 70B: MXFP8, MXFP4, and Mix Precision (target_bits=5.8)

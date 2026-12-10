@@ -19,13 +19,13 @@ Intel® Neural Compressor
 ---
 <div align="left">
 
-Intel® Neural Compressor aims to provide popular model compression techniques such as Static Quantization, Dynamic Quantization, SmoothQuant, Weight-Only Quantization, Quantization-Aware Training, Mixed Precision, etc.
+Intel® Neural Compressor aims to provide popular model compression techniques such as Weight-Only Quantization, FP8 Quantization, MX/NVFP4 Quantization, Quantization-Aware Training and Quantization-Aware Distillation for PyTorch, and Static/Dynamic Quantization (incl. SmoothQuant) for JAX.
 
 * Support advanced quantization of Large Language Models (LLMs) and Vision-Language Models (VLMs) such as LLaMA, Qwen, DeepSeek, Flux, FramePack, etc., 
 across diverse quantization techniques and low-precision data types through integration with [AutoRound](https://github.com/intel/auto-round).
 
 * Support a wide range of Intel hardware such as [Intel Gaudi Al Accelerators](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html), [Intel Core Ultra Processors](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html), [Intel Xeon Scalable Processors](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html), 
-[Intel Xeon CPU Max Series](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html), [Intel Data Center GPU Flex Series](https://www.intel.com/content/www/us/en/products/overview.html), and [Intel Data Center GPU Max Series](https://www.intel.com/content/www/us/en/products/overview.html) with extensive testing;
+[Intel Xeon CPU Max Series](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html), and [Intel Arc B-Series Graphics](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html) with extensive testing;
 support AMD CPU, ARM CPU, and NVidia GPU with limited testing. 
 
 ## What's New
@@ -40,8 +40,8 @@ support AMD CPU, ARM CPU, and NVidia GPU with limited testing.
 Choose the necessary framework dependencies to install based on your deploy environment.
 ### Install Framework for PyTorch Backend (on-demand)
 Intel Neural Compressor supports PyTorch with CPU, GPU and HPU. Please install the corresponding PyTorch version based on your hardware environment.
-* [Install intel_extension_for_pytorch for CPU](https://intel.github.io/intel-extension-for-pytorch/cpu/latest/)    
-* [Install intel_extension_for_pytorch for Intel GPU](https://intel.github.io/intel-extension-for-pytorch/xpu/latest/)    
+* [Install torch for CPU](https://pytorch.org/get-started/locally)    
+* [Install torch for Intel GPU](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html)    
 * [Use Docker Image with torch installed for HPU](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click)    
   **Note**: There is a version mapping between Intel Neural Compressor and Gaudi Software Stack, please refer to this [table](./docs/source/gaudi_version_map.md) and make sure to use a matched combination.    
 * [Install torch for other platform](https://pytorch.org/get-started/locally)    
@@ -131,13 +131,14 @@ model = load(
         <td colspan="8" align="center"><a href="./docs/source/PyTorch.md">Overview</a></td>
     </tr>
     <tr>
-        <td colspan="3" align="center"><a href="./docs/source/PT_DynamicQuant.md">Dynamic Quantization</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_WeightOnlyQuant.md">Weight-Only Quantization</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 Quantization</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 Quantization</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_AutoRound.md">AutoRound</a></td>
     </tr>
     <tr>
-        <td colspan="4" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
-        <td colspan="4" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">Quantization-Aware Training</a></td>
     </tr>
   </tbody>
   <thead>

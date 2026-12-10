@@ -108,12 +108,15 @@ def save(self, output_dir="./saved_results"):
 ```
 
 ```python
-def load(output_dir="./saved_results", model=None):
+def load(model_name_or_path, original_model=None, format="default", device="cpu", **kwargs):
     """The main entry of load for all algorithms.
 
     Args:
-        output_dir (str, optional): path to quantized model folder. Defaults to "./saved_results".
-        model (torch.nn.Module, optional): original model, suggest to use empty tensor.
+        model_name_or_path (str): local checkpoint directory (format="default") or Hugging Face model id/path (format="huggingface").
+        original_model (torch.nn.Module, optional): original model before quantization, suggest to use empty tensor.
+            Needed if format is "default".
+        format (str, optional): "default" for INC quantized model, "huggingface" for Hugging Face models. Defaults to "default".
+        device (str, optional): device the model will be loaded to, e.g. "cpu", "hpu". Defaults to "cpu".
 
     Returns:
         The quantized model
@@ -174,13 +177,6 @@ def load(output_dir="./saved_results", model=None):
     <td class="tg-9wq8"><a href=https://docs.habana.ai/en/latest/index.html>Intel Gaudi AI accelerator (FP8)</a></td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_FP8Quant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8">Dynamic Quantization</td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-dynamic-quantization>Post-traning Dynamic Quantization</a></td>
-    <td class="tg-9wq8">TorchDynamo</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_DynamicQuant.md">link</a></td>
   </tr>
   <tr>
     <td class="tg-9wq8">MX Quantization</td>

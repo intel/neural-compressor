@@ -19,11 +19,11 @@ Intel® Neural Compressor
 ---
 <div align="left">
 
-Intel® Neural Compressor 旨在提供主流的模型压缩技术，如静态量化（Static Quantization）、动态量化（Dynamic Quantization）、SmoothQuant、仅权重量化（Weight-Only Quantization）、量化感知训练（Quantization-Aware Training）、混合精度（Mixed Precision）等。
+Intel® Neural Compressor 旨在提供主流的模型压缩技术：PyTorch 侧包括仅权重量化（Weight-Only Quantization）、FP8 量化、MX/NVFP4 量化、量化感知训练（Quantization-Aware Training）与量化感知蒸馏（Quantization-Aware Distillation）；JAX 侧包括静态/动态量化（含 SmoothQuant）。
 
 * 通过与 [AutoRound](https://github.com/intel/auto-round) 的深度集成，支持大语言模型（LLM）与视觉-语言模型（VLM）（如 LLaMA、Qwen、DeepSeek、Flux、FramePack 等）跨多种量化技术和低精度数据类型的前沿量化。
 
-* 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html)、[Intel 数据中心 GPU Flex 系列](https://www.intel.com/content/www/us/en/products/overview.html) 以及 [Intel 数据中心 GPU Max 系列](https://www.intel.com/content/www/us/en/products/overview.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
+* 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html) 以及 [Intel Arc B 系列显卡](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
 
 ## 最新动态
 * [2026/03] 支持针对 [Keras/JAX](./docs/source/JAX.md) 的 FP8 量化（实验性功能）
@@ -37,8 +37,8 @@ Intel® Neural Compressor 旨在提供主流的模型压缩技术，如静态量
 请根据您的部署环境选择并安装相应的框架依赖。
 ### 按需安装 PyTorch 后端框架
 Intel Neural Compressor 支持配备 CPU、GPU 和 HPU 的 PyTorch 环境。请根据您的硬件环境安装对应的 PyTorch 版本。
-* [安装面向 CPU 的 intel_extension_for_pytorch](https://intel.github.io/intel-extension-for-pytorch/cpu/latest/)
-* [安装面向 Intel GPU 的 intel_extension_for_pytorch](https://intel.github.io/intel-extension-for-pytorch/xpu/latest/)
+* [安装面向 CPU 的 torch](https://pytorch.org/get-started/locally)
+* [安装面向 Intel GPU 的 torch](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html)
 * [使用针对 HPU 预装 torch 的 Docker 镜像](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click)
   **注意**：Intel Neural Compressor 与 Gaudi 软件栈之间存在版本映射关系，请参阅[版本对应表](./docs/source/gaudi_version_map.md)并确保使用相互匹配的组合版本。
 * [安装面向其他平台的 torch](https://pytorch.org/get-started/locally)
@@ -128,13 +128,14 @@ model = load(
         <td colspan="8" align="center"><a href="./docs/source/PyTorch.md">概述</a></td>
     </tr>
     <tr>
-        <td colspan="3" align="center"><a href="./docs/source/quantization.md#dynamic-quantization">动态量化</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_WeightOnlyQuant.md">仅权重量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 量化</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 量化</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_AutoRound.md">AutoRound</a></td>
     </tr>
     <tr>
-        <td colspan="4" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
-        <td colspan="4" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">量化感知训练 (QAT)</a></td>
     </tr>
   </tbody>
   <thead>
