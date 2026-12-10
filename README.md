@@ -56,54 +56,29 @@ pip install neural-compressor-jax
 **Note**: Further installation methods can be found under [Installation Guide](./docs/source/installation_guide.md). check out our [FAQ](./docs/source/faq.md) for more details.
 
 ## Getting Started
-After successfully installing these packages, try your first quantization program. **Following example code demonstrates FP8 Quantization**, it is supported by Intel Gaudi2 AI Accelerator.     
-To try on Intel Gaudi2, docker image with Gaudi Software Stack is recommended, please refer to following script for environment setup. More details can be found in [Gaudi Guide](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#launch-docker-image-that-was-built).    
+After installing Intel Neural Compressor and [AutoRound](https://github.com/intel/auto-round) (`pip install neural-compressor-pt auto-round`), try your first quantization program. The following example quantizes an LLM to **MXFP4** with AutoRound and runs inference with the quantized model.
 
-Run a container with an interactive shell, [more info](https://docs.habana.ai/en/latest/Installation_Guide/Additional_Installation/Docker_Installation.html#docker-installation)
-```
-docker run -it --runtime=habana -e HABANA_VISIBLE_DEVICES=all -e OMPI_MCA_btl_vader_single_copy_mechanism=none --cap-add=sys_nice --net=host --ipc=host vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
-```
-
-> Note: Since Habana software >= 1.21.0, `PT_HPU_LAZY_MODE=0` is the default setting. However, most low-precision functions (such as `convert_from_uint4`) do not support this setting. Therefore, we recommend setting `PT_HPU_LAZY_MODE=1` to maintain compatibility.
-
-Run the example,
 ```python
-from neural_compressor.torch.quantization import (
-    FP8Config,
-    prepare,
-    convert,
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
+
+model_name = "Qwen/Qwen3-0.6B"
+model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+
+# MXFP4 quantization with AutoRound (iters=0 means RTN; use the default iters=200 for better accuracy)
+quant_config = AutoRoundConfig(
+    tokenizer=tokenizer, scheme="MXFP4", iters=0, export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
 )
+model = prepare(model, quant_config)
+model = convert(model)  # the quantized model is saved to output_dir and reloaded for inference
 
-import torch
-import torchvision.models as models
-
-model = models.resnet18()
-qconfig = FP8Config(fp8_config="E4M3")
-model = prepare(model, qconfig)
-
-# Customer defined calibration. Below is a dummy calibration
-model(torch.randn(1, 3, 224, 224).to("hpu"))
-
-model = convert(model)
-
-output = model(torch.randn(1, 3, 224, 224).to("hpu")).to("cpu")
-print(output.shape)
-```    
-More [FP8 quantization doc](./docs/source/PT_FP8Quant.md).
-
-**Following example code demonstrates weight-only large language model loading** on Intel Gaudi2 AI Accelerator. 
-```python
-from neural_compressor.torch.quantization import load
-
-model_name = "TheBloke/Llama-2-7B-GPTQ"
-model = load(
-    model_name_or_path=model_name,
-    format="huggingface",
-    device="hpu",
-    torch_dtype=torch.bfloat16,
-)
+inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
 ```
-**Note:** Intel Neural Compressor will convert the model format from auto-gptq to hpu format on the first load and save hpu_model.safetensors to the local cache directory for the next load. So it may take a while to load for the first time.
+
+More details: [MX quantization](./docs/source/PT_MXQuant.md), [AutoRound](./docs/source/PT_AutoRound.md), [FP8 quantization](./docs/source/PT_FP8Quant.md), [weight-only quantization](./docs/source/PT_WeightOnlyQuant.md).
 
 ## Documentation
 

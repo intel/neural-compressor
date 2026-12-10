@@ -53,54 +53,29 @@ pip install neural-compressor-jax
 **注意**：更多安装方式请参阅[安装指南](./docs/source/installation_guide.md)。如遇问题，请查看我们的[常见问题解答（FAQ）](./docs/source/faq.md)。
 
 ## 快速上手
-成功安装相关软件包后，即可开始尝试您的第一个量化程序。**以下示例代码演示了 FP8 量化**，该功能受 Intel Gaudi2 AI 加速器支持。
-如需在 Intel Gaudi2 上运行体验，推荐使用包含 Gaudi 软件栈的 Docker 镜像。请参考以下脚本进行环境搭建，更多详情可参阅 [Gaudi 指南](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#launch-docker-image-that-was-built)。
+安装 Intel Neural Compressor 与 [AutoRound](https://github.com/intel/auto-round)（`pip install neural-compressor-pt auto-round`）后，即可尝试您的第一个量化程序。以下示例使用 AutoRound 将大语言模型量化为 **MXFP4**，并使用量化后的模型进行推理。
 
-以交互式 Shell 启动容器，[更多信息](https://docs.habana.ai/en/latest/Installation_Guide/Additional_Installation/Docker_Installation.html#docker-installation)
-```
-docker run -it --runtime=habana -e HABANA_VISIBLE_DEVICES=all -e OMPI_MCA_btl_vader_single_copy_mechanism=none --cap-add=sys_nice --net=host --ipc=host vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
-```
-
-> 注意：自 Habana 软件版本 >= 1.21.0 起，默认设置为 `PT_HPU_LAZY_MODE=0`。然而，多数低精度函数（如 `convert_from_uint4`）并不支持该设置。因此，我们建议设置 `PT_HPU_LAZY_MODE=1` 以保持兼容性。
-
-运行示例代码：
 ```python
-from neural_compressor.torch.quantization import (
-    FP8Config,
-    prepare,
-    convert,
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
+
+model_name = "Qwen/Qwen3-0.6B"
+model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+
+# MXFP4 quantization with AutoRound (iters=0 means RTN; use the default iters=200 for better accuracy)
+quant_config = AutoRoundConfig(
+    tokenizer=tokenizer, scheme="MXFP4", iters=0, export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
 )
+model = prepare(model, quant_config)
+model = convert(model)  # the quantized model is saved to output_dir and reloaded for inference
 
-import torch
-import torchvision.models as models
-
-model = models.resnet18()
-qconfig = FP8Config(fp8_config="E4M3")
-model = prepare(model, qconfig)
-
-# 用户自定义校准数据。以下为模拟校准示例
-model(torch.randn(1, 3, 224, 224).to("hpu"))
-
-model = convert(model)
-
-output = model(torch.randn(1, 3, 224, 224).to("hpu")).to("cpu")
-print(output.shape)
+inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
 ```
-更多内容请查看 [FP8 量化文档](./docs/source/PT_FP8Quant.md)。
 
-**以下示例代码演示了在 Intel Gaudi2 AI 加速器上加载仅权重（Weight-Only）量化的大语言模型**。
-```python
-from neural_compressor.torch.quantization import load
-
-model_name = "TheBloke/Llama-2-7B-GPTQ"
-model = load(
-    model_name_or_path=model_name,
-    format="huggingface",
-    device="hpu",
-    torch_dtype=torch.bfloat16,
-)
-```
-**注意：** Intel Neural Compressor 在首次加载时会将模型格式从 auto-gptq 转换为 hpu 格式，并将 hpu_model.safetensors 保存到本地缓存目录以供下次加载使用。因此首次加载可能需要耗费一定时间。
+更多详情：[MX 量化](./docs/source/PT_MXQuant.md)、[AutoRound](./docs/source/PT_AutoRound.md)、[FP8 量化](./docs/source/PT_FP8Quant.md)、[仅权重量化](./docs/source/PT_WeightOnlyQuant.md)。
 
 ## 文档导航
 
