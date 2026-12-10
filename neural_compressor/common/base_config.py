@@ -607,7 +607,7 @@ class BaseConfig(ABC):
             global_config = config.global_config
             op_type_config_dict, op_name_config_dict = config._get_op_name_op_type_config()
             for op_name, op_type in model_info:
-                if self.global_config is not None:
+                if global_config is not None:
                     config_mapping[(op_name, op_type)] = global_config
                 if op_type in op_type_config_dict:
                     config_mapping[(op_name, op_type)] = op_type_config_dict[op_type]
