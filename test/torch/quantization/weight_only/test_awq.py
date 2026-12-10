@@ -76,9 +76,9 @@ class TestAWQQuant:
 
         # default awq_quantize is 4 bits, 32 group size, use big atol=1e-1
         if (bits, use_sym, group_size) == (8, True, -1):
-            # TODO mul floded:
-            # assert not isinstance(qdq_model.transformer.h[0].attn.k_proj, MulLinear), "mul in k_proj should be folded."
-            assert torch.allclose(out, self.label, atol=1e-2), "Accuracy gap atol > 0.01 is unexpected."
+            assert not isinstance(qdq_model.transformer.h[0].attn.k_proj, MulLinear), "mul in k_proj should be folded."
+            # q/k/v/fc_in share one scale folded into ln_1, so the error is larger than with a per-layer MulLinear
+            assert torch.allclose(out, self.label, atol=2e-2), "Accuracy gap atol > 0.02 is unexpected."
         elif (bits, use_sym, group_size) == (2, True, 8):
             assert torch.allclose(out, self.label, atol=0.5), "Accuracy gap atol > 0.5 is unexpected."
         else:
