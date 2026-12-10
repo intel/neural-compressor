@@ -18,7 +18,7 @@ So far, `neural_compressor.torch` still relies on the backend to generate the qu
 
 ## Torch-like APIs
 
-Currently, we provide below three user scenarios, through `prepare`&`convert`, `autotune` and `load` APIs.
+Currently, we provide below three user scenarios, through `prepare`&`convert`, `autotune` and `save`&`load` APIs.
 
 - One-time quantization of the model
 - Get the best quantized model by setting the search scope and target
@@ -94,17 +94,21 @@ def autotune(
     """
 ```
 
-### Load API
+### Save and Load APIs
 
-`neural_compressor.torch` links the save function to the quantized model. If `model.save` already exists, Neural Compressor renames the previous function to `model.orig_save`.
+After quantization, `neural_compressor.torch` binds the `save` function below to the quantized model as `model.save`, overriding any existing `save` attribute of the model. It can also be called directly as `neural_compressor.torch.quantization.save(model, ...)`.
 
 ```python
-def save(self, output_dir="./saved_results"):
-"""
+def save(model, checkpoint_dir="saved_results", format="default"):
+    """Save quantized model.
+
     Args:
-        self (torch.nn.Module): the quantized model.
-        output_dir (str, optional): path to save the quantized model 
-"""
+        model (torch.nn.Module): Quantized model.
+        checkpoint_dir (str, optional): checkpoint directory. Defaults to "saved_results".
+        format (str, optional): 'default' for saving INC quantized model.
+            'huggingface' for saving huggingface WOQ causal language model.
+            'vllm' for saving FP8 model in the llm-compressor format. Defaults to "default".
+    """
 ```
 
 ```python

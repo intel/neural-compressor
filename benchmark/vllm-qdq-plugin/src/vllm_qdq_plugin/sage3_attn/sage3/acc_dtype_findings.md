@@ -8,7 +8,7 @@ produces NaN/Inf when running in FP16.
 
 ## Background
 
-The `ACC_DTYPE_MAP` in `standalone/sage3/api.py` maps an `acc_dtype` string to
+The `ACC_DTYPE_MAP` in `api.py` maps an `acc_dtype` string to
 three Triton dtype parameters:
 
 ```
@@ -17,7 +17,7 @@ three Triton dtype parameters:
 
 For `fp16_both_dot` this is `(fp16, fp16, fp32)`.
 
-These parameters control the kernel in `standalone/sage3/attention_kernel.py`:
+These parameters control the kernel in `attention_kernel.py`:
 
 | Parameter         | Controls (kernel lines)                                  |
 |-------------------|----------------------------------------------------------|
@@ -53,8 +53,7 @@ QK with FP16 is fine because D=128 dot products stay well within FP16 max
 ## Root Cause (confirmed)
 
 **PV dot product overflow in FP16.** Confirmed by capturing real Q/K/V
-tensors from CogVideoX-2b and running a tile-by-tile Python simulation
-(see `standalone/reproduce_pv_fp16_black.py --replay --debug-kernel`).
+tensors from CogVideoX-2b and running a tile-by-tile Python simulation.
 
 The overflow happens at the very first tile (Q-tile=0, K-tile=0):
 
@@ -83,21 +82,9 @@ cause. However, even if PV overflow were fixed (e.g., by using fp32 for
 `pv_dot_out_dtype`), the accumulator underflow would still degrade quality
 for longer sequences.
 
-## Reproduce
+## Op-level Results
 
-### Op-level reproducer (no model needed)
-
-```bash
-cd standalone
-
-# Small shapes (N=512, 4 tiles) — accuracy degrades but no NaN
-python reproduce_pv_fp16_black.py
-
-# CogVideoX-2b shapes (N=1576, 13 tiles) — produces NaN
-python reproduce_pv_fp16_black.py --real-shapes
-```
-
-Expected output with `--real-shapes`:
+With CogVideoX-2b attention shapes (N=1576, 13 tiles):
 ```
 acc_dtype        | cos        | psnr       | max_abs      | has_nan  | has_inf  | all_zero
 ------------------------------------------------------------------------------------------
@@ -107,35 +94,9 @@ fp16_pv_only     | nan        | nan        | nan          | YES      | no       
 fp16_both_dot    | nan        | nan        | nan          | YES      | no       | no
 ```
 
-Note: with small N (4 tiles), fp16_pv_only doesn't NaN but accuracy drops
+Note: with small N (N=512, 4 tiles), fp16_pv_only doesn't NaN but accuracy drops
 sharply (cosine 0.98 → 0.40). More tiles = more rescaling steps = worse
 underflow, eventually producing NaN.
-
-### E2E reproducer (needs CogVideoX-2b model)
-
-All commands run from `example/`:
-
-```bash
-cd example
-
-# Baseline (works)
-python cogvideox_infer.py --model cogvideox-2b \
-    --attention_type sage3_refactored -i -n 1 -q --acc_dtype fp32
-
-# QK-only FP16 (works)
-python cogvideox_infer.py --model cogvideox-2b \
-    --attention_type sage3_refactored -i -n 1 -q --acc_dtype fp16_qk_only
-
-# PV-only FP16 (BLACK — isolates the problem)
-python cogvideox_infer.py --model cogvideox-2b \
-    --attention_type sage3_refactored -i -n 1 -q --acc_dtype fp16_pv_only
-
-# Both FP16 (BLACK — original report)
-python cogvideox_infer.py --model cogvideox-2b \
-    --attention_type sage3_refactored -i -n 1 -q --acc_dtype fp16_both_dot
-```
-
-Output frames saved to `videos/cogvideox-2b/smoke/quick_e2e_sage3_refactored/`.
 
 ## Next Steps
 

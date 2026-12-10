@@ -9,6 +9,7 @@ PyTorch Weight Only Quantization
     - [Common arguments](#common-arguments)
     - [RTN](#rtn)
     - [GPTQ](#gptq)
+    - [DPQ](#dpq)
     - [AutoRound](#autoround)
     - [AWQ](#awq)
     - [TEQ](#teq)
@@ -45,7 +46,7 @@ Theoretically, round-to-nearest (RTN) is the most straightforward way to quantiz
 
 > **GPTQ:** A new one-shot weight quantization method based on approximate second-order information, that is both highly-accurate and highly efficient[4]. The weights of each column are updated based on the fixed-scale pseudo-quantization error and the inverse of the Hessian matrix calculated from the activations. The updated columns sharing the same scale may generate a new max/min value, so the scale needs to be saved for restoration.
 
-> **AutoRound:** AutoRound is an advanced weight-only quantization algorithm for low-bits LLM inference. It's tailored for a wide range of models and consistently delivers noticeable improvements, often significantly outperforming SignRound[5] with the cost of more tuning time for quantization.
+> **AutoRound:** AutoRound is an advanced weight-only quantization algorithm for low-bits LLM inference. It's tailored for a wide range of models and consistently delivers noticeable improvements, It optimizes weight rounding and min-max clipping via signed gradient descent[5], at the cost of more tuning time for quantization.
 
 > **AWQ:** Proved that protecting only 1% of salient weights can greatly reduce quantization error. the salient weight channels are selected by observing the distribution of activation and weight per channel. The salient weights are also quantized after multiplying a big scale factor before quantization for preserving.
 
@@ -79,7 +80,7 @@ Notes:
 - *group_size = -1* refers to **per output channel quantization**. Taking a linear layer (input channel = $C_{in}$, output channel = $C_{out}$) for instance, when *group size = -1*, quantization will calculate total $C_{out}$ quantization parameters. Otherwise, when *group_size = gs* quantization parameters are calculate with every $gs$ elements along with the input channel, leading to total $C_{out} \times (C_{in} / gs)$ quantization parameters.
 - 4-bit NormalFloat(NF4) is proposed in QLoRA[7]. 'fp4' includes fp4_e2m1 and fp4_e2m1_bnb. By default, fp4 refers to fp4_e2m1_bnb.
 - *quant_lm_head* defaults to False. This means that, except for transformer blocks, the last layer in transformer models will not be quantized by default. The last layer may be named "lm_head", "output_layer" or "embed_out".
-- Only RTN and GPTQ support double quant.
+- Double quant is supported by RTN, GPTQ, AWQ and TEQ (`use_double_quant`).
 
 #### RTN
 
@@ -88,10 +89,10 @@ Notes:
 |               group_dim (int)       |  Dimension for grouping                                 |  1      |
 |               use_full_range (bool) |  Enables full range for activations                     |  False  |
 |               use_mse_search (bool) |  Enables mean squared error (MSE)   search              |  False  |
-|               use_layer_wise (bool) |  Enables quantize model per layer                       |  False |
-|               model_path (str)      |  Model path that is used to load   state_dict per layer |                    |
+|               use_layer_wise (bool) |  Enables quantize model per layer                       |  True |
+|               model_path (str)      |  Model path that is used to load   state_dict per layer |   ""                 |
 
-> **Notes:** `model_path` is only used when use_layer_wise=True. `layer-wise` is stay-tuned.
+> **Notes:** `model_path` is only used when use_layer_wise=True. See [Layer Wise Quantization](#layer-wise-quantization).
 
 ``` python
 # Quantization code
@@ -106,17 +107,18 @@ model = convert(model)
 
 |  gptq_args  | comments |      default value                                                       |
 |----------|-------------|-------------------------------------------------------------------|
-|               use_mse_search (bool)   |  Enables mean squared error (MSE) search                                                                                                   |  False
+|               use_mse_search (bool)   |  Enables mean squared error (MSE) search                                                                                                   |  False |
 |               use_layer_wise (bool)   |  Enables quantize model per layer                                                                                                          |  False |
+|               use_block_wise (bool)   |  Enables quantize model per transformer block, used for large models on GPU/HPU                                                           |  False |
 |               model_path (str)        |  Model path that is used to load   state_dict per layer                                                                                    |                    |
 |               use_double_quant (bool) |  Enables double quantization                                                                                                               |  False  |
 |               act_order (bool)        |  Whether to sort Hessian's diagonal   values to rearrange channel-wise quantization order                                                  |  False  |
-|               hybrid_act_order (bool) |  Enables Group Aware activations Reordering (GAR): elements can be reordered within each group and the groups themselves can also be reordered, but elements cannot move between groups       |  False  |
+|               hybrid_order (bool)     |  Enables Group Aware activations Reordering (GAR): elements can be reordered within each group and the groups themselves can also be reordered, but elements cannot move between groups       |  False  |
 |               percdamp (float)        |  Percentage of Hessian's diagonal   values' average, which will be added to Hessian's diagonal to increase   numerical stability           |  0.01  |
-|               block_size (int)        |  Execute GPTQ quantization per   block, block shape = [C_out, block_size]                                                                  |  128     |
+|               block_size (int)        |  Execute GPTQ quantization per   block, block shape = [C_out, block_size]                                                                  |  2048     |
 |               static_groups (bool)    |  Whether to calculate group wise   quantization parameters in advance. This option mitigate actorder's extra   computational requirements. |  False  |
 |               true_sequential (bool)    |  Whether to quantize layers within a transformer block in their original order. This can lead to higher accuracy but slower overall quantization process. |  False  |
-> **Note:** `model_path` is only used when use_layer_wise=True. `layer-wise` is stay-tuned.
+> **Note:** `model_path` is only used when use_layer_wise=True. See [Layer Wise Quantization](#layer-wise-quantization).
 
 ``` python
 # Quantization code
@@ -132,8 +134,7 @@ model = convert(model)
 
 |  dpq_args  | comments |      default value                                                       |
 |----------|-------------|-------------------------------------------------------------------|
-|               fp8_aware (bool)        |  Enables an FP8-aware GPTQ quantization flow, where an intermediate FP8 quantization step is applied.                                     |  False
-|               protective_range (bool) |  protective range is added to prevent dequant overflow from INT4 to FP8 (WIP)                                                              |  False |
+|               fp8_aware (bool)        |  Enables an FP8-aware GPTQ quantization flow, where an intermediate FP8 quantization step is applied.                                     |  False |
 
 ``` python
 from neural_compressor.torch.quantization import prepare, convert, GPTQConfig, HybridGPTQConfig
@@ -160,34 +161,38 @@ model = convert(model, config)  # after this step, the model is ready for W4A8 i
 
 |  autoround_args  | comments |      default value                                                       |
 |----------|-------------|-------------------------------------------------------------------|
-|             enable_full_range (bool)        |  Whether to enable full range   quantization                                               | False
-|             batch_size (int)                |  Batch size for training                                                                   | 8         |
-|             lr_scheduler                    |  The learning rate scheduler to be   used                                                  |     None                 |
-|             enable_quanted_input (bool)     |  Whether to use quantized input   data                                                     | True      |
-|             enable_minmax_tuning (bool)     |  Whether to enable min-max   tuning                                                        | True      |
-|             lr (float)                      |  The learning rate                                                                         | 0         |
-|             minmax_lr (float)               |  The learning rate for min-max   tuning                                                    | None      |
-|             low_gpu_mem_usage (bool)        |  Whether to use low GPU memory                                                             | True      |
-|             iters (int)                     |  Number of iterations                                                                      | 200       |
-|             seqlen (int)                    |  Length of the sequence                                                                    | 2048      |
-|             n_samples (int)                 |  Number of samples                                                                         | 512       |
-|             sampler (str)                   |  The sampling method                                                                       | "rand"    |
+|             scheme (str)                    | A preset scheme that defines the quantization configurations, e.g. "W4A16", "MXFP4", "NVFP4" | "W4A16"   |
+|             iters (int)                     |  Number of tuning iterations, 0 means RTN mode                                             | 200       |
+|             batch_size (int)                |  Batch size for tuning                                                                     | 8         |
+|             seqlen (int)                    |  Sequence length of the calibration samples                                                | 2048      |
+|             nsamples (int)                  |  Number of calibration samples                                                             | 128       |
 |             seed (int)                      |  The random seed                                                                           | 42        |
-|             n_blocks (int)                  |  Number of blocks                                                                          | 1         |
-|             gradient_accumulate_steps (int) |  Number of gradient accumulation   steps                                                   | 1         |
-|             not_use_best_mse (bool)         |  Whether to use mean squared   error                                                       | False     |
+|             lr (float)                      |  The learning rate, `None` means it is set automatically                                   | None      |
+|             minmax_lr (float)               |  The learning rate for min-max tuning, `None` means it is set automatically                | None      |
+|             lr_scheduler                    |  The learning rate scheduler to be used                                                    | None      |
+|             enable_quanted_input (bool)     |  Whether to use the output of the previous quantized block as input                       | True      |
+|             enable_minmax_tuning (bool)     |  Whether to enable min-max tuning                                                          | True      |
+|             enable_norm_bias_tuning (bool)  |  Whether to enable fast norm/layer_bias tuning                                             | False     |
+|             nblocks (int)                   |  Number of blocks tuned together                                                           | 1         |
+|             gradient_accumulate_steps (int) |  Number of gradient accumulation steps                                                     | 1         |
+|             not_use_best_mse (bool)         |  Whether to skip using the iteration with the best MSE loss                                | False     |
 |             dynamic_max_gap (int)           |  The dynamic maximum gap                                                                   | -1        |
-|             scale_dtype (str)               | The data type of quantization scale to be used, different kernels have   different choices | "float16" |
-|             scheme (str)                    | A preset scheme that defines the quantization configurations.                              | "W4A16"   |
-|             layer_config (dict)             | Layer-wise quantization config                                                             | None      |
+|             low_gpu_mem_usage (bool)        |  Whether to offload intermediate features to CPU to save GPU memory                       | False     |
+|             enable_torch_compile (bool)     |  Whether to enable `torch.compile` during tuning                                           | False     |
+|             scale_dtype (str)               | The data type of quantization scale to be used, different kernels have different choices   | "fp16"    |
+|             quant_lm_head (bool)            | Whether to quantize the `lm_head` layer                                                    | False     |
+|             export_format (str)             | Format of the saved quantized model                                                        | "auto_round" |
+|             output_dir (str)                | Directory to save the quantized model                                                      | "./tmp_auto_round" |
+|             layer_config (dict)             | Layer-wise quantization config, passed through `**kwargs`                                  | None      |
 
 ``` python
 # Quantization code
 from neural_compressor.torch.quantization import prepare, convert, AutoRoundConfig
 
-quant_config = AutoRoundConfig()
+quant_config = AutoRoundConfig(tokenizer=tokenizer)  # with a tokenizer, AutoRound uses its default calibration dataset
 model = prepare(model, quant_config)
-run_fn(model)  # calibration
+# Without a tokenizer, run your own calibration data instead; the captured inputs are used for tuning:
+# run_fn(model)
 model = convert(model)
 ```
 
@@ -201,8 +206,8 @@ model = convert(model)
 |               use_layer_wise (bool)          |  Enables quantize model per layer                                                 |  False   |
 |               use_auto_scale (bool)          |  Enables best scales search based   on activation distribution                    |  True    |
 |               use_auto_clip (bool)           |   Enables clip range search                                                       |  True    |
-|               folding(bool)                  |  Allow insert mul before linear   when the scale cannot be absorbed by last layer |   False. |
-> **Notes:** `layer-wise` is stay-tuned.
+|               folding(bool)                  |  Allow insert mul before linear   when the scale cannot be absorbed by last layer |   False  |
+> **Notes:** Layer-wise quantization is not supported for AWQ yet.
 
 ``` python
 # Quantization code
@@ -223,8 +228,8 @@ model = convert(model)
 |               use_mse_search (bool)   |  Enables mean squared error (MSE)   search                                        |  False |
 |               use_layer_wise (bool)   |  Enables quantize model per layer                                                 |  False |
 |               use_double_quant (bool) |  Enables double quantization                                                      |  False |
-|               folding(bool)           |  Allow insert mul before linear   when the scale cannot be absorbed by last layer |  False |
-> **Notes:** `layer-wise` is stay-tuned.
+|               folding(bool)           |  Allow insert mul before linear   when the scale cannot be absorbed by last layer |  True |
+> **Notes:** Layer-wise quantization is not supported for TEQ yet.
 
 ``` python
 # Quantization code
@@ -232,7 +237,7 @@ from neural_compressor.torch.quantization import prepare, convert, TEQConfig
 
 quant_config = TEQConfig()
 model = prepare(model, quant_config, example_inputs=example_inputs)
-train_fn(model)  # calibration
+run_fn(model)  # train the equivalent transformation scales
 model = convert(model)
 ```
 
@@ -241,16 +246,15 @@ model = convert(model)
 |  hqq_args  | comments |      default value                                                       |
 |----------|-------------|-------------------------------------------------------------------|
 |           quant_zero (bool)            | Whether to quantize zero point         | True  |
-|         quant_scale:   (bool)          | Whether to quantize scale: point       | False |
+|           quant_scale (bool)           | Whether to quantize scale              | False |
 |           scale_quant_group_size (int) | The group size for quantizing scale    | 128   |
 
 ``` python
 # Quantization code
 from neural_compressor.torch.quantization import prepare, convert, HQQConfig
 
-quant_config = HQQConfig()
+quant_config = HQQConfig()  # HQQ is calibration-free
 model = prepare(model, quant_config)
-run_fn(model)  # calibration
 model = convert(model)
 ```
 
@@ -294,9 +298,7 @@ quant_config.set_local("lm_head", lm_head_config)
 #          "group_size": 128,
 #          "sym": True,
 #      },
-#      "layer2": {
-#          "W8A16"
-#       }
+#      "layer2": "W8A16",
 # }
 # Use the AutoRound specific 'layer_config' instead of the 'set_local' API.
 layer_config = {"lm_head": {"data_type": "int"}}
@@ -305,7 +307,7 @@ quant_config = AutoRoundConfig(layer_config=layer_config)
 
 ### Saving and Loading
 
-The saved_results folder contains two files: quantized_model.pt and qconfig.json, and the generated model is a quantized model. The quantitative model will include WeightOnlyLinear. To support low memory inference, Intel(R) Neural Compressor implemented WeightOnlyLinear, a torch.nn.Module, to compress the fake quantized fp32 model. Since torch does not provide flexible data type storage, WeightOnlyLinear combines low bits data into a long date type, such as torch.int8 and torch.int32. Low bits data includes weights and zero points. When using WeightOnlyLinear for inference, it will restore the compressed data to float32 and run torch linear function.
+The saved_results folder contains two files: quantized_weight.pt and qconfig.json, and the generated model is a quantized model. The quantitative model will include WeightOnlyLinear. To support low memory inference, Intel(R) Neural Compressor implemented WeightOnlyLinear, a torch.nn.Module, to compress the fake quantized fp32 model. Since torch does not provide flexible data type storage, WeightOnlyLinear combines low bits data into a long date type, such as torch.int8 and torch.int32. Low bits data includes weights and zero points. When using WeightOnlyLinear for inference, it will restore the compressed data to float32 and run torch linear function.
 
 ```python
 # Quantization code
