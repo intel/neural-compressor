@@ -74,7 +74,7 @@ INC_PT_ONLY=1 pip install .
 ```
 
 ```Shell
-# JAX framework extension API + JAX dependency, available since v3.9
+# JAX framework extension API + JAX dependency, available since v3.8
 INC_JAX_ONLY=1 pip install .
 ```
 
@@ -111,9 +111,7 @@ INC_JAX_ONLY=1 pip install .
   <tr align="center">
     <th>Version</th>
     <td class="tg-7zrl">
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.14.0>2.14</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.13.0>2.13</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.12.0>2.12</a><br></td>
+    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.14.0>2.14</a><br></td>
     <td class="tg-7zrl">
     <a href=https://github.com/jax-ml/jax/releases/tag/jax-v0.10.2>0.10</a><br></td>
   </tr>
