@@ -274,7 +274,7 @@ This approach is major quantization approach people should try because it could 
 
 ## Smooth Quantization
 
-#### Per-channel limitation
+### Per-channel limitation
 
 Though per-channel quantization could bring lower quantization error, we could not apply it for activations due to the difficulty of the dequantization. We would prove it in the following image and the zero point of quantization would be ignored for simplicity.
 

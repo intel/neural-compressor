@@ -153,7 +153,7 @@ def load(
     # The first line of this docstring overrides the one Sphinx generates for the
     # documentation. We need it so that Sphinx doesn't leak `pickle`s path from
     # the build environment (e.g. `<module 'pickle' from '/leaked/path').
-    """Load(f, map_location=None, pickle_module=pickle, *, weights_only=False, **pickle_load_args).
+    """``load(f, map_location=None, pickle_module=pickle, *, weights_only=False, **pickle_load_args)``.
 
     Loads an object saved with :func:`torch.save` from a file.
 

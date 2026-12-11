@@ -1,9 +1,9 @@
-Torch
+PyTorch
 =================================================
 
 1. [Introduction](#introduction)
 2. [Torch-like APIs](#torch-like-apis)
-3. [Support matrix](#supported-matrix)
+3. [Supported Matrix](#supported-matrix)
 4. [Common Problems](#common-problems)
 
 ## Introduction

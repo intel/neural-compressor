@@ -111,12 +111,14 @@ def save(model, output_dir="./saved_results", format=SaveLoadFormat.DEFAULT, **k
 def load(model_name_or_path, original_model=None, format=SaveLoadFormat.DEFAULT, device="cpu", **kwargs):
     """Load quantized weight-only quantization model.
 
-    1. Load INC weight-only quantized model in local.
+    1. Load INC weight-only quantized model in local::
+
         from neural_compressor.torch.quantization import load
         load(model_name_or_path="saved_results", original_model=fp32_model, format="default", device="cpu")
 
     2. Load HuggingFace weight-only quantized model, including GPTQ models and
-       upstreamed INC quantized models in HF model hub.
+       upstreamed INC quantized models in HF model hub::
+
         from neural_compressor.torch.quantization import load
         load(model_name_or_path=model_name_or_path, format="huggingface", device="cpu")
 

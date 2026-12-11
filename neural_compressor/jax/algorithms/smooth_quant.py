@@ -123,7 +123,7 @@ def _move_to_front(kernel: np.ndarray, axes: Tuple[int, ...]) -> np.ndarray:
 
 
 def kernel_input_abs_max(layer) -> np.ndarray:
-    """Per-input-channel max |W| of a layer's kernel, shape = input channel shape."""
+    """Per-input-channel max ``|W|`` of a layer's kernel, shape = input channel shape."""
     axes = input_axes(layer)
     k = _move_to_front(np.abs(_np(layer.kernel)), axes)
     return k.reshape(k.shape[: len(axes)] + (-1,)).max(-1)

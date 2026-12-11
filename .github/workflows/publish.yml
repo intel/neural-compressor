@@ -8,9 +8,20 @@ name: Publish IO
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish as a versioned document, e.g. v3.10. Leave empty to publish 'latest' from the selected branch."
+        required: false
+        default: ""
 
 permissions:
   contents: read
+
+# Serialize the runs, they all push to the gh-pages branch.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -19,13 +30,37 @@ jobs:
     permissions:
       pull-requests: write
       contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag }}
     steps:
     - uses: actions/checkout@v3
+      with:
+        ref: ${{ github.event.inputs.tag || github.ref }}
+        fetch-depth: 0
+
+    - name: Check Release Tag
+      if: ${{ github.event.inputs.tag != '' }}
+      run: |
+        if ! git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" > /dev/null; then
+          echo "Tag ${RELEASE_TAG} does not exist."
+          exit 1
+        fi
+        VERSION=$(grep -oP '__version__ = "\K[^"]+' neural_compressor/version.py)
+        if [[ "v${VERSION}" != "${RELEASE_TAG}" ]]; then
+          echo "Tag ${RELEASE_TAG} does not match neural_compressor/version.py (${VERSION})."
+          exit 1
+        fi
+
     - name: Build Online Document
       run: |
         git config --local --get remote.origin.url
         cd docs/build_docs
-        bash build.sh latest
+        # Use the build script of the checked out code, so that each release is built with its own toolchain.
+        if [[ -n "${RELEASE_TAG}" ]]; then
+          bash build.sh version
+        else
+          bash build.sh latest
+        fi
 
     - name: Push to github
       uses: peaceiris/actions-gh-pages@v3
