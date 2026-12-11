@@ -23,6 +23,11 @@ import keras.src.utils.dtype_utils as dtype_utils
 from jax import numpy as jnp
 from keras_hub.models import Gemma3CausalLM, Gemma3Tokenizer, ViTImageClassifier
 from keras_hub.src.models.backbone import Backbone
+
+try:
+    from keras_hub.models import Gemma4CausalLM
+except ImportError:  # keras_hub versions without Gemma4
+    Gemma4CausalLM = None
 from keras_hub.src.utils.preset_utils import get_preset_saver
 
 from neural_compressor.common import logger
@@ -464,6 +469,21 @@ WRAPPER_MAPPING.update(
         Gemma3Tokenizer: KerasQuantizedTokenizerWrapper,
     }
 )
+
+if Gemma4CausalLM is not None:
+
+    @keras.saving.register_keras_serializable(package="INC", name=None)
+    class KerasQuantizedGemma4Wrapper(KerasQuantizedModelWrapperMixin, Gemma4CausalLM):
+        """Quantized wrapper for Gemma4CausalLM models.
+
+        ``backbone_cls`` must point at the backbone wrapper so that
+        ``Gemma4CausalLM.from_preset`` can resolve this class via ``find_subclass``
+        when ``config.json`` contains a ``KerasQuantizedModelBackboneWrapper``.
+        """
+
+        backbone_cls = KerasQuantizedModelBackboneWrapper
+
+    WRAPPER_MAPPING[Gemma4CausalLM] = KerasQuantizedGemma4Wrapper
 
 
 def prepare_deserialized_quantized_model(
