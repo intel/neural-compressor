@@ -1,14 +1,14 @@
-Torch
+PyTorch
 =================================================
 
 1. [Introduction](#introduction)
 2. [Torch-like APIs](#torch-like-apis)
-3. [Support matrix](#supported-matrix)
+3. [Supported Matrix](#supported-matrix)
 4. [Common Problems](#common-problems)
 
 ## Introduction
 
-`neural_compressor.torch` provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including classic INT8 quantization, SmoothQuant, and the popular weight-only quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.
+`neural_compressor.torch` provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including the popular weight-only quantization and FP8 quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.
 
 In terms of ease of use, neural compressor is committed to providing an easy-to-use user interface and easy to extend the structure design, on the one hand, reuse the PyTorch prepare, convert API, on the other hand, through the Quantizer base class for prepare and convert customization to provide a convenient.
 
@@ -18,7 +18,7 @@ So far, `neural_compressor.torch` still relies on the backend to generate the qu
 
 ## Torch-like APIs
 
-Currently, we provide below three user scenarios, through `prepare`&`convert`, `autotune` and `load` APIs.
+Currently, we provide below three user scenarios, through `prepare`&`convert`, `autotune` and `save`&`load` APIs.
 
 - One-time quantization of the model
 - Get the best quantized model by setting the search scope and target
@@ -94,26 +94,33 @@ def autotune(
     """
 ```
 
-### Load API
+### Save and Load APIs
 
-`neural_compressor.torch` links the save function to the quantized model. If `model.save` already exists, Neural Compressor renames the previous function to `model.orig_save`.
+After quantization, `neural_compressor.torch` binds the `save` function below to the quantized model as `model.save`, overriding any existing `save` attribute of the model. It can also be called directly as `neural_compressor.torch.quantization.save(model, ...)`.
 
 ```python
-def save(self, output_dir="./saved_results"):
-"""
+def save(model, checkpoint_dir="saved_results", format="default"):
+    """Save quantized model.
+
     Args:
-        self (torch.nn.Module): the quantized model.
-        output_dir (str, optional): path to save the quantized model 
-"""
+        model (torch.nn.Module): Quantized model.
+        checkpoint_dir (str, optional): checkpoint directory. Defaults to "saved_results".
+        format (str, optional): 'default' for saving INC quantized model.
+            'huggingface' for saving huggingface WOQ causal language model.
+            'vllm' for saving FP8 model in the llm-compressor format. Defaults to "default".
+    """
 ```
 
 ```python
-def load(output_dir="./saved_results", model=None):
+def load(model_name_or_path, original_model=None, format="default", device="cpu", **kwargs):
     """The main entry of load for all algorithms.
 
     Args:
-        output_dir (str, optional): path to quantized model folder. Defaults to "./saved_results".
-        model (torch.nn.Module, optional): original model, suggest to use empty tensor.
+        model_name_or_path (str): local checkpoint directory (format="default") or Hugging Face model id/path (format="huggingface").
+        original_model (torch.nn.Module, optional): original model before quantization, suggest to use empty tensor.
+            Needed if format is "default".
+        format (str, optional): "default" for INC quantized model, "huggingface" for Hugging Face models. Defaults to "default".
+        device (str, optional): device the model will be loaded to, e.g. "cpu", "hpu". Defaults to "cpu".
 
     Returns:
         The quantized model
@@ -169,34 +176,11 @@ def load(output_dir="./saved_results", model=None):
     <td class="tg-9wq8"><a href="PT_WeightOnlyQuant.md#hqq">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8">Smooth Quantization</td>
-    <td class="tg-9wq8"><a href=https://proceedings.mlr.press/v202/xiao23c.html>SmoothQuant</a></td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/tutorials/recipes/recipes/intel_extension_for_pytorch.html>intel-extension-for-pytorch</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_SmoothQuant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8" rowspan="3">Static Quantization</td>
-    <td class="tg-9wq8" rowspan="3"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
-    <td class="tg-9wq8">intel-extension-for-pytorch (INT8)</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/stable/torch.compiler_deepdive.html>TorchDynamo (INT8)</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.md">link</a></td>
-  <tr>
+    <td class="tg-9wq8">Static Quantization</td>
+    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
     <td class="tg-9wq8"><a href=https://docs.habana.ai/en/latest/index.html>Intel Gaudi AI accelerator (FP8)</a></td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_FP8Quant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8">Dynamic Quantization</td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-dynamic-quantization>Post-traning Dynamic Quantization</a></td>
-    <td class="tg-9wq8">TorchDynamo</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_DynamicQuant.md">link</a></td>
   </tr>
   <tr>
     <td class="tg-9wq8">MX Quantization</td>
@@ -205,13 +189,6 @@ Deep Learning</a></td>
     <td class="tg-9wq8">PyTorch eager mode</td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_MXQuant.md">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8">Mixed Precision</td>
-    <td class="tg-9wq8"><a href=https://arxiv.org/abs/1710.03740>Mixed precision</a></td>
-    <td class="tg-9wq8">PyTorch eager mode</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_MixedPrecision.md">link</a></td>
   </tr>
   <tr>
     <td class="tg-9wq8">Quantization Aware Training</td>
@@ -224,26 +201,7 @@ Deep Learning</a></td>
 
 ## Common Problems
 
-1. How to choose backend between `intel-extension-for-pytorch` and `PyTorchDynamo`?
-    > Neural Compressor provides automatic logic to detect which backend should be used.
-    > <table class="tg"><thead>
-    <tr>
-        <th class="tg-9wq8">Environment</th>
-        <th class="tg-9wq8">Automatic Backend</th>
-    </tr></thead>
-    <tbody>
-    <tr>
-        <td class="tg-9wq8">import torch</td>
-        <td class="tg-9wq8">torch.dynamo</td>
-    </tr>
-    <tr>
-        <td class="tg-9wq8">import torch<br>import intel-extension-for-pytorch</td>
-        <td class="tg-9wq8">intel-extension-for-pytorch</td>
-    </tr>
-    </tbody>
-    </table>
-
-2. How to set different configuration for specific op_name or op_type?
+1. How to set different configuration for specific op_name or op_type?
     > Neural Compressor extends a `set_local` method based on the global configuration object to set custom configuration.
 
     ```python
@@ -264,7 +222,7 @@ Deep Learning</a></td>
     quant_config.set_local("Conv1d", RTNConfig(dtype="fp32"))  # For Conv1d layers, do not quantize them.
     ```
 
-3. How to specify an accelerator?
+2. How to specify an accelerator?
 
     > Neural Compressor provides automatic accelerator detection, including HPU, Intel GPU, CUDA, and CPU.
 

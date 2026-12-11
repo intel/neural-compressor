@@ -19,11 +19,11 @@ Intel® Neural Compressor
 ---
 <div align="left">
 
-Intel® Neural Compressor 旨在提供主流的模型压缩技术，如静态量化（Static Quantization）、动态量化（Dynamic Quantization）、SmoothQuant、仅权重量化（Weight-Only Quantization）、量化感知训练（Quantization-Aware Training）、混合精度（Mixed Precision）等。
+Intel® Neural Compressor 旨在提供主流的模型压缩技术：PyTorch 侧包括仅权重量化（Weight-Only Quantization）、FP8 量化、MX/NVFP4 量化、量化感知训练（Quantization-Aware Training）与量化感知蒸馏（Quantization-Aware Distillation）；JAX 侧包括静态/动态量化（含 SmoothQuant）。
 
 * 通过与 [AutoRound](https://github.com/intel/auto-round) 的深度集成，支持大语言模型（LLM）与视觉-语言模型（VLM）（如 LLaMA、Qwen、DeepSeek、Flux、FramePack 等）跨多种量化技术和低精度数据类型的前沿量化。
 
-* 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html)、[Intel 数据中心 GPU Flex 系列](https://www.intel.com/content/www/us/en/products/overview.html) 以及 [Intel 数据中心 GPU Max 系列](https://www.intel.com/content/www/us/en/products/overview.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
+* 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html) 以及 [Intel Arc B 系列显卡](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
 
 ## 最新动态
 * [2026/03] 支持针对 [Keras/JAX](./docs/source/JAX.md) 的 FP8 量化（实验性功能）
@@ -37,8 +37,8 @@ Intel® Neural Compressor 旨在提供主流的模型压缩技术，如静态量
 请根据您的部署环境选择并安装相应的框架依赖。
 ### 按需安装 PyTorch 后端框架
 Intel Neural Compressor 支持配备 CPU、GPU 和 HPU 的 PyTorch 环境。请根据您的硬件环境安装对应的 PyTorch 版本。
-* [安装面向 CPU 的 intel_extension_for_pytorch](https://intel.github.io/intel-extension-for-pytorch/cpu/latest/)
-* [安装面向 Intel GPU 的 intel_extension_for_pytorch](https://intel.github.io/intel-extension-for-pytorch/xpu/latest/)
+* [安装面向 CPU 的 torch](https://pytorch.org/get-started/locally)
+* [安装面向 Intel GPU 的 torch](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html)
 * [使用针对 HPU 预装 torch 的 Docker 镜像](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click)
   **注意**：Intel Neural Compressor 与 Gaudi 软件栈之间存在版本映射关系，请参阅[版本对应表](./docs/source/gaudi_version_map.md)并确保使用相互匹配的组合版本。
 * [安装面向其他平台的 torch](https://pytorch.org/get-started/locally)
@@ -53,54 +53,32 @@ pip install neural-compressor-jax
 **注意**：更多安装方式请参阅[安装指南](./docs/source/installation_guide.md)。如遇问题，请查看我们的[常见问题解答（FAQ）](./docs/source/faq.md)。
 
 ## 快速上手
-成功安装相关软件包后，即可开始尝试您的第一个量化程序。**以下示例代码演示了 FP8 量化**，该功能受 Intel Gaudi2 AI 加速器支持。
-如需在 Intel Gaudi2 上运行体验，推荐使用包含 Gaudi 软件栈的 Docker 镜像。请参考以下脚本进行环境搭建，更多详情可参阅 [Gaudi 指南](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#launch-docker-image-that-was-built)。
+安装 Intel Neural Compressor 与 [AutoRound](https://github.com/intel/auto-round)（`pip install neural-compressor-pt auto-round`）后，即可尝试您的第一个量化程序。以下示例以 model-free 模式将大语言模型量化为 **MXFP4**：无需加载模型，直接量化 checkpoint 权重（RTN，0.6B 模型在 CPU 上约需一分钟），随后使用量化后的模型进行推理。
 
-以交互式 Shell 启动容器，[更多信息](https://docs.habana.ai/en/latest/Installation_Guide/Additional_Installation/Docker_Installation.html#docker-installation)
-```
-docker run -it --runtime=habana -e HABANA_VISIBLE_DEVICES=all -e OMPI_MCA_btl_vader_single_copy_mechanism=none --cap-add=sys_nice --net=host --ipc=host vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
-```
-
-> 注意：自 Habana 软件版本 >= 1.21.0 起，默认设置为 `PT_HPU_LAZY_MODE=0`。然而，多数低精度函数（如 `convert_from_uint4`）并不支持该设置。因此，我们建议设置 `PT_HPU_LAZY_MODE=1` 以保持兼容性。
-
-运行示例代码：
 ```python
-from neural_compressor.torch.quantization import (
-    FP8Config,
-    prepare,
-    convert,
-)
+from transformers import AutoTokenizer
 
-import torch
-import torchvision.models as models
+from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
 
-model = models.resnet18()
-qconfig = FP8Config(fp8_config="E4M3")
-model = prepare(model, qconfig)
 
-# 用户自定义校准数据。以下为模拟校准示例
-model(torch.randn(1, 3, 224, 224).to("hpu"))
+def main():
+    model_name = "Qwen/Qwen3-0.6B"
+    # Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model
+    quant_config = AutoRoundConfig(
+        model_free=True, scheme="MXFP4", export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
+    )
+    model = convert(prepare(model_name, quant_config))  # saved to output_dir, then reloaded for inference
 
-model = convert(model)
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+    print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
 
-output = model(torch.randn(1, 3, 224, 224).to("hpu")).to("cpu")
-print(output.shape)
+
+if __name__ == "__main__":  # required: model-free mode uses multiprocessing
+    main()
 ```
-更多内容请查看 [FP8 量化文档](./docs/source/PT_FP8Quant.md)。
 
-**以下示例代码演示了在 Intel Gaudi2 AI 加速器上加载仅权重（Weight-Only）量化的大语言模型**。
-```python
-from neural_compressor.torch.quantization import load
-
-model_name = "TheBloke/Llama-2-7B-GPTQ"
-model = load(
-    model_name_or_path=model_name,
-    format="huggingface",
-    device="hpu",
-    torch_dtype=torch.bfloat16,
-)
-```
-**注意：** Intel Neural Compressor 在首次加载时会将模型格式从 auto-gptq 转换为 hpu 格式，并将 hpu_model.safetensors 保存到本地缓存目录以供下次加载使用。因此首次加载可能需要耗费一定时间。
+如需更高精度，请加载模型并使用 AutoRound 调优（`iters>0`），详见 [MX 量化](./docs/source/PT_MXQuant.md)。更多详情：[AutoRound](./docs/source/PT_AutoRound.md)、[FP8 量化](./docs/source/PT_FP8Quant.md)、[仅权重量化](./docs/source/PT_WeightOnlyQuant.md)。
 
 ## 文档导航
 
@@ -128,18 +106,14 @@ model = load(
         <td colspan="8" align="center"><a href="./docs/source/PyTorch.md">概述</a></td>
     </tr>
     <tr>
-        <td colspan="3" align="center"><a href="./docs/source/quantization.md#dynamic-quantization">动态量化</a></td>
-        <td colspan="3" align="center"><a href="./docs/source/PT_StaticQuant.md">静态量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_SmoothQuant.md">平滑量化 (SmoothQuant)</a></td>
-    </tr>
-    <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_WeightOnlyQuant.md">仅权重量化</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_MixedPrecision.md">混合精度</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_AutoRound.md">AutoRound</a></td>
     </tr>
     <tr>
-        <td colspan="4" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
-        <td colspan="4" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">量化感知训练 (QAT)</a></td>
     </tr>
   </tbody>
   <thead>

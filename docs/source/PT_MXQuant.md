@@ -2,9 +2,11 @@ Microscaling Quantization
 ===============
 
 1. [Introduction](#introduction)
-2. [Get Started with Microscaling Quantization API](#get-start-with-microscaling-quantization-api)
-3. [Examples](#examples)
-4. [Reference](#reference)
+2. [Get Started with Microscaling Quantization API](#get-started-with-microscaling-quantization-api)
+3. [Mix Precision (MXFP4 + MXFP8)](#mix-precision-mxfp4--mxfp8)
+4. [Examples](#examples)
+5. [Best Practices and Tips](#best-practices-and-tips)
+6. [Reference](#reference)
 
 ## Introduction
 
@@ -78,7 +80,7 @@ The memory and computational limits of LLMs are more severe than other general n
 |  Zero point  |   0 (None)   | $2^{bits - 1}$ or $-min * scale$ |   0 (None)   |
 |  Granularity  |  per-block (default blocksize is 32)   |  per-channel or per-tensor  | per-channel or per-tensor  |
 
-The exponent (exp) is equal to clamp(floor(log2(amax)) - maxExp, -127, 127), MAX is the representation range of the data type, amax is the max absolute value of per-block tensor, and rmin is the minimum value of the per-block tensor.
+The exponent (exp) is equal to clamp(floor(log2(amax)) - maxExp, -127, 127), MAX is the representation range of the data type, amax is the max absolute value of per-block tensor, and min is the minimum value of the tensor.
 
 
 ## Get Started with Microscaling Quantization API
@@ -215,7 +217,6 @@ model = autotune(fp32_model, tuning_config, eval_fn=eval_fn)
 
 ### PyTorch Examples
 
-- **Multimodal Models**: [Llama-4-Scout-17B-16E-Instruct with MXFP4](/examples/pytorch/multimodal/llama4)
 - **Language Models**: [Llama3 series with MXFP4/MXFP8 and Mix Precision](/examples/pytorch/llm/llama3)
   - Llama 3.1 8B: MXFP8, MXFP4, and Mix Precision (target_bits=7.8)
   - Llama 3.3 70B: MXFP8, MXFP4, and Mix Precision (target_bits=5.8)
@@ -234,7 +235,7 @@ model = autotune(fp32_model, tuning_config, eval_fn=eval_fn)
 ### Common Issues and Solutions
 
 **Issue**: Out of Memory (OOM) during quantization
-- **Solution**: Use `low_gpu_mem_usage=True`, enable `enable_torch_compile`, reduce `nsamples`, or use smaller `seqlen`
+- **Solution**: Use `low_gpu_mem_usage=True`, reduce `nsamples` or `batch_size`, or use smaller `seqlen`
 
 **Issue**: Accuracy drop is too large
 - **Solution**: Increase `iters`, use more `nsamples`, or try mixed precision with higher `target_bits`

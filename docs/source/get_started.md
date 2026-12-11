@@ -7,75 +7,50 @@
 ## Quick Samples
 
 ```shell
-# Install Intel Neural Compressor
-pip install neural-compressor-pt
+# Install Intel Neural Compressor and AutoRound
+pip install neural-compressor-pt auto-round
 ```
-```python
-from transformers import AutoModelForCausalLM
-from neural_compressor.torch.quantization import RTNConfig, prepare, convert
 
-user_model = AutoModelForCausalLM.from_pretrained("EleutherAI/gpt-neo-125m")
-quant_config = RTNConfig()
-prepared_model = prepare(model=user_model, quant_config=quant_config)
-quantized_model = convert(model=prepared_model)
+The following example quantizes an LLM to **MXFP4** in model-free mode, which quantizes the checkpoint weights directly without loading the model, and then runs inference with the quantized model.
+
+```python
+from transformers import AutoTokenizer
+
+from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
+
+
+def main():
+    model_name = "Qwen/Qwen3-0.6B"
+    # Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model
+    quant_config = AutoRoundConfig(
+        model_free=True, scheme="MXFP4", export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
+    )
+    model = convert(prepare(model_name, quant_config))  # saved to output_dir, then reloaded for inference
+
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+    print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
+
+
+if __name__ == "__main__":  # required: model-free mode uses multiprocessing
+    main()
 ```
+
+For better accuracy, load the model and use AutoRound tuning (`iters>0`) instead, see [MX Quantization](PT_MXQuant.md).
 
 ## Feature Matrix
-Intel Neural Compressor extends PyTorch and JAX's APIs to support compression techniques.
-The below table provides a quick overview of the APIs available in Intel Neural Compressor 3.X.
-The project mainly focuses on quantization-related features, especially for algorithms that benefit LLM accuracy and inference.
-It also provides some common modules across different frameworks. For example, Auto-tune support accuracy driven quantization and mixed precision, benchmark aimed to measure the multiple instances performance of the quantized model.
 
-<table class="docutils">
-  <thead>
-  <tr>
-    <th colspan="8">Overview</th>
-  </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td colspan="2" align="center"><a href="design.md#architecture">Architecture</a></td>
-      <td colspan="2" align="center"><a href="design.md#workflow">Workflow</a></td>
-      <td colspan="2" align="center"><a href="https://intel.github.io/neural-compressor/latest/docs/source/api-doc/apis.html">APIs</a></td>
-      <td colspan="2" align="center"><a href="/examples/README.md">Examples</a></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th colspan="8">PyTorch Extension APIs</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-        <td colspan="2" align="center"><a href="PyTorch.md">Overview</a></td>
-        <td colspan="2" align="center"><a href="PT_StaticQuant.md">Static Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_DynamicQuant.md">Dynamic Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_SmoothQuant.md">Smooth Quantization</a></td>
-    </tr>
-    <tr>
-        <td colspan="3" align="center"><a href="PT_WeightOnlyQuant.md">Weight-Only Quantization</a></td>
-        <td colspan="3" align="center"><a href="PT_MXQuant.md">MX Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_MixedPrecision.md">Mixed Precision</a></td>
-    </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">JAX Extension APIs</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="8" align="center"><a href="JAX.md">Overview</a></td>
-      </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">Other Modules</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="8" align="center"><a href="autotune.md">Auto Tune</a></td>
-      </tr>
-  </tbody>
-</table>
+Intel Neural Compressor extends PyTorch and JAX's APIs to support compression techniques.
+The project mainly focuses on quantization-related features, especially for algorithms that benefit LLM accuracy and inference.
+It also provides some common modules across different frameworks. For example, Auto-tune supports accuracy-driven quantization.
+
+- **Overview**: [Architecture](design.md#architecture), [Workflow](design.md#workflows), [APIs](api-doc/apis.rst), [Examples](/examples/README.md)
+- **PyTorch Extension APIs**: [Overview](PyTorch.md)
+  - [Weight-Only Quantization](PT_WeightOnlyQuant.md)
+  - [AutoRound](PT_AutoRound.md)
+  - [FP8 Quantization](PT_FP8Quant.md)
+  - [MX Quantization](PT_MXQuant.md)
+  - [NVFP4 Quantization](PT_NVFP4Quant.md)
+  - [Quantization-Aware Training](PT_QAT.md)
+- **JAX Extension APIs**: [Overview](JAX.md)
+- **Other Modules**: [Auto Tune](autotune.md)

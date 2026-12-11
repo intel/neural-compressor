@@ -36,6 +36,7 @@ class TensorQuantizer(nn.Module):
     """Per-slot (weight / input / output) fake-quantizer module.
 
     Guarantees:
+
     * ``amax`` buffer is strictly maintained in ``torch.float32`` even if ``model.to(torch.bfloat16)``
       or ``model.half()`` is called on an ancestor module.
     * When ``x.requires_grad`` is ``False`` (e.g. frozen base weights under LoRA or teacher/eval runs),

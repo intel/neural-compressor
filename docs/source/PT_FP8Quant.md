@@ -4,9 +4,9 @@ FP8 Quantization
 1. [Introduction](#introduction)
 2. [Support Matrix](#support-matrix)
 3. [Supported Parameters](#supported-parameters)
-4. [Get Start with FP8 Quantization](#get-start-with-fp8-quantization)
-5. [Optimum-habana LLM example](#optimum-habana-LLM-example)
-6. [VLLM example](#VLLM-example)
+4. [Get Started with FP8 Quantization](#get-started-with-fp8-quantization)
+5. [Optimum-habana LLM example](#optimum-habana-llm-example)
+6. [vLLM example](#vllm-example)
 
 ## Introduction
 
@@ -16,7 +16,7 @@ Float point 8 (FP8) is a promising data type for low precision quantization whic
     <img src="./imgs/fp8_dtype.png" height="250"/>
 </div>
 
-Intel Gaudi2, also known as HPU, provides this data type capability for low precision quantization, which includes `E4M3` and `E5M2`. For more information about these two data type, please refer to [link](https://arxiv.org/abs/2209.05433).
+Intel Gaudi AI accelerators (Gaudi2 and Gaudi3), also known as HPU, provide this data type capability for low precision quantization, which includes `E4M3` and `E5M2`. For more information about these two data types, please refer to [link](https://arxiv.org/abs/2209.05433).
 
 To harness FP8 capabilities — offering reduced memory usage and lower computational costs — Intel Neural Compressor provides general quantization APIs to generate FP8 models.
 
@@ -45,7 +45,7 @@ During runtime, Intel Neural Compressor will detect hardware automatically and t
   <tr>
     <td class="tg-0pky">fp8_config</td>
     <td class="tg-0pky">The target data type of FP8 quantization.</td>
-    <td class="tg-0pky">E4M3 (default) - As Fig. 2<br>E5M2 - As Fig. 1.</td>
+    <td class="tg-0pky">E4M3 (default)<br>E5M2</td>
   </tr>
   <tr>
     <td class="tg-0pky">hp_dtype</td>
@@ -55,7 +55,7 @@ During runtime, Intel Neural Compressor will detect hardware automatically and t
   <tr>
     <td class="tg-0pky">observer</td>
     <td class="tg-0pky">The observer to measure the statistics.</td>
-    <td class="tg-0pky">maxabs (default), saves all tensors to files.</td>
+    <td class="tg-0pky">maxabs (default) - records the max absolute value of each tensor.<br>maxabs_per_channel - records the per-channel max absolute value.<br>save - saves all measured tensors to files.<br>shape - records tensor shapes only.</td>
   </tr>
   <tr>
     <td class="tg-0pky">allowlist</td>
@@ -69,7 +69,7 @@ During runtime, Intel Neural Compressor will detect hardware automatically and t
   </tr>
   <tr>
     <td class="tg-0pky">mode</td>
-    <td class="tg-0pky">The mode, measure or quantize, to run HQT with.</td>
+    <td class="tg-0pky">The mode, measure or quantize, to run FP8 quantization with.</td>
     <td class="tg-0pky">MEASURE - Measure statistics of all modules and emit the results to dump_stats_path.<br>QUANTIZE - Quantize and run the model according to the provided measurements.<br>AUTO (default) - Select from [MEASURE, QUANTIZE] automatically.</td>
   </tr>
   <tr>
@@ -89,9 +89,28 @@ During runtime, Intel Neural Compressor will detect hardware automatically and t
   </tr>
 </tbody></table>
 
-## Get Start with FP8 Quantization
-[Demo Usage](https://github.com/intel/neural-compressor?tab=readme-ov-file#getting-started)    
-[LLM example](../../examples/pytorch/llm/others/fp8_gaudi)
+## Get Started with FP8 Quantization
+
+FP8 static quantization takes two steps: measure the tensor statistics with calibration data, then quantize the model based on the measurements.
+
+```python
+import torch
+import habana_frameworks.torch.core as htcore
+from neural_compressor.torch.quantization import FP8Config, convert, finalize_calibration, prepare
+
+# Step 1: measure
+config = FP8Config.from_json_file("maxabs_measure.json")
+model = prepare(model, config)
+run_fn(model)  # run calibration data on HPU
+finalize_calibration(model)  # dump the measurements to `dump_stats_path`
+
+# Step 2: quantize (in a new process, with the original BF16 model)
+config = FP8Config.from_json_file("maxabs_quant.json")
+htcore.hpu_initialize()
+model = convert(model, config)
+```
+
+See the [FP8 hello world example](../../examples/helloworld/fp8_example/README.md) for the complete scripts and JSON configs, and the [LLM example](../../examples/pytorch/llm/others/fp8_gaudi) for LLMs.
 
 ## Optimum-habana LLM example
 ### Overview
@@ -100,12 +119,14 @@ During runtime, Intel Neural Compressor will detect hardware automatically and t
 ![](./imgs/optimum-habana.png)
 ### Installation
 Refer to [optimum-habana, install-the-library-and-get-example-scripts](https://github.com/huggingface/optimum-habana?tab=readme-ov-file#install-the-library-and-get-example-scripts)    
+> **Note**: optimum-habana has reached end of support. The final release is `v1.21.2`, validated with Intel Gaudi Software v1.24.
+
 Option to install from source,
 ```
 $ git clone https://github.com/huggingface/optimum-habana
-$ cd optimum-habana && git checkout v1.14.0 (change the version)
+$ cd optimum-habana && git checkout v1.21.2
 $ pip install -e .
-$ pip install git+https://github.com/HabanaAI/DeepSpeed.git@1.18.0
+$ pip install git+https://github.com/HabanaAI/DeepSpeed.git@1.23.0
 $ cd examples/text-generation
 $ pip install -r requirements.txt
 $ pip install -r requirements_lm_eval.txt  (Option)
@@ -132,8 +153,11 @@ Models list which support FP8 KV Cache,
 ```
 microsoft/Phi-3-mini-4k-instruct
 bigcode/starcoder2-3b
-Qwen/Qwen2.5-7B-Instruct|
+Qwen/Qwen2.5-7B-Instruct
+meta-llama/Llama-3.1-8B-Instruct
 meta-llama/Llama-3.2-3B-Instruct
+mistralai/Mistral-7B-Instruct-v0.2
+bigscience/bloom-7b1
 tiiuae/falcon-7b-instruct
 mistralai/Mixtral-8x7B-Instruct-v0.1
 EleutherAI/gpt-j-6b
@@ -143,7 +167,7 @@ mistralai/Mistral-Nemo-Instruct-2407
 
 ### Running with FP8
 Refer to [here](https://github.com/huggingface/optimum-habana/tree/main/examples/text-generation#running-with-fp8).    
-Change "--model_name_or_path" to be your model like someone in the above models list. "--use_kv_cache" is or not to enable FP8 KV cache.
+Change "--model_name_or_path" to one of the models in the above list. "--use_kv_cache" enables the KV cache; with an FP8 quantization config (`QUANT_CONFIG`), the KV cache is quantized to FP8 as well.
 
 ### Profiling
 Add "--profiling_warmup_steps 5 --profiling_steps 2 --profiling_record_shapes" as args in the end of commandline of `run_generation.py`.     
@@ -209,68 +233,32 @@ Refer to [torch.profiler.ProfilerActivity.HPU](https://github.com/huggingface/op
 | mmlu          | 0.2524  | 0.2606 |
 > Notes: For gpt-j model, if `--use_kv_cache` is set to enable KVCache quantization, `--reuse_cache` should also be set.    
 
-## VLLM example
+## vLLM example
 ### Overview
-![](./imgs/vllm_gaudi.png)
+vLLM runs on Intel Gaudi through the [vLLM Hardware Plugin for Intel Gaudi (vllm-gaudi)](https://github.com/vllm-project/vllm-gaudi), which uses Intel Neural Compressor for FP8 inference.
 
 ### Installation
-Refer to [Habana vllm-fork](https://github.com/HabanaAI/vllm-fork) to install.    
-Option to install `vllm-hpu-extension`, `neural_compressor` and `vllm` from the source,
+Install vLLM and the vllm-gaudi plugin by following the [vllm-gaudi installation guide](https://github.com/vllm-project/vllm-gaudi/blob/main/docs/getting_started/installation.md). Then install the calibration dependencies from the plugin project directory:
 ```
-$ git clone https://github.com/HabanaAI/vllm-fork.git
-$ cd vllm-fork
-$ pip install -r requirements-hpu.txt
-$ python setup.py develop --user
-
-## Check
-$ pip list |grep vllm
-vllm                              0.6.3.dev1122+g2f43ebf5.d20241121.gaudi118 /home/fengding/vllm-fork
-vllm-hpu-extension                0.1
-
-## Validation
-$ VLLM_SKIP_WARMUP=true python3 examples/offline_inference.py
-......
-Prompt: 'Hello, my name is', Generated text: ' Kelly and I have a job to do.\nI need someone to come over'
-Prompt: 'The president of the United States is', Generated text: ' facing a sharp criticism of his handling of the coronavirus pandemic, including'
-Prompt: 'The capital of France is', Generated text: ' the capital of the Socialist Party of France (SPF), with its state-'
-Prompt: 'The future of AI is', Generated text: " in what's coming, not what's coming.\nI don't know what"
+$ pip install -r calibration/requirements.txt
 ```
 
 ### Run FP8 calibration
-Refer to [vllm-hpu-extension->calibration](https://github.com/HabanaAI/vllm-hpu-extension/tree/main/calibration)    
+Calibrate the model with the `vllm-gaudi-calibrate` command, which runs the measure and quantize phases and prints the serve command at the end. Refer to [vllm-gaudi calibration](https://github.com/vllm-project/vllm-gaudi/tree/main/calibration) for more options.
 ```
-$ git clone https://github.com/HabanaAI/vllm-hpu-extension
-$ cd vllm-hpu-extension/calibration
-
-# For Llama-3.1.8B-Instruct
-$ ./calibrate_model.sh -m meta-llama/Llama-3.1-8B-Instruct -d /home/fengding/processed-data.pkl -o ./output_llama3.1.8b.Instruct -b 128 -t 1 -l 128
-    ## Generate scale factors in ./output_llama3.1.8b.Instruct
+$ vllm-gaudi-calibrate run meta-llama/Llama-3.1-8B-Instruct -o ./fp8_output
 ```
 
-### Start vllm server
+### Start vLLM server
 ```
-$ cd vllm-fork/
-
-$ PT_HPU_ENABLE_LAZY_COLLECTIVES=true \
-PT_HPU_WEIGHT_SHARING=0 \
-VLLM_CONTIGUOUS_PA=true \
-VLLM_SKIP_WARMUP=true \
-QUANT_CONFIG=output_llama3.1.8b.Instruct/maxabs_quant_g2.json \
-python3 -m vllm.entrypoints.openai.api_server \
---model meta-llama/Llama-3.1-8B-Instruct \
+$ QUANT_CONFIG=<output_dir>/llama-3.1-8b-instruct/maxabs_quant_g3.json \
+vllm serve meta-llama/Llama-3.1-8B-Instruct \
 --port 8080 \
---gpu-memory-utilization 0.9 \
---tensor-parallel-size 1 \
---disable-log-requests \
---block-size 128 \
 --quantization inc \
 --kv-cache-dtype fp8_inc \
---device hpu \
---weights-load-device cpu \
---dtype bfloat16 \
---num_scheduler_steps 16 2>&1 > vllm_serving.log &
+--tensor-parallel-size 1 > vllm_serving.log 2>&1 &
 ```
-Refer to [vllm-fork->README_GAUDI.md](https://github.com/HabanaAI/vllm-fork/blob/habana_main/README_GAUDI.md) for more details.
+`<output_dir>` is the absolute path of the calibration output directory; use the exact `QUANT_CONFIG` path printed by `vllm-gaudi-calibrate`. Refer to [vllm-gaudi INC quantization](https://github.com/vllm-project/vllm-gaudi/blob/main/docs/configuration/quantization/inc.md) for more details.
 
 ### Start client to test
 ```
@@ -279,27 +267,22 @@ $ curl --noproxy "*" http://localhost:8080/v1/completions -H "Content-Type: appl
 
 ### Run benchmark
 ```
-python benchmarks/benchmark_serving.py \
+vllm bench serve \
 --backend vllm \
---model meta-llama/Llama-3.1-8B-Instruct  \
---dataset-name sonnet \
---dataset-path benchmarks/sonnet.txt \
+--model meta-llama/Llama-3.1-8B-Instruct \
+--dataset-name random \
+--random-input-len 128 \
+--random-output-len 128 \
 --request-rate 128 \
 --num-prompts 128 \
---port 8080 \
---sonnet-input-len 128 \
---sonnet-output-len 128 \
---sonnet-prefix-len 100
+--port 8080
 ```
 
 ### FP8 KV cache
-Code trace
-> vllm-fork/vllm/attention/backends/hpu_attn.py
->> from vllm_hpu_extension.utils import Matmul, Softmax, VLLMKVCache
->> HPUAttentionImpl() -> self.k_cache() / self.v_cache()    
+With `--kv-cache-dtype fp8_inc`, the vLLM KV cache module is patched by Intel Neural Compressor:
 
 > neural_compressor/torch/algorithms/fp8_quant/_quant_common/helper_modules.py
 >> PatchedVLLMKVCache()
 
-> neural_compressor/torch/algorithms/fp8_quant/common.py
->> "VLLMKVCache": ModuleInfo("kv_cache", PatchedVLLMKVCache)
+> neural_compressor/torch/algorithms/fp8_quant/_core/patching_common.py
+>> "VLLMKVCache": ModuleInfo("kv_cache", PatchedVLLMKVCache, supports_dynamic_quantization=True)

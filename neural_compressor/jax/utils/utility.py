@@ -84,10 +84,12 @@ dtype_utils.dtype_size = add_fp8_support(dtype_utils.dtype_size)
 def register_algo(name):
     """Decorator function to register algorithms in the algos_mapping dictionary.
 
-    Usage example:
+    Usage example::
+
         @register_algo(name=example_algo)
         def example_algo(model: keras.Model, quant_config: StaticQuantConfig) -> keras.Model:
             ...
+
     Args:
         name (str): The name under which the algorithm function will be registered.
 

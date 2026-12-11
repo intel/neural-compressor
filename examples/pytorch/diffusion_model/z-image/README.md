@@ -119,7 +119,7 @@ Command used (single B200, `.venv-omini-latest`):
 
 ```bash
 python main.py --inference --accuracy \
-    --model /home/kaokaolv/models/Z-Image-Turbo-MXFP8-RTN-AutoRound \
+    --model /path/to/Z-Image-Turbo-MXFP8-RTN-AutoRound \
     --eval_dataset drawbench.tsv \
     --output_image_path ./drawbench_images
 ```

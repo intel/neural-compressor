@@ -12,9 +12,7 @@ from neural_compressor.torch.quantization import (
     FP8Config,
     GPTQConfig,
     HQQConfig,
-    INT8StaticQuantConfig,
     RTNConfig,
-    SmoothQuantConfig,
     StaticQuantConfig,
     TEQConfig,
     get_default_AutoRound_config,
@@ -318,18 +316,6 @@ class TestQuantizationConfig(unittest.TestCase):
         autoround_config2 = AutoRoundConfig.from_dict(quant_config_dict["autoround"])
         self.assertEqual(autoround_config1.to_dict(), autoround_config2.to_dict())
 
-    def test_static_quant_config(self):
-        static_config1 = StaticQuantConfig(w_dtype="int8", act_sym=True, act_algo="minmax")
-        quant_config_dict = {"static": {"w_dtype": "int8", "act_sym": True, "act_algo": "minmax"}}
-        static_config2 = StaticQuantConfig.from_dict(quant_config_dict["static"])
-        self.assertEqual(static_config1.to_dict(), static_config2.to_dict())
-
-    def test_smooth_quant_config(self):
-        sq_config1 = SmoothQuantConfig(alpha=0.8, folding=True)
-        quant_config_dict = {"sq": {"alpha": 0.8, "folding": True}}
-        sq_config2 = SmoothQuantConfig.from_dict(quant_config_dict["sq"])
-        self.assertEqual(sq_config1.to_dict(), sq_config2.to_dict())
-
     def test_hqq_config(self):
         hqq_config = HQQConfig(bits=4, group_size=64, quant_zero=True)
         quant_config_dict = {"hqq": {"bits": 4, "group_size": 64, "quant_zero": True}}
@@ -388,17 +374,12 @@ class TestQuantConfigBasedonProcessorType:
 
 
 def test_auto_config_mapping():
-    # case 1
-    class_obj = StaticQuantConfig()
-    assert isinstance(
-        class_obj, INT8StaticQuantConfig
-    ), "StaticQuantConfig should be mapped to INT8StaticQuantConfig by default."
-    # case 2
     class_obj = StaticQuantConfig(fp8_config="E4M3")
     assert isinstance(class_obj, FP8Config), "StaticQuantConfig should be mapped to FP8Config with fp8_config argument."
-    # case 3
     class_obj = StaticQuantConfig(fp8_config="E4M3", observer="maxabs")
     assert isinstance(class_obj, FP8Config), "StaticQuantConfig should be mapped to FP8Config with fp8_config argument."
-    # case 4
-    class_obj = StaticQuantConfig(act_sym=True, act_algo="kl")
-    assert isinstance(class_obj, INT8StaticQuantConfig), "StaticQuantConfig should be mapped to INT8StaticQuantConfig."
+    # INT8 static quantization (IPEX) has been removed.
+    with pytest.raises(ValueError, match="INT8 static quantization"):
+        StaticQuantConfig()
+    with pytest.raises(ValueError, match="INT8 static quantization"):
+        StaticQuantConfig(act_sym=True, act_algo="kl")
