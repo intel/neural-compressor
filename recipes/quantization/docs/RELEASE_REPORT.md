@@ -72,4 +72,3 @@ CUDA_VISIBLE_DEVICES="" pytest -p no:cacheprovider test/torch/quantization/test_
 - Live Harbor container sandboxes require an externally installed Harbor package injected at runtime.
 - `QdaPolicyValidation` datasets for `qda.mode="prune"` must be generated on the target hardware/runtime profile before enabling production pruning on a new model family.
 - `RecipeCatalog` ships as an offline JSON snapshot and never scrapes remote recipe websites at runtime.
-

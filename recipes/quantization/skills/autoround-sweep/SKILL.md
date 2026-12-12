@@ -58,4 +58,3 @@ Verify `workflow/workflow_report.json`, `sweep/sweep_report.json`, candidate aud
 - Running arbitrary shell commands from an advisor response.
 - Applying an unapproved code patch or modifying tracked files in the main repository workspace.
 - Reporting an unvalidated shortlist or small `--limit` smoke run as a production `best_recipe.json`.
-

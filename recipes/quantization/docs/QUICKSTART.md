@@ -113,4 +113,3 @@ Key output artifacts:
 - **Drive `inc-quant` from an Outer Coding Agent (Codex, Copilot CLI, Kimi Code, Claude Code):** see [Section 7 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#7-outer-agent-integration-playbook-inc-quant).
 - **Configure Self-Hosted LLM Endpoints for Codex, Copilot CLI, Kimi Code, or `openai_http`:** see [Section 8 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#8-configuring-llm-endpoints-and-inner-advisors-codex-copilot_cli-kimi_code-openai_http).
 - **Use Python APIs (`QuantWorkflowEngine`, `execute_sweep`, or `AutoRoundConfig`):** see [`examples/`](../examples/README.md) and [Section 9 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#9-python-api-tutorials).
-

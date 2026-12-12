@@ -120,4 +120,3 @@ pytest -p no:cacheprovider
 ```
 
 The test suite validates every JSON Schema and golden payload, recomputes `candidate_id` / `plan_id` / `execution_id`, verifies SHA-256 digests in `artifact_manifest.json`, and exercises candidate generation, post-export repair, scale-tensor decoding, Thinking dual-mode gating, throughput selection, streaming GC, and 3-tier self-healing.
-

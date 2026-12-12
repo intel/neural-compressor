@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Adapter for the pinned external ``qda-kl`` executable.
 
 The QDA package is not a dependency of this repository. This adapter invokes

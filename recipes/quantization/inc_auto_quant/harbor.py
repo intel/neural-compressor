@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Optional Harbor sandbox integration.
 
 Harbor is never imported at module import time and is never required by the
@@ -139,7 +138,7 @@ class HarborAgentAdapter:
         context = _context(request)
         try:
             _run_async(_run_agent(self.agent, request.prompt, sandbox, context))
-        except Exception as exc:  # noqa: BLE001 - report the agent failure, never hide it
+        except Exception as exc:  # - report the agent failure, never hide it
             return AdvisorResult("failed", output=str(exc), error=f"{type(exc).__name__}: {exc}")
         output = handle.output / "agent-output.txt"
         output.write_text(getattr(context, "text", "") or "")

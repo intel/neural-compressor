@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Direct OpenAI-compatible HTTP chat-completions advisor transport.
 
 Provides low-latency structured JSON Schema output without requiring a local

@@ -78,4 +78,3 @@ result = eval_fn("/models/Qwen3-8B", output_dir="runs/eval-baseline", eval_args=
 - Allowing a `VllmRecipe` or advisor to override user constraints.
 - Scraping terminal tables instead of reading raw JSON output files.
 - Reusing a cached baseline across mismatched `evaluation_id`, runtime versions, or `eval_args`.
-

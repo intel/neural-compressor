@@ -45,4 +45,3 @@ python scripts/configure_advisor_endpoint.py \
 - Raw API keys are read from `os.environ[api_key_env]` at request time and redacted from all persisted profiles, HTTP logs, and ATIF v1.6 trajectories. Placing `"api_key"` inside `AdvisorProfile` raises `AdvisorError`.
 - Each CLI advisor call runs inside `IsolatedWorkspaceEnvironment`; never point an advisor CLI at the user's global `~/.codex`, `~/.copilot`, or `~/.kimi` directory.
 - Changing `backend`, `base_url`, `model`, or `wire_api` alters advisor identity; never reuse cached advice across different endpoint identities.
-

@@ -15,4 +15,3 @@ Return a single JSON object conforming to `schema/analysis_advice.schema.json`:
 - `warnings`, remaining `unknowns`, `evidence_refs`, and `requires_review`.
 
 If the staged evidence is insufficient to classify an unknown family safely, set `requires_review: true` and list the unresolved items rather than guessing.
-

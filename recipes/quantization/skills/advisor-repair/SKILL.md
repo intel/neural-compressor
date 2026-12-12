@@ -23,4 +23,3 @@ Do not execute shell commands, edit repository files, restart jobs, terminate pr
 - `expected_validation`, `invalidation_scope` (resource/TP changes require `execution_id_changed: true` and baseline rerun), `rollback`, and `unresolved`.
 
 Never propose an action whose `action_sha256` already appears in prior attempts. Legitimate `NO-GO` accuracy degradation is an evaluation outcome, not a runtime failure to repair.
-

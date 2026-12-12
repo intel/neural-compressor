@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Unified dual-transport StructuredAdvisor and 3-role quant advisors.
 
 Supports both ``DirectOpenAIAdvisor`` (HTTP JSON Schema) and CLI agent adapters
