@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "advisor_invocation.schema.json",
+  "title": "Advisor invocation evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "invocation_id", "role", "request_sha256", "response_sha256", "plan_id", "execution_id", "attempt", "agent", "environment_profile", "status", "trajectory_sha256", "validation", "cost", "error"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "invocation_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+    "role": {"type": "string", "enum": ["analysis", "evaluation", "repair"]},
+    "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "response_sha256": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/sha256"},
+        {"type": "null"}
+      ]
+    },
+    "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "execution_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "attempt": {"type": "integer", "minimum": 1},
+    "agent": {"$ref": "common.schema.json#/$defs/advisorIdentity"},
+    "environment_profile": {"type": "string", "enum": ["local_restricted", "isolated_workspace", "harbor_sandbox"]},
+    "status": {"type": "string", "enum": ["validated", "rejected", "unavailable"]},
+    "trajectory_sha256": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/sha256"},
+        {"type": "null"}
+      ]
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "evidence", "policy", "approval"],
+      "properties": {
+        "schema": {"type": "string", "enum": ["passed", "failed", "not_run"]},
+        "evidence": {"type": "string", "enum": ["passed", "failed", "not_run"]},
+        "policy": {"type": "string", "enum": ["passed", "failed", "not_run"]},
+        "approval": {"type": "string", "enum": ["passed", "required", "not_required"]}
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["elapsed_s", "prompt_tokens", "completion_tokens", "cost_usd"],
+      "properties": {
+        "elapsed_s": {"type": "number", "minimum": 0},
+        "prompt_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "completion_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cost_usd": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "error": {"type": ["string", "null"]}
+  }
+}

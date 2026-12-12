@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inc-auto-quant"
+version = "0.1.0"
+description = "Self-contained AutoRound recipe sweep contracts and implementation"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+test = [
+  "pytest>=8",
+  "jsonschema>=4.23",
+  "referencing>=0.35",
+]
+
+[project.scripts]
+inc-quant = "inc_auto_quant.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["inc_auto_quant*"]
+
+[tool.setuptools.data-files]
+"share/inc_auto_quant/schema" = ["schema/*.json"]
+"share/inc_auto_quant/golden" = ["golden/*.json"]
+"share/inc_auto_quant" = ["capability_matrix.json", "artifact_manifest.json"]
+"share/inc_auto_quant/skills/benchmark-evaluate" = ["skills/benchmark-evaluate/SKILL.md"]
+"share/inc_auto_quant/skills/advisor-analysis" = ["skills/advisor-analysis/SKILL.md"]
+"share/inc_auto_quant/skills/advisor-repair" = ["skills/advisor-repair/SKILL.md"]
+"share/inc_auto_quant/skills/advisor-endpoint" = ["skills/advisor-endpoint/SKILL.md"]
+"share/inc_auto_quant/scripts" = ["scripts/configure_advisor_endpoint.py", "scripts/sync_skills.py"]
+"share/inc_auto_quant/skills/autoround-sweep" = ["skills/autoround-sweep/SKILL.md"]
+"share/inc_auto_quant/docs" = [
+  "docs/QUICKSTART.md",
+  "docs/USAGE_GUIDE.md",
+  "docs/ARCHITECTURE.md",
+  "docs/RELEASE_REPORT.md",
+  "docs/REAL_RUN_USAGE_CODEX.md",
+]
+"share/inc_auto_quant/examples" = ["examples/workflow_run.py", "examples/direct_api.py", "examples/README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

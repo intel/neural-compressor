@@ -53,9 +53,20 @@ from neural_compressor.torch.utils import get_accelerator, logger
 def _build_autoround_init_kwargs(config, keys_to_pop):
     """Build constructor arguments compatible with installed AutoRound APIs."""
     init_kwargs = {key: value for key, value in config.__dict__.items() if key not in keys_to_pop}
+    explicit_alg_configs = init_kwargs.pop("alg_configs", None)
+    explicit_recipe = init_kwargs.get("recipe")
+    for optional_key in ("recipe", "layer_config", "ignore_layers"):
+        if init_kwargs.get(optional_key) is None:
+            init_kwargs.pop(optional_key, None)
+    is_model_free = bool(init_kwargs.get("model_free", False))
+    if not is_model_free:
+        init_kwargs.pop("model_free", None)
+
     try:
         from auto_round.algorithms.quantization.sign_round.config import SignRoundConfig
     except ImportError:
+        if explicit_alg_configs is not None:
+            init_kwargs["alg_configs"] = explicit_alg_configs
         return init_kwargs
 
     sign_round_keys = (
@@ -78,10 +89,31 @@ def _build_autoround_init_kwargs(config, keys_to_pop):
         if value is not None:
             init_kwargs[autoround_key] = value
 
-    # These legacy INC settings have no equivalent in the new AutoRound entry point.
-    for key in ("enable_full_range", "non_tunable_params", "sampler", "truncation", "use_layer_wise"):
+    # These legacy/internal INC settings have no equivalent in the new AutoRound entry point.
+    for key in (
+        "enable_full_range",
+        "non_tunable_params",
+        "sampler",
+        "truncation",
+        "use_layer_wise",
+        "reloading",
+        "_global_config",
+        "_local_config",
+        "_white_list",
+        "_is_initialized",
+        "params_list",
+    ):
         init_kwargs.pop(key, None)
-    init_kwargs["alg_configs"] = SignRoundConfig(**sign_round_kwargs)
+
+    if explicit_alg_configs is not None:
+        init_kwargs["alg_configs"] = explicit_alg_configs
+    elif is_model_free:
+        init_kwargs["alg_configs"] = "rtn"
+    elif explicit_recipe is not None:
+        if sign_round_kwargs.get("iters") == 0:
+            init_kwargs["iters"] = 0
+    else:
+        init_kwargs["alg_configs"] = SignRoundConfig(**sign_round_kwargs)
     return init_kwargs
 
 
@@ -269,16 +301,16 @@ class AutoRoundQuantizer(Quantizer):
                 model.autoround_config = weight_config
             return rounder.save_quantized(output_dir=self.output_dir, inplace=True)
         else:  # pragma: no cover
-            _, quantized_model_path = rounder.quantize_and_save(
-                output_dir=self.output_dir, format=self.export_format, inplace=True
-            )
-            self.output_dir = quantized_model_path
-            model = rounder.model
-            if hasattr(model, "__dict__"):
+            saved = rounder.quantize_and_save(output_dir=self.output_dir, format=self.export_format, inplace=True)
+            quantized_model_path = saved[-1] if isinstance(saved, tuple) else saved
+            if isinstance(quantized_model_path, str):
+                self.output_dir = quantized_model_path
+            model = getattr(rounder, "model", None)
+            if hasattr(model, "__dict__") and hasattr(rounder, "layer_config"):
                 model.autoround_config = rounder.layer_config
 
         self.accelerator.empty_cache()
-        if not bool(getattr(self, "model_free", False)):
+        if not bool(getattr(self, "model_free", False)) and hasattr(rounder, "layer_config"):
             dump_model_op_stats(rounder.layer_config)
 
         reloading = self.__dict__.get("reloading", True)
@@ -297,6 +329,8 @@ class AutoRoundQuantizer(Quantizer):
             except Exception as e:
                 logger.error(f"Error reloading model: {e}")
 
+        if model is None:
+            return self.output_dir
         if hasattr(model, "__dict__"):
             # model is saved in a subfolder of output_dir based on scheme
             setattr(model, "name_or_path", self.output_dir)

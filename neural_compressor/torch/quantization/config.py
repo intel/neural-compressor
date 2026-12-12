@@ -902,6 +902,13 @@ class AutoRoundConfig(TorchBaseConfig):
         auto_scheme_device_map: str = None,
         auto_scheme_batch_size: int = None,
         output_dir: str = "./tmp_auto_round",
+        # v0.11+: explicit layer/recipe/algorithm/model-free passthrough
+        layer_config: Optional[dict] = None,
+        ignore_layers: Optional[str] = None,
+        recipe: Optional[Union[str, object]] = None,
+        alg_configs: Optional[object] = None,
+        model_free: bool = False,
+        reloading: bool = True,
         # Tuning space
         white_list: Optional[List[OP_NAME_OR_MODULE_TYPE]] = DEFAULT_WHITE_LIST,
         **kwargs,
@@ -965,8 +972,10 @@ class AutoRoundConfig(TorchBaseConfig):
             output_dir (str): The output directory for temporary files (default is "./tmp_auto_round").
         """
         super().__init__(white_list=white_list)
-        # these two params are lists but not tunable
-        self.non_tunable_params.extend(["options", "shared_layers"])
+        # Complex/sequence params that are not per-op tunable lists.
+        for param_name in ("options", "shared_layers", "layer_config", "recipe", "alg_configs"):
+            if param_name not in self.non_tunable_params:
+                self.non_tunable_params.append(param_name)
 
         self.enable_full_range = enable_full_range
         self.batch_size = batch_size
@@ -1021,6 +1030,12 @@ class AutoRoundConfig(TorchBaseConfig):
         self.auto_scheme_device_map = auto_scheme_device_map
         self.auto_scheme_batch_size = auto_scheme_batch_size
         self.output_dir = output_dir
+        self.layer_config = layer_config
+        self.ignore_layers = ignore_layers
+        self.recipe = recipe
+        self.alg_configs = alg_configs
+        self.model_free = model_free
+        self.reloading = reloading
         # add kwargs
         for k, v in kwargs.items():
             setattr(self, k, v)

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plan.schema.json",
+  "title": "Frozen quantization sweep plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "plan_id", "model", "inspection", "candidates", "config", "recipe_catalog_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "model": {"type": "string", "minLength": 1},
+    "inspection": {"$ref": "common.schema.json#/$defs/modelInspection"},
+    "candidates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "common.schema.json#/$defs/autoRoundCandidate"}
+    },
+    "config": {"$ref": "common.schema.json#/$defs/sweepConfig"},
+    "recipe_catalog_sha256": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/sha256"},
+        {"type": "null"}
+      ]
+    }
+  }
+}

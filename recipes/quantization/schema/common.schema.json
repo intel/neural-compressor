@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "title": "Shared quantization contract types",
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "candidateId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*--[0-9a-f]{12}$"},
+    "path": {"type": "string", "minLength": 1},
+    "quantizationConstraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_schemes", "protected_layers", "evaluation", "permissions"],
+      "properties": {
+        "allowed_schemes": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "protected_layers": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "evaluation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["evaluation_id"],
+          "properties": {"evaluation_id": {"type": "string", "minLength": 1}}
+        },
+        "permissions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allow_network", "allow_package_install", "allow_machine_migration", "allow_code_patch"],
+          "properties": {
+            "allow_network": {"type": "boolean"},
+            "allow_package_install": {"type": "boolean"},
+            "allow_machine_migration": {"type": "boolean"},
+            "allow_code_patch": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "sweepBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_candidates": {"type": ["integer", "null"], "minimum": 1},
+        "max_hours": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "min_gain": {"type": "number", "minimum": 0, "default": 0},
+        "no_gain_patience": {"type": ["integer", "null"], "minimum": 1}
+      }
+    },
+    "qdaReferenceConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompts", "executable", "answers", "seed", "max_tokens", "tp", "timeout_s"],
+      "properties": {
+        "prompts": {"$ref": "#/$defs/path"},
+        "executable": {"type": "string", "default": "qda-kl"},
+        "answers": {"type": "integer", "minimum": 1, "default": 1},
+        "seed": {"type": "integer", "default": 17},
+        "max_tokens": {"type": "integer", "minimum": 1, "default": 1024},
+        "tp": {"type": "integer", "minimum": 1, "default": 1},
+        "thinking": {"type": ["string", "null"], "enum": ["on", "off", null]},
+        "timeout_s": {"type": "integer", "minimum": 1, "default": 3600},
+        "serve_args": {"type": "object"},
+        "sampling": {"type": ["object", "null"]},
+        "gpu_memory_utilization": {"type": ["number", "null"], "minimum": 0.05, "maximum": 0.95},
+        "self_check_max_kl": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "qdaPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "mode", "top_k", "per_domain", "protected_candidates", "kl_tie_nats", "fallback"],
+      "properties": {
+        "reference": {"$ref": "#/$defs/qdaReferenceConfig"},
+        "mode": {"type": "string", "enum": ["off", "observe", "prune"]},
+        "top_k": {"type": "integer", "minimum": 1, "default": 4},
+        "per_domain": {"type": "integer", "minimum": 1, "default": 1},
+        "protected_candidates": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "kl_tie_nats": {"type": "number", "minimum": 0, "default": 0},
+        "max_optional_keep": {"type": ["integer", "null"], "minimum": 1},
+        "validation_report": {"anyOf": [{"$ref": "#/$defs/path"}, {"type": "null"}]},
+        "fallback": {"type": "string", "enum": ["full_eval", "fail"], "default": "full_eval"},
+        "require_validation": {"type": "boolean", "default": true}
+      }
+    },
+    "sweepConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output_dir", "evaluation_id", "budget", "tolerable_loss", "selection", "qda", "resume", "retry_failed"],
+      "properties": {
+        "output_dir": {"$ref": "#/$defs/path"},
+        "evaluation_id": {"type": "string", "minLength": 1},
+        "budget": {"$ref": "#/$defs/sweepBudget"},
+        "tolerable_loss": {"type": ["number", "null"], "minimum": 0, "default": 0.02},
+        "selection": {"type": "string", "enum": ["accuracy", "accuracy_then_throughput", "throughput", "balanced"], "default": "accuracy"},
+        "qda": {"anyOf": [{"$ref": "#/$defs/qdaPolicy"}, {"type": "null"}]},
+        "baseline_cache_dir": {"anyOf": [{"$ref": "#/$defs/path"}, {"type": "null"}]},
+        "resume": {"type": "boolean", "default": false},
+        "retry_failed": {"type": "boolean", "default": true},
+        "checkpoint_retention": {
+          "type": "string",
+          "enum": ["best_only", "shortlist_and_best", "none", "all"],
+          "default": "best_only"
+        },
+        "early_stop_on_go": {"type": "boolean", "default": false}
+      }
+    },
+    "benchmarkEvalConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driver", "tasks", "backend", "runtime", "batch_size", "num_runs", "temperature", "generation_config"],
+      "properties": {
+        "driver": {"type": "string", "enum": ["lm_eval", "evalscope", "lm_eval_script", "evalscope_script"]},
+        "tasks": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "backend": {"type": "string", "default": "vllm"},
+        "runtime": {"type": "string", "default": "vllm"},
+        "batch_size": {"type": "string", "default": "auto"},
+        "num_runs": {"type": "integer", "minimum": 1, "default": 1},
+        "temperature": {"type": "number", "default": 0},
+        "top_p": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "max_tokens": {"type": ["integer", "null"], "minimum": 1},
+        "max_model_len": {"type": ["integer", "null"], "minimum": 1},
+        "gpu_memory_utilization": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1},
+        "generation_config": {"type": "object"},
+        "model_family": {"type": ["string", "null"]}
+      }
+    },
+    "autoRoundCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "config", "rationale", "eval_args", "origin", "proxy_of"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+        "config": {
+          "type": "object",
+          "required": ["scheme"],
+          "properties": {
+            "scheme": {"type": "string", "minLength": 1},
+            "model_free": {"type": "boolean"},
+            "iters": {"type": "integer", "minimum": 0},
+            "layer_config": {"type": ["object", "null"]},
+            "ignore_layers": {"type": ["string", "null"]},
+            "export_format": {"type": "string"},
+            "device_map": {"type": ["string", "integer", "object"]},
+            "reloading": {"type": "boolean"},
+            "recipe": {"type": ["string", "object"]},
+            "alg_configs": {}
+          }
+        },
+        "rationale": {"type": "string", "default": ""},
+        "eval_args": {"type": "object"},
+        "origin": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["repo", "revision", "config_sha256", "producer", "equivalence"],
+          "properties": {
+            "repo": {"type": "string"},
+            "revision": {"type": "string"},
+            "config_sha256": {"$ref": "#/$defs/sha256"},
+            "producer": {"type": "string"},
+            "equivalence": {"type": "string", "enum": ["native_replay", "semantic_port", "reference_only", "unsupported"]}
+          }
+        },
+        "proxy_of": {"type": ["string", "null"]}
+      }
+    },
+    "modelInspection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "source_fingerprint", "status", "unknowns", "module_families", "capabilities"],
+      "properties": {
+        "revision": {"type": "string", "minLength": 1},
+        "source_fingerprint": {"$ref": "#/$defs/sha256"},
+        "status": {"type": "string", "enum": ["resolved", "needs_review"]},
+        "unknowns": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "module_families": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "tensor_count", "parameter_count", "dtypes", "example_shapes"],
+            "properties": {
+              "name": {"type": "string"},
+              "tensor_count": {"type": "integer", "minimum": 0},
+              "parameter_count": {"type": "integer", "minimum": 0},
+              "dtypes": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+              "example_shapes": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": 0}}}
+            }
+          }
+        },
+        "capabilities": {"type": "object", "additionalProperties": {"type": "string", "enum": ["supported", "unsupported", "unknown"]}},
+        "advisor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "request_sha256", "response_sha256", "module_mappings", "scheme_policies", "resolved_unknowns", "warnings", "unknowns", "evidence_refs", "advisor"],
+          "properties": {
+            "status": {"type": "string", "enum": ["resolved", "needs_review"]},
+            "request_sha256": {"$ref": "#/$defs/sha256"},
+            "response_sha256": {"$ref": "#/$defs/sha256"},
+            "module_mappings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["pattern", "family", "rationale", "evidence_ref"],
+                "properties": {
+                  "pattern": {"type": "string", "minLength": 1},
+                  "family": {"type": "string", "minLength": 1},
+                  "rationale": {"type": "string", "minLength": 1},
+                  "evidence_ref": {"type": "string", "minLength": 1}
+                }
+              }
+            },
+            "scheme_policies": {"type": "array", "items": {"type": "object"}},
+            "resolved_unknowns": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "warnings": {"type": "array", "items": {"type": "string"}},
+            "unknowns": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "advisor": {"$ref": "#/$defs/advisorIdentity"}
+          }
+        }
+      }
+    },
+    "evaluationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "metrics", "throughput", "details"],
+      "properties": {
+        "score": {"type": "number"},
+        "metrics": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["metric", "score", "num_samples", "sample_fingerprint"],
+            "properties": {
+              "metric": {"type": "string"},
+              "score": {"type": "number"},
+              "num_samples": {"type": "integer", "minimum": 1},
+              "sample_fingerprint": {"type": ["string", "null"]},
+              "raw_result_sha256": {"$ref": "#/$defs/sha256"}
+            }
+          }
+        },
+        "throughput": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "details": {"type": "object"}
+      }
+    },
+    "qdaResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "kl_nats", "domains_kl_nats", "flip_rate", "tokens", "score_sha256", "reference_content_sha256", "elapsed_s", "reason"],
+      "properties": {
+        "status": {"type": "string", "enum": ["measured", "unavailable", "incomplete"]},
+        "kl_nats": {"type": ["number", "null"], "minimum": 0},
+        "domains_kl_nats": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+        "flip_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "tokens": {"type": "integer", "minimum": 0},
+        "score_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "reference_content_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "tokenizer_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "kernels": {"type": "object"},
+        "elapsed_s": {"type": "number", "minimum": 0},
+        "reason": {"type": ["string", "null"]}
+      }
+    },
+    "attemptReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt", "result_path", "result_artifact_sha256"],
+      "properties": {
+        "attempt": {"type": "integer", "minimum": 1},
+        "result_path": {"$ref": "#/$defs/path"},
+        "result_artifact_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "candidateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate_id", "state", "stage", "complete", "requested_config_sha256", "resolved_config_sha256", "checkpoint_fingerprint", "qda", "evaluation", "gate", "decision", "reason", "error", "attempt", "attempt_history"],
+      "properties": {
+        "candidate_id": {"$ref": "#/$defs/candidateId"},
+        "state": {"type": "string", "enum": ["done", "failed", "deferred", "skipped_budget", "skipped_incompatible"]},
+        "stage": {"type": "string"},
+        "complete": {"type": "boolean"},
+        "requested_config_sha256": {"$ref": "#/$defs/sha256"},
+        "resolved_config_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "checkpoint_fingerprint": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "qda": {"anyOf": [{"$ref": "#/$defs/qdaResult"}, {"type": "null"}]},
+        "evaluation": {"anyOf": [{"$ref": "#/$defs/evaluationResult"}, {"type": "null"}]},
+        "gate": {"type": ["string", "null"], "enum": ["GO", "NO-GO", "INCONCLUSIVE", null]},
+        "decision": {"type": "string"},
+        "reason": {"type": "string"},
+        "error": {"type": ["string", "null"]},
+        "attempt": {"type": "integer", "minimum": 1},
+        "attempt_history": {"type": "array", "items": {"$ref": "#/$defs/attemptReference"}}
+      }
+    },
+    "selectionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "best_candidate", "reason", "eligible", "rejected"],
+      "properties": {
+        "status": {"type": "string", "enum": ["selected", "inconclusive"]},
+        "best_candidate": {"anyOf": [{"$ref": "#/$defs/candidateId"}, {"type": "null"}]},
+        "reason": {"type": "string"},
+        "eligible": {"type": "array", "items": {"$ref": "#/$defs/candidateId"}},
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["candidate_id", "reason"],
+            "properties": {
+              "candidate_id": {"$ref": "#/$defs/candidateId"},
+              "reason": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "vllmRecipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_url", "content_sha256", "reference_hardware", "prerequisites", "serve_args", "environment", "generation", "notes"],
+      "properties": {
+        "source_url": {"type": "string", "format": "uri"},
+        "content_sha256": {"$ref": "#/$defs/sha256"},
+        "model": {"type": ["string", "null"]},
+        "variant": {"type": ["string", "null"]},
+        "reference_hardware": {"type": ["object", "null"]},
+        "prerequisites": {"type": "object"},
+        "serve_args": {"type": "object"},
+        "environment": {"type": "object"},
+        "generation": {"type": "object"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "preflightReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "checks", "hardware", "software"],
+      "properties": {
+        "status": {"type": "string", "enum": ["passed", "failed", "needs_review"]},
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "status", "detail"],
+            "properties": {
+              "name": {"type": "string"},
+              "status": {"type": "string", "enum": ["passed", "failed", "skipped"]},
+              "detail": {"type": "string"}
+            }
+          }
+        },
+        "hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gpu_model", "gpu_count", "tensor_parallel_size"],
+          "properties": {
+            "gpu_model": {"type": "string"},
+            "gpu_count": {"type": "integer", "minimum": 0},
+            "tensor_parallel_size": {"type": "integer", "minimum": 1}
+          }
+        },
+        "software": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["auto_round_version", "inc_adapter_version"],
+          "properties": {
+            "auto_round_version": {"type": "string"},
+            "inc_adapter_version": {"type": "string"}
+          }
+        }
+      }
+    },
+    "costEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate_count", "max_hours", "estimated_disk_gb", "qda_mode"],
+      "properties": {
+        "candidate_count": {"type": "integer", "minimum": 0},
+        "max_hours": {"type": "number", "exclusiveMinimum": 0},
+        "estimated_disk_gb": {"type": "number", "minimum": 0},
+        "qda_mode": {"type": "string", "enum": ["off", "observe", "prune"]}
+      }
+    },
+    "approvalRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_sha256", "reason"],
+      "properties": {
+        "action_sha256": {"$ref": "#/$defs/sha256"},
+        "reason": {"type": "string"}
+      }
+    },
+    "ownerActionRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_sha256", "kind", "reason", "status", "execution_before", "execution_after", "evidence"],
+      "properties": {
+        "action_sha256": {"$ref": "#/$defs/sha256"},
+        "kind": {"type": "string", "enum": ["create_venv", "install_locked_packages", "retry_failed_operation", "resume", "migrate_worker", "adjust_evaluation_resources", "adjust_serving_compat", "adjust_candidate_config", "apply_reviewed_patch", "request_user_decision", "stop"]},
+        "reason": {"type": "string"},
+        "status": {"type": "string", "enum": ["succeeded", "failed", "rejected"]},
+        "execution_before": {"$ref": "#/$defs/sha256"},
+        "execution_after": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "evidence": {"type": "object"}
+      }
+    },
+    "unresolvedIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signature", "category", "reason", "blocking"],
+      "properties": {
+        "signature": {"type": "string"},
+        "category": {"type": "string"},
+        "reason": {"type": "string"},
+        "blocking": {"type": "boolean"}
+      }
+    },
+    "advisorIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "model", "config_sha256"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "model": {"type": ["string", "null"]},
+        "config_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "artifactRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "bytes", "producer", "inputs"],
+      "properties": {
+        "path": {"$ref": "#/$defs/path"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "bytes": {"type": "integer", "minimum": 0},
+        "producer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": {"type": "string"},
+            "version": {"type": "string"}
+          }
+        },
+        "inputs": {"type": "object"}
+      }
+    }
+  }
+}

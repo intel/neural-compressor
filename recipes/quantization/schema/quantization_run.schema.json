@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quantization_run.schema.json",
+  "title": "AutoRound adapter execution record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source", "model", "output_dir", "resolved_model_path", "export_format", "layer_config", "resolved_recipe", "auto_round_version", "reloading", "requested_config_sha256", "resolved_config_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "source": {"type": "string", "const": "local_adapter"},
+    "model": {"type": "string", "minLength": 1},
+    "output_dir": {"$ref": "common.schema.json#/$defs/path"},
+    "resolved_model_path": {"$ref": "common.schema.json#/$defs/path"},
+    "export_format": {"type": "string"},
+    "layer_config": {"type": "object"},
+    "resolved_recipe": {"type": ["string", "null"]},
+    "auto_round_version": {"type": "string"},
+    "reloading": {"type": "boolean"},
+    "requested_config_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "resolved_config_sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model": {
+    "model": "org/example",
+    "revision": "local",
+    "source_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "qda_protocol": {
+    "reference_content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "tokenizer_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "qda_version": "0.1.0",
+    "vllm_version": "0.33.0",
+    "tp": 1,
+    "domains": ["general", "code"]
+  },
+  "scheme_families": ["MXFP4", "MXFP8", "mx_fp:4"],
+  "runtime": {"selection": "accuracy"},
+  "observed": {
+    "winner_retention": 1.0,
+    "near_winner_retention": 0.9,
+    "protected_retention": 1.0
+  },
+  "thresholds": {
+    "winner_retention": 1.0,
+    "near_winner_retention": 0.8,
+    "protected_retention": 1.0
+  },
+  "long_generation": {"checked": true, "risk": "low"},
+  "costs": {"cold_s": 120.0, "warm_s": 30.0},
+  "evidence": [
+    {"kind": "formal_eval", "path": "candidates/a/attempt-1.json", "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+  ],
+  "validation_id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+}

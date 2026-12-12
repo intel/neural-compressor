@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "model": "org/example-moe",
+  "inspection": {
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "source_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "resolved",
+    "unknowns": [],
+    "module_families": [
+      {
+        "name": "mlp.experts",
+        "tensor_count": 128,
+        "parameter_count": 1000000,
+        "dtypes": ["BF16"],
+        "example_shapes": [[8, 16, 4]]
+      }
+    ],
+    "capabilities": {
+      "auto_round.recipe": "supported",
+      "auto_round.alg_configs": "supported",
+      "auto_round.model_free": "supported"
+    }
+  },
+  "candidates": [
+    {
+      "name": "experts-mxfp4-attn-mxfp8",
+      "config": {
+        "scheme": "MXFP8",
+        "model_free": true,
+        "iters": 0,
+        "layer_config": {
+          "mlp.experts": {
+            "bits": 4,
+            "data_type": "mx_fp"
+          }
+        },
+        "ignore_layers": "lm_head,embed_tokens,mlp.gate,visual",
+        "export_format": "llm_compressor",
+        "device_map": "auto",
+        "reloading": false
+      },
+      "rationale": "Routed experts use MXFP4 while attention and other eligible linear layers remain MXFP8.",
+      "eval_args": {},
+      "origin": null,
+      "proxy_of": null
+    }
+  ],
+  "config": {
+    "output_dir": "/work/sweep",
+    "evaluation_id": "lm-eval:piqa-hellaswag-mmlu-gsm8k:v1",
+    "budget": {
+      "max_candidates": 4,
+      "max_hours": 2.0,
+      "min_gain": 0.0,
+      "no_gain_patience": 2
+    },
+    "tolerable_loss": 0.02,
+    "selection": "accuracy",
+    "qda": null,
+    "baseline_cache_dir": "/work/baseline-cache",
+    "resume": false,
+    "retry_failed": true
+  },
+  "recipe_catalog_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

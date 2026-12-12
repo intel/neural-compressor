@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation_result.schema.json",
+  "title": "Normalized benchmark evaluation result",
+  "$ref": "common.schema.json#/$defs/evaluationResult"
+}
