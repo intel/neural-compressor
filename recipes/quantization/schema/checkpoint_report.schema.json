@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "checkpoint_report.schema.json",
+  "title": "AutoRound export checkpoint audit",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "checkpoint", "payload_bytes", "disk_bytes", "shards", "tensor_count", "issues"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "status": {"type": "string", "enum": ["passed", "failed", "not_applicable"]},
+    "checkpoint": {"type": "string", "minLength": 1},
+    "payload_bytes": {"type": "integer", "minimum": 0},
+    "disk_bytes": {"type": "integer", "minimum": 0},
+    "shards": {"type": "integer", "minimum": 0},
+    "tensor_count": {"type": "integer", "minimum": 0},
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "detail"],
+        "properties": {
+          "kind": {"type": "string", "minLength": 1},
+          "detail": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "reason": {"type": ["string", "null"]}
+  }
+}

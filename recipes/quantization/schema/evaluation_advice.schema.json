@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation_advice.schema.json",
+  "title": "Validated benchmark evaluation advice",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_sha256", "config", "serve_args", "eval_args", "warnings", "unsupported_args", "requires_review", "advisor", "evidence_refs"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "config": {"$ref": "common.schema.json#/$defs/benchmarkEvalConfig"},
+    "serve_args": {"type": "object"},
+    "eval_args": {"type": "object"},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "unsupported_args": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "requires_review": {"type": "boolean"},
+    "advisor": {"$ref": "common.schema.json#/$defs/advisorIdentity"},
+    "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+  }
+}

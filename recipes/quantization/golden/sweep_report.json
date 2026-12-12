@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "status": "completed",
+  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "coverage": "full",
+  "candidates": [
+    {
+      "candidate_id": "experts-mxfp4-attn-mxfp8--fc726bfee548",
+      "state": "done",
+      "stage": "close",
+      "complete": true,
+      "requested_config_sha256": "fc726bfee548cc0c36b2879c50dc41d1e271900e40cc54a31bc99ffb60ebb058",
+      "resolved_config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "checkpoint_fingerprint": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "qda": null,
+      "evaluation": {
+        "score": 0.8125,
+        "metrics": {
+          "piqa": {
+            "metric": "acc,none",
+            "score": 0.81,
+            "num_samples": 1000,
+            "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "raw_result_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "hellaswag": {
+            "metric": "acc,none",
+            "score": 0.82,
+            "num_samples": 1000,
+            "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "raw_result_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "mmlu": {
+            "metric": "acc,none",
+            "score": 0.82,
+            "num_samples": 1000,
+            "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "raw_result_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          "gsm8k": {
+            "metric": "exact_match,strict-match",
+            "score": 0.8,
+            "num_samples": 1000,
+            "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "raw_result_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        },
+        "throughput": null,
+        "details": {
+          "driver": "lm_eval_script",
+          "script_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+          "evaluation_identity_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+        }
+      },
+      "gate": "GO",
+      "decision": "selected",
+      "reason": "highest mean accuracy among comparable candidates",
+      "error": null,
+      "attempt": 1,
+      "attempt_history": []
+    }
+  ],
+  "selection": {
+    "status": "selected",
+    "best_candidate": "experts-mxfp4-attn-mxfp8--fc726bfee548",
+    "reason": "highest mean accuracy among comparable candidates",
+    "eligible": ["experts-mxfp4-attn-mxfp8--fc726bfee548"],
+    "rejected": []
+  }
+}

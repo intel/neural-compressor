@@ -1,0 +1,9 @@
+{
+  "status": "applied",
+  "proposal_id": "patch-1",
+  "patch_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "worktree": "/tmp/inc-patch/wt-patch-1",
+  "patch_diff_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "checks": [{"command": ["python", "-c", "print(1)"], "returncode": 0, "stdout": "1\n", "stderr": ""}],
+  "error": null
+}

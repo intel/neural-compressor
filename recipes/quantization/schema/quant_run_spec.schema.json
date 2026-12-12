@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quant_run_spec.schema.json",
+  "title": "Declarative QuantRunSpec for QuantWorkflowEngine and inc-quant CLI",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "model", "workdir"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "model": {"type": "string", "minLength": 1},
+    "workdir": {"$ref": "common.schema.json#/$defs/path"},
+    "revision": {"type": "string", "minLength": 1, "default": "main"},
+    "schemes": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
+    "candidates": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/autoRoundCandidate"}
+    },
+    "protected_layers": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "export_format": {"type": "string", "minLength": 1, "default": "auto_round"},
+    "benchmark": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/benchmarkEvalConfig"},
+        {"type": "null"}
+      ]
+    },
+    "evaluation_id": {"type": "string"},
+    "tolerable_loss": {"type": ["number", "null"], "minimum": 0, "default": 0.02},
+    "selection": {
+      "type": "string",
+      "enum": ["accuracy", "accuracy_then_throughput", "throughput", "balanced"],
+      "default": "accuracy"
+    },
+    "budget": {"$ref": "common.schema.json#/$defs/sweepBudget"},
+    "checkpoint_retention": {
+      "type": "string",
+      "enum": ["best_only", "shortlist_and_best", "none", "all"],
+      "default": "best_only"
+    },
+    "early_stop_on_go": {"type": "boolean", "default": false},
+    "funnel_order": {"type": "boolean", "default": true},
+    "qda": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/qdaPolicy"},
+        {"type": "null"}
+      ]
+    },
+    "qda_bypass_when_le_top_k": {"type": "boolean", "default": true},
+    "serving": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tp_size": {"type": ["integer", "null"], "minimum": 1},
+        "max_model_len": {"type": ["integer", "null"], "minimum": 1},
+        "gpu_memory_utilization": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1},
+        "enforce_eager": {"type": "boolean", "default": false},
+        "trust_remote_code": {"type": "boolean", "default": false},
+        "thinking_mode": {"type": "string", "enum": ["auto", "on", "off", "both"], "default": "auto"},
+        "hf_overrides": {"type": "object"},
+        "extra_args": {"type": "object"},
+        "vllm_recipe_path": {
+          "anyOf": [
+            {"$ref": "common.schema.json#/$defs/path"},
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_trust_remote_code": {"type": "boolean", "default": false},
+        "allow_code_patch": {"type": "boolean", "default": false},
+        "approval_policy": {"type": "string", "enum": ["gated", "auto", "deny"], "default": "gated"}
+      }
+    },
+    "preflight_strict": {"type": "boolean", "default": true},
+    "baseline_cache_dir": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/path"},
+        {"type": "null"}
+      ]
+    },
+    "retry_failed": {"type": "boolean", "default": true},
+    "advisor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backend": {
+              "type": "string",
+              "enum": ["openai_http", "codex", "copilot_cli", "kimi_code"]
+            },
+            "model": {"type": "string", "minLength": 1},
+            "executable": {"type": ["string", "null"]},
+            "base_url": {"type": ["string", "null"]},
+            "api_key_env": {"type": ["string", "null"]},
+            "wire_api": {"type": "string"},
+            "provider_type": {"type": "string"},
+            "roles": {
+              "type": "array",
+              "items": {"type": "string", "enum": ["analysis", "evaluation", "repair"]},
+              "uniqueItems": true
+            },
+            "fallback_backend": {
+              "type": ["string", "null"],
+              "enum": ["openai_http", "codex", "copilot_cli", "kimi_code", null]
+            },
+            "fallback_executable": {"type": ["string", "null"]},
+            "fallback_model": {"type": ["string", "null"]},
+            "skills_dir": {"type": ["string", "null"]},
+            "max_retries": {"type": "integer", "minimum": 0},
+            "timeout_s": {"type": "integer", "minimum": 1},
+            "force_analysis": {"type": "boolean"},
+            "force_evaluation": {"type": "boolean"},
+            "extra_env": {
+              "type": "object",
+              "additionalProperties": {"type": "string"}
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "repair_budget": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/repairBudget"},
+        {"type": "null"}
+      ]
+    },
+    "heuristic_self_heal": {"type": "boolean", "default": false},
+    "performance": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "num_prompts": {"type": "integer", "minimum": 1, "default": 32},
+            "prompt_len": {"type": "integer", "minimum": 1, "default": 256},
+            "output_len": {"type": "integer", "minimum": 1, "default": 128},
+            "warmup_prompts": {"type": "integer", "minimum": 0, "default": 4},
+            "gpu_memory_utilization": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.85},
+            "max_model_len": {"type": ["integer", "null"], "minimum": 1, "default": 4096},
+            "seed": {"type": "integer", "default": 42},
+            "timeout_s": {"type": "number", "exclusiveMinimum": 0, "default": 1800},
+            "python_executable": {"type": ["string", "null"]}
+          }
+        },
+        {"type": "null"}
+      ]
+    }
+  }
+}

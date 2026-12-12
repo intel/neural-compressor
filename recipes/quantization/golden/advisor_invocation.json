@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "invocation_id": "0123456789abcdef01234567",
+  "role": "analysis",
+  "request_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+  "response_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "execution_id": "c23c3b3bb547a06a813e3faffc263af77c078f55ef252faac0b87e74b3d87e9b",
+  "attempt": 1,
+  "agent": {
+    "name": "kimi-code",
+    "version": "0.28.1",
+    "model": "kimi-k3",
+    "config_sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+  },
+  "environment_profile": "isolated_workspace",
+  "status": "validated",
+  "trajectory_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "validation": {
+    "schema": "passed",
+    "evidence": "passed",
+    "policy": "passed",
+    "approval": "not_required"
+  },
+  "cost": {
+    "elapsed_s": 12.5,
+    "prompt_tokens": null,
+    "completion_tokens": null,
+    "cost_usd": null
+  },
+  "error": null
+}

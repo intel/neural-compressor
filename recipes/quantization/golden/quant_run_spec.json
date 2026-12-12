@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "model": "org/example-moe",
+  "workdir": "/work/run-001",
+  "revision": "main",
+  "schemes": ["MXFP8", "MXFP4"],
+  "candidates": [],
+  "protected_layers": ["mlp.gate", "lm_head", "embed_tokens", "visual"],
+  "export_format": "llm_compressor",
+  "benchmark": {
+    "driver": "lm_eval",
+    "tasks": ["piqa", "hellaswag", "mmlu", "gsm8k"],
+    "backend": "vllm",
+    "runtime": "vllm",
+    "batch_size": "auto",
+    "num_runs": 1,
+    "temperature": 0.0,
+    "top_p": null,
+    "max_tokens": null,
+    "max_model_len": 8192,
+    "gpu_memory_utilization": 0.85,
+    "generation_config": {},
+    "model_family": null
+  },
+  "evaluation_id": "",
+  "tolerable_loss": 0.02,
+  "selection": "accuracy",
+  "budget": {
+    "max_candidates": 6,
+    "max_hours": 2.0,
+    "min_gain": 0.0,
+    "no_gain_patience": 2
+  },
+  "checkpoint_retention": "best_only",
+  "early_stop_on_go": true,
+  "funnel_order": true,
+  "qda": null,
+  "qda_bypass_when_le_top_k": true,
+  "serving": {
+    "tp_size": 1,
+    "max_model_len": 8192,
+    "gpu_memory_utilization": 0.85,
+    "enforce_eager": false,
+    "trust_remote_code": false,
+    "thinking_mode": "auto",
+    "hf_overrides": {},
+    "extra_args": {},
+    "vllm_recipe_path": null
+  },
+  "permissions": {
+    "allow_trust_remote_code": false,
+    "allow_code_patch": false,
+    "approval_policy": "gated"
+  },
+  "preflight_strict": true,
+  "baseline_cache_dir": "/work/baseline-cache",
+  "retry_failed": true
+}

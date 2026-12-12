@@ -1,0 +1,528 @@
+{
+  "schema_version": 1,
+  "contract_version": "1.0.0",
+  "implementation_status": "pr11_release",
+  "qda": {
+    "modes": {
+      "off": "implemented",
+      "observe": "implemented",
+      "prune": "implemented"
+    },
+    "prune_requires": [
+      "validation_report",
+      "protected_anchor",
+      "self_check",
+      "fallback"
+    ],
+    "best_recipe": "full_or_validated_shortlist",
+    "cli_adapter": "qda-kl_ref_score",
+    "identity": [
+      "source_fingerprint",
+      "prompts_sha256",
+      "content_sha256",
+      "tokenizer_sha256",
+      "qda_version",
+      "vllm_version",
+      "tp",
+      "domains"
+    ],
+    "self_check": "required_when_configured",
+    "shortlist": [
+      "global_top_k",
+      "kl_tie",
+      "domain_top",
+      "protected",
+      "max_optional_keep"
+    ],
+    "observe_changes_formal_set": false,
+    "cost_report": "separate_reference_scoring_formal"
+  },
+  "workflow_engine": {
+    "cli": "inc-quant",
+    "subcommands": [
+      "inspect",
+      "plan",
+      "run",
+      "resume",
+      "status",
+      "gc"
+    ],
+    "artifacts": [
+      "quant_run_spec.json",
+      "inspection.json",
+      "env_lock.json",
+      "preflight.json",
+      "workflow_plan.json",
+      "pending_approval.json",
+      "workflow_report.json"
+    ],
+    "execution_id": "env_lock_plus_hardware_plus_producer",
+    "approval_exit_code": 20,
+    "checkpoint_retention": [
+      "best_only",
+      "shortlist_and_best",
+      "none",
+      "all"
+    ],
+    "qda_auto_bypass": "when_candidate_count_le_top_k",
+    "resume": "stored_workflow_plan_with_explicit_approval"
+  },
+  "sweep": {
+    "plan": "no_output_or_gpu_side_effects",
+    "baseline_cache": [
+      "model_identity",
+      "evaluation_id",
+      "eval_args"
+    ],
+    "budget": [
+      "max_candidates",
+      "max_hours",
+      "min_gain",
+      "no_gain_patience"
+    ],
+    "resume": "plan_and_candidate_identity_checked",
+    "retry_failed": "attempt_history",
+    "selection": [
+      "accuracy",
+      "accuracy_then_throughput",
+      "throughput",
+      "balanced"
+    ],
+    "failure_isolation": "per_candidate",
+    "coverage": "full"
+  },
+  "vllm_recipe": {
+    "freeze": "offline_json_source_url_plus_content_sha256",
+    "match": [
+      "model",
+      "variant",
+      "runtime_pin",
+      "reference_hardware_advisory"
+    ],
+    "unmapped_args": "refused_not_dropped",
+    "version_policy": [
+      "user_pin",
+      "smoke_tested_nightly_main",
+      "newer_with_smoke",
+      "special_image",
+      "historical_reference_only"
+    ]
+  },
+  "evaluation_advisor": {
+    "request_response_hash": true,
+    "allowed_changes": [
+      "serve_args",
+      "eval_args",
+      "max_model_len",
+      "gpu_memory_utilization"
+    ],
+    "forbidden_changes": [
+      "driver",
+      "tasks",
+      "num_runs",
+      "temperature",
+      "top_p",
+      "max_tokens",
+      "generation_config"
+    ],
+    "requires_review": "structured"
+  },
+  "benchmark": {
+    "drivers": [
+      "lm_eval",
+      "evalscope",
+      "lm_eval_script",
+      "evalscope_script"
+    ],
+    "runner": "isolated_cwd_port_log",
+    "evaluation_id": [
+      "config",
+      "script_sha256",
+      "environment"
+    ],
+    "raw_evidence": "sha256",
+    "advisor": "deferred_to_pr8"
+  },
+  "candidate_generation": {
+    "scheme_policies": [
+      "conservative",
+      "aggressive",
+      "mxfp8",
+      "mxfp4",
+      "w8a16",
+      "w4a16",
+      "nvfp4",
+      "fp8-block",
+      "mixed-mxfp4-experts",
+      "mixed-mxfp8-attention",
+      "mixed-int4-experts",
+      "autoscheme-4bit",
+      "autoscheme-3bit"
+    ],
+    "algorithm_policies": [
+      "rtn",
+      "opt-rtn",
+      "awq-rtn",
+      "hmt-awq-rtn",
+      "hmt-awq-opt-rtn",
+      "auto-round-light",
+      "auto-round",
+      "auto-round-v2",
+      "hmt-awq-ar2"
+    ],
+    "composition": [
+      "product",
+      "zip"
+    ],
+    "deduplication": "requested_config_sha256",
+    "name_conflict": "rejected",
+    "unresolved_analysis": "rejected",
+    "model_free": "plain_rtn_only",
+    "capability_probe": [
+      "auto_round_public_api",
+      "declared_fallback"
+    ]
+  },
+  "recipe_catalog": {
+    "format": "frozen_json",
+    "network_access": false,
+    "equivalence": [
+      "native_replay",
+      "semantic_port",
+      "reference_only",
+      "unsupported"
+    ],
+    "executable_producer": "auto-round",
+    "reference_only_executable": false,
+    "capability_filtering": true
+  },
+  "determinism": {
+    "canonical_json": "sorted_keys_compact_ascii_trailing_newline",
+    "artifact_manifest": "sha256_and_bytes_per_artifact",
+    "self_hash_in_body": "forbidden",
+    "resume_input_drift": "rejected",
+    "atomic_write": "tempfile_fsync_replace_directory_fsync"
+  },
+  "inspection": {
+    "local_sources": [
+      "config.json",
+      "model.safetensors.index.json",
+      "safetensors_header"
+    ],
+    "remote_sources": [
+      "config.json",
+      "model.safetensors.index.json",
+      "http_range_safetensors_header"
+    ],
+    "payload_download": false,
+    "unclassified_tensors": "needs_review",
+    "checkpoint_audit": [
+      "index_keys",
+      "shard_coverage",
+      "data_offsets",
+      "payload_bytes",
+      "total_size",
+      "zero_packed_layers",
+      "fused_projection_mismatch",
+      "scale_tensor_nan_inf_zero"
+    ],
+    "export_repair": [
+      "restore_config_structure",
+      "fill_fused_gate_up_extra_config",
+      "repair_index_total_size",
+      "copy_chat_template_jinja"
+    ],
+    "analysis_advisor": "optional_request_response_with_verified_hashes"
+  },
+  "producers": {
+    "auto_round": {
+      "support_level": "required_for_quantization",
+      "required_api": [
+        "scheme",
+        "layer_config",
+        "recipe",
+        "alg_configs",
+        "model_free",
+        "AutoScheme"
+      ],
+      "compatibility_rule": "probe_at_plan_time"
+    },
+    "modelopt_qad": {
+      "support_level": "reference_only",
+      "compatibility_rule": "not_an_autoround_ptq_candidate"
+    },
+    "gguf_repack": {
+      "support_level": "reference_only",
+      "compatibility_rule": "repack_is_not_requantization"
+    }
+  },
+  "algorithms": {
+    "rtn": {
+      "producer": "auto_round",
+      "support_level": "core"
+    },
+    "opt-rtn": {
+      "producer": "auto_round",
+      "support_level": "core"
+    },
+    "awq": {
+      "producer": "auto_round",
+      "support_level": "core"
+    },
+    "hadamard": {
+      "producer": "auto_round",
+      "support_level": "core",
+      "role": "preprocessor"
+    },
+    "auto_round": {
+      "producer": "auto_round",
+      "support_level": "core",
+      "role": "tuning"
+    },
+    "auto_round_v2": {
+      "producer": "auto_round",
+      "support_level": "core",
+      "role": "tuning"
+    },
+    "qad": {
+      "producer": "modelopt",
+      "support_level": "reference_only"
+    }
+  },
+  "scheme_families": {
+    "MXFP4": {
+      "support_level": "core"
+    },
+    "MXFP8": {
+      "support_level": "core"
+    },
+    "MXFP4-Mixed": {
+      "support_level": "core",
+      "representation": "default_scheme_plus_layer_config_plus_keep_policy"
+    },
+    "W4A16": {
+      "support_level": "core"
+    },
+    "W8A16": {
+      "support_level": "core"
+    },
+    "W8A8": {
+      "support_level": "core"
+    },
+    "NVFP4": {
+      "support_level": "core"
+    },
+    "NVFP4A16": {
+      "support_level": "core"
+    },
+    "NVFP4_E5M3": {
+      "support_level": "core"
+    },
+    "NVFP4_E5M3_GS": {
+      "support_level": "core"
+    },
+    "FP8_dynamic": {
+      "support_level": "core"
+    },
+    "FP8_block": {
+      "support_level": "core",
+      "native_name": "FP8_BLOCK"
+    },
+    "FP8_static": {
+      "support_level": "core",
+      "native_name": "FP8_STATIC"
+    },
+    "FPW8A16": {
+      "support_level": "core"
+    },
+    "MXINT4": {
+      "support_level": "core"
+    },
+    "AutoScheme": {
+      "support_level": "core"
+    }
+  },
+  "evaluation": {
+    "lm_eval_script": {
+      "support_level": "core",
+      "entrypoint": "benchmark/lm_eval/run_lm_eval.sh",
+      "result_format": "raw_json"
+    },
+    "evalscope_script": {
+      "support_level": "core",
+      "entrypoint": "benchmark/evalscope/run_evalscope.sh",
+      "summary": "benchmark/evalscope/eval_summary.py"
+    },
+    "qda_kl": {
+      "support_level": "optional",
+      "modes": [
+        "off",
+        "observe",
+        "prune"
+      ],
+      "prune_requires": [
+        "protected_anchor",
+        "self_check_max_kl",
+        "matched_validation_report"
+      ]
+    },
+    "thinking_modes": [
+      "auto",
+      "on",
+      "off",
+      "both"
+    ],
+    "performance_probe": {
+      "support_level": "optional",
+      "backend": "vllm_offline_llm",
+      "metrics": [
+        "output_tokens_per_s",
+        "total_tokens_per_s",
+        "gpu_peak_mem_gb",
+        "checkpoint_bytes",
+        "speedup",
+        "compression_ratio"
+      ]
+    }
+  },
+  "advisors": {
+    "analysis": {
+      "support_level": "optional",
+      "required_interface": "ModelAnalysisAdvisor"
+    },
+    "evaluation": {
+      "support_level": "optional",
+      "required_interface": "BenchmarkEvaluationAdvisor"
+    },
+    "repair": {
+      "support_level": "optional",
+      "required_interface": "RepairAdvisor",
+      "allowed_actions": [
+        "retry_failed_operation",
+        "create_venv",
+        "install_locked_packages",
+        "migrate_worker",
+        "adjust_evaluation_resources",
+        "adjust_serving_compat",
+        "adjust_candidate_config",
+        "apply_reviewed_patch",
+        "request_user_decision",
+        "stop"
+      ]
+    }
+  },
+  "agent_backends": {
+    "codex": {
+      "support_level": "optional",
+      "integration": [
+        "cli",
+        "harbor"
+      ],
+      "trajectory": "producer_atif"
+    },
+    "copilot_cli": {
+      "support_level": "optional",
+      "integration": [
+        "cli",
+        "harbor"
+      ],
+      "trajectory": "producer_atif"
+    },
+    "kimi_code": {
+      "support_level": "optional",
+      "integration": [
+        "cli",
+        "harbor"
+      ],
+      "trajectory": "owner_adapter",
+      "output": [
+        "stream-json",
+        "wire.jsonl"
+      ]
+    },
+    "openai_http": {
+      "support_level": "optional",
+      "integration": [
+        "http"
+      ],
+      "trajectory": "http_atif"
+    }
+  },
+  "environment_profiles": {
+    "local_restricted": {
+      "support_level": "core",
+      "purpose": "no-tool or read-only advisor calls",
+      "image_required": false
+    },
+    "isolated_workspace": {
+      "support_level": "core",
+      "purpose": "default CLI advisor calls",
+      "image_required": false,
+      "rule": "isolated_home_workdir_readonly_evidence"
+    },
+    "harbor_sandbox": {
+      "support_level": "optional",
+      "purpose": "untrusted code or strong isolation",
+      "image_required": "reuse_or_warm_pool"
+    }
+  },
+  "vllm": {
+    "preferred_channels": [
+      "nightly",
+      "main"
+    ],
+    "pin_required": "commit_wheel_hash_or_image_digest",
+    "hardware_source": "actual_execution_environment",
+    "recipe_source": "frozen_url_and_content_sha256",
+    "mid_sweep_upgrade_allowed": false
+  },
+  "release": {
+    "status": "release_candidate",
+    "version": "0.1.0",
+    "inc_core_modified": true,
+    "inc_core_required_at_import": false,
+    "self_contained_directory": "recipes/quantization",
+    "optional_features_fail_closed": true,
+    "guided_and_direct_share_core": true
+  },
+  "harbor": {
+    "default": "off",
+    "dependency": "optional_injected_only",
+    "agents": [
+      "codex",
+      "copilot_cli",
+      "kimi_code"
+    ],
+    "warm_pool": true,
+    "main_workspace_writable": false
+  },
+  "patch": {
+    "proposal": "hashed",
+    "approval": "action_sha256_required",
+    "verification": "isolated_git_worktree",
+    "main_workspace_writable": false,
+    "unapproved_execution": "rejected"
+  },
+  "advisor_cli": {
+    "backends": [
+      "codex",
+      "copilot_cli",
+      "kimi_code"
+    ],
+    "environments": [
+      "local_restricted",
+      "isolated_workspace"
+    ],
+    "skills_dir": "invocation_read_only_hashed",
+    "trajectory": "kimi_wire_to_atif",
+    "default_mode": "read_only",
+    "harbor": "optional_pr10",
+    "endpoint_profile": {
+      "wire_api": [
+        "responses",
+        "completions"
+      ],
+      "key_storage": "environment_variable_name_only"
+    }
+  }
+}

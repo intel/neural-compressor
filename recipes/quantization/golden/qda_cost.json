@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reference_elapsed_s": 12.5,
+  "scoring_elapsed_s": 3.0,
+  "formal_eval_elapsed_s": 120.0,
+  "reference_tokens": 4096,
+  "scored_tokens": 8192,
+  "scored_candidates": 4,
+  "formally_evaluated_candidates": 2,
+  "notes": ["QDA and formal evaluation costs are recorded separately"]
+}

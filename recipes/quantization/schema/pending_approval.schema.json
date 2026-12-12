@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pending_approval.schema.json",
+  "title": "Outer-agent approval pause gate artifact (exit code 20)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "approval_id",
+    "plan_id",
+    "status",
+    "kind",
+    "target",
+    "summary",
+    "details",
+    "resume_command"
+  ],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "approval_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "status": {"type": "string", "enum": ["pending", "approved", "rejected"]},
+    "kind": {"type": "string", "enum": ["trust_remote_code", "sandbox_patch", "environment_change"]},
+    "target": {"type": "string", "minLength": 1},
+    "summary": {"type": "string", "minLength": 1},
+    "details": {"type": "object"},
+    "resume_command": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  }
+}

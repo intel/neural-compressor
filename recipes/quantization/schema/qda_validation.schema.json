@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qda_validation.schema.json",
+  "title": "QDA policy validation for prune",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy_sha256", "model", "qda_protocol", "scheme_families", "runtime", "observed", "thresholds", "long_generation", "costs", "evidence", "validation_id"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "policy_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "revision", "source_fingerprint"],
+      "properties": {
+        "model": {"type": "string", "minLength": 1},
+        "revision": {"type": "string"},
+        "source_fingerprint": {"$ref": "common.schema.json#/$defs/sha256"}
+      }
+    },
+    "qda_protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_content_sha256", "tokenizer_sha256", "qda_version", "vllm_version", "tp", "domains"],
+      "properties": {
+        "reference_content_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "tokenizer_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "qda_version": {"type": "string", "minLength": 1},
+        "vllm_version": {"type": "string", "minLength": 1},
+        "tp": {"type": "integer", "minimum": 1},
+        "domains": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+      }
+    },
+    "scheme_families": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "runtime": {"type": "object"},
+    "observed": {"$ref": "#/$defs/retention"},
+    "thresholds": {"$ref": "#/$defs/retention"},
+    "long_generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked", "risk"],
+      "properties": {
+        "checked": {"type": "boolean", "const": true},
+        "risk": {"type": "string", "enum": ["low", "medium"]}
+      }
+    },
+    "costs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cold_s", "warm_s"],
+      "properties": {
+        "cold_s": {"type": "number", "minimum": 0},
+        "warm_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "path", "sha256"],
+        "properties": {
+          "kind": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+        }
+      }
+    },
+    "validation_id": {"$ref": "common.schema.json#/$defs/sha256"}
+  },
+  "$defs": {
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["winner_retention", "near_winner_retention", "protected_retention"],
+      "properties": {
+        "winner_retention": {"type": "number", "minimum": 0, "maximum": 1},
+        "near_winner_retention": {"type": "number", "minimum": 0, "maximum": 1},
+        "protected_retention": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    }
+  }
+}

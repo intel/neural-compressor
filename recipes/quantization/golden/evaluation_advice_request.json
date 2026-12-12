@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "model": "org/example",
+  "evaluation_id": "piqa-v1",
+  "config": {
+    "driver": "lm_eval_script",
+    "tasks": ["piqa"],
+    "backend": "vllm",
+    "runtime": "vllm",
+    "batch_size": "auto",
+    "num_runs": 1,
+    "temperature": 0.0,
+    "top_p": null,
+    "max_tokens": null,
+    "max_model_len": 4096,
+    "gpu_memory_utilization": 0.8,
+    "generation_config": {},
+    "model_family": null
+  },
+  "hardware": {"gpu_model": "H200", "gpu_count": 1},
+  "runtime": {"vllm_version": "0.33.0"},
+  "constraints": {"tasks": ["piqa"]},
+  "recipe": null,
+  "unmapped_recipe_args": [],
+  "evidence_paths": ["eval.json"],
+  "request_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}

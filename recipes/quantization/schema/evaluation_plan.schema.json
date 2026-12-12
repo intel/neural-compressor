@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation_plan.schema.json",
+  "title": "Resolved benchmark evaluation plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "benchmark_config", "serve_args", "eval_args", "unsupported_recipe_args", "warnings", "recipe_sha256", "recipe_status", "source_url"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "benchmark_config": {"$ref": "common.schema.json#/$defs/benchmarkEvalConfig"},
+    "serve_args": {"type": "object"},
+    "eval_args": {"type": "object"},
+    "unsupported_recipe_args": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "recipe_sha256": {"anyOf": [{"$ref": "common.schema.json#/$defs/sha256"}, {"type": "null"}]},
+    "recipe_status": {"type": "string", "enum": ["matched", "not_found", "needs_review"]},
+    "source_url": {"type": ["string", "null"]}
+  }
+}

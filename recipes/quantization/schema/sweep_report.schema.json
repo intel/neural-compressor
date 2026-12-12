@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sweep_report.schema.json",
+  "title": "Quantization sweep report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "plan_id", "coverage", "candidates", "selection"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "status": {"type": "string", "enum": ["completed", "failed"]},
+    "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "coverage": {"type": "string", "enum": ["full", "shortlisted"]},
+    "candidates": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/candidateResult"}
+    },
+    "selection": {"$ref": "common.schema.json#/$defs/selectionResult"}
+  }
+}

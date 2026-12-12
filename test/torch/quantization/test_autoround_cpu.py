@@ -45,7 +45,7 @@ except ImportError:
     ct_installed = False
 
 
-tagert_modules = ["QuantLinear", "QuantLinearGPTQ", "QuantLinearAWQ", "WQLinear_GEMM", 'AwqTorchQuantLinear']
+tagert_modules = ["QuantLinear", "QuantLinearGPTQ", "QuantLinearAWQ", "WQLinear_GEMM", "AwqTorchQuantLinear"]
 
 
 @torch.no_grad()
@@ -112,6 +112,40 @@ def test_build_autoround_init_kwargs_keeps_scheme_overrides_at_entry_level():
     assert init_kwargs["sym"] is False
     assert init_kwargs["act_data_type"] == "int"
     assert init_kwargs["act_bits"] == 8
+
+
+@pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
+def test_build_autoround_init_kwargs_preserves_explicit_alg_configs_and_layers():
+    """Preserve explicit alg_configs, layer_config, and ignore_layers on AutoRoundConfig."""
+    layer_cfg = {"model.layers.0.mlp.experts": {"bits": 4, "data_type": "mx_fp"}}
+    config = AutoRoundConfig(
+        scheme="MXFP8",
+        alg_configs="rtn",
+        layer_config=layer_cfg,
+        ignore_layers="lm_head,router",
+        reloading=False,
+    )
+    init_kwargs = _build_autoround_init_kwargs(config, keys_to_pop=["export_format", "output_dir"])
+
+    assert init_kwargs["alg_configs"] == "rtn"
+    assert init_kwargs["layer_config"] == layer_cfg
+    assert init_kwargs["ignore_layers"] == "lm_head,router"
+    assert "reloading" not in init_kwargs
+
+
+@pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
+def test_build_autoround_init_kwargs_preserves_recipe_and_model_free_routing():
+    """Allow AutoRound recipes to resolve alg_configs and route model_free=True to RTN."""
+    recipe_cfg = AutoRoundConfig(scheme="W4A16", recipe="auto-round-lite")
+    recipe_kwargs = _build_autoround_init_kwargs(recipe_cfg, keys_to_pop=["export_format", "output_dir"])
+    assert recipe_kwargs["recipe"] == "auto-round-lite"
+    assert "alg_configs" not in recipe_kwargs
+
+    mf_cfg = AutoRoundConfig(scheme="MXFP8", model_free=True, ignore_layers="lm_head")
+    mf_kwargs = _build_autoround_init_kwargs(mf_cfg, keys_to_pop=["export_format", "output_dir"])
+    assert mf_kwargs["model_free"] is True
+    assert mf_kwargs["alg_configs"] == "rtn"
+    assert mf_kwargs["ignore_layers"] == "lm_head"
 
 
 @pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
@@ -783,6 +817,12 @@ class TestAutoRoundCPU:
         assert result.quant_config.export_format == "llm_compressor"
 
         result = convert(result)
-        assert not hasattr(result.model.decoder.layers[0].self_attn.k_proj, "quantization_scheme"), "Ignored layers were not preserved during conversion."
-        assert result.model.decoder.layers[0].fc1.quantization_scheme.format.value == 'mxfp8-quantized', "Model conversion did not preserve the quantization scheme format."
-        assert result.model.decoder.layers[0].fc2.quantization_scheme.format.value == 'mxfp4-pack-quantized', "Model conversion did not preserve the quantization scheme format for layer_config."
+        assert not hasattr(
+            result.model.decoder.layers[0].self_attn.k_proj, "quantization_scheme"
+        ), "Ignored layers were not preserved during conversion."
+        assert (
+            result.model.decoder.layers[0].fc1.quantization_scheme.format.value == "mxfp8-quantized"
+        ), "Model conversion did not preserve the quantization scheme format."
+        assert (
+            result.model.decoder.layers[0].fc2.quantization_scheme.format.value == "mxfp4-pack-quantized"
+        ), "Model conversion did not preserve the quantization scheme format for layer_config."

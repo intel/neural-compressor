@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation_advice_request.schema.json",
+  "title": "Benchmark evaluation advice request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "model", "evaluation_id", "config", "hardware", "runtime", "constraints", "recipe", "unmapped_recipe_args", "evidence_paths", "request_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "model": {"type": "string", "minLength": 1},
+    "evaluation_id": {"type": "string", "minLength": 1},
+    "config": {"$ref": "common.schema.json#/$defs/benchmarkEvalConfig"},
+    "hardware": {"type": "object"},
+    "runtime": {"type": "object"},
+    "constraints": {"type": "object"},
+    "recipe": {"anyOf": [{"$ref": "common.schema.json#/$defs/vllmRecipe"}, {"type": "null"}]},
+    "unmapped_recipe_args": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "evidence_paths": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+  }
+}

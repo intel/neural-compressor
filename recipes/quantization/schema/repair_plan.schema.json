@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repair_plan.schema.json",
+  "title": "Validated bounded repair plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_sha256", "diagnosis", "action", "expected_validation", "invalidation_scope", "rollback", "requires_approval", "unresolved"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "diagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signature", "category", "phase", "candidate_id", "evidence", "log_sha256", "retry_scope"],
+      "properties": {
+        "signature": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "enum": ["environment_missing", "dependency_incompatible", "model_unsupported", "resource_exhausted", "machine_preempted", "checkpoint_corrupt", "runtime_kernel", "evaluation_protocol", "quant_config", "unknown"]},
+        "phase": {"type": "string", "minLength": 1},
+        "candidate_id": {"type": ["string", "null"]},
+        "evidence": {"type": "object"},
+        "log_sha256": {"type": "string"},
+        "retry_scope": {"type": "string", "enum": ["operation", "candidate", "execution", "plan", "none"]}
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "reason", "evidence", "action_sha256"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["create_venv", "install_locked_packages", "retry_failed_operation", "resume", "migrate_worker", "adjust_evaluation_resources", "adjust_serving_compat", "adjust_candidate_config", "apply_reviewed_patch", "request_user_decision", "stop"]},
+        "reason": {"type": "string", "minLength": 1},
+        "evidence": {"type": "object"},
+        "action_sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+      }
+    },
+    "expected_validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks", "expected"],
+      "properties": {
+        "checks": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "expected": {"type": "object"}
+      }
+    },
+    "invalidation_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id_changed", "rerun"],
+      "properties": {
+        "execution_id_changed": {"type": "boolean"},
+        "rerun": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "rollback": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["notes"],
+          "properties": {"notes": {"type": "array", "items": {"type": "string"}}}
+        },
+        {"type": "null"}
+      ]
+    },
+    "requires_approval": {"type": "boolean"},
+    "unresolved": {"type": "array", "items": {"type": "string"}}
+  }
+}

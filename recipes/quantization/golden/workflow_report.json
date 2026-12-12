@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "status": "completed",
+  "exit_code": 0,
+  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "execution_id": "c23c3b3bb547a06a813e3faffc263af77c078f55ef252faac0b87e74b3d87e9b",
+  "best_candidate": "experts-mxfp4-attn-mxfp8--fc726bfee548",
+  "best_checkpoint_path": "/work/run-001/sweep/candidates/experts-mxfp4-attn-mxfp8--fc726bfee548/quantized",
+  "sweep_report_path": "/work/run-001/sweep/sweep_report.json",
+  "best_recipe_path": "/work/run-001/sweep/best_recipe.json",
+  "pending_approval_path": null,
+  "qda_bypassed_reason": null,
+  "reclaimed_bytes": 42949672960,
+  "unresolved": []
+}
