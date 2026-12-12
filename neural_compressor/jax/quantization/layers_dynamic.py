@@ -397,6 +397,14 @@ class QDynamicDenseMixin(SaveableLayerMixin):
             w_scale = self.w_scale.value
 
         _kernel_quant = self.wdequantfun(_kernel_quant, w_scale, axis=self.w_quant_axis)
+        if self.lora_enabled:
+            _kernel_quant = ops.cast(
+                ops.add(
+                    _kernel_quant,
+                    (self.lora_alpha / self.lora_rank) * ops.matmul(self.lora_kernel_a, self.lora_kernel_b),
+                ),
+                dtype=self.compute_dtype,
+            )
         return _kernel_quant
 
     def call(self, inputs, training=None):
