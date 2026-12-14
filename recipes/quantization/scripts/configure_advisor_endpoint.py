@@ -64,7 +64,12 @@ def main():
     names = [item.get("id") for item in payload.get("data", []) if isinstance(item, dict)]
     print(f"endpoint ok; models={len(names)}; target={args.model}")
     if args.dry_run:
-        print(json.dumps(profile.to_dict(), indent=2, sort_keys=True))
+        display = profile.to_dict()
+        # api_key_env stores only the environment-variable NAME, not the key value.
+        # Rewrite the field so it cannot be misread as a credential in logs.
+        if display.get("api_key_env"):
+            display = dict(display, api_key_env=f"<env:{display['api_key_env']}>")
+        print(json.dumps(display, indent=2, sort_keys=True))
         return
     out = args.out or Path.home() / ".config" / "inc-quantization" / "advisor.json"
     out.parent.mkdir(parents=True, exist_ok=True)
