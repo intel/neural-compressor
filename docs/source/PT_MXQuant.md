@@ -235,7 +235,7 @@ model = autotune(fp32_model, tuning_config, eval_fn=eval_fn)
 ### Common Issues and Solutions
 
 **Issue**: Out of Memory (OOM) during quantization
-- **Solution**: Use `low_gpu_mem_usage=True`, reduce `nsamples` or `batch_size`, or use smaller `seqlen`
+- **Solution**: Use `low_gpu_mem_usage=True`, enable `enable_torch_compile`, reduce `nsamples` or `batch_size`, or use smaller `seqlen`
 
 **Issue**: Accuracy drop is too large
 - **Solution**: Increase `iters`, use more `nsamples`, or try mixed precision with higher `target_bits`
