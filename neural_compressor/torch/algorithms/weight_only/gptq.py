@@ -268,13 +268,16 @@ class RAWGPTQuantizer(object):
 
         self.use_layer_wise = use_layer_wise
         self.use_block_wise = use_block_wise
+        # The checkpoint path is only read in layer-wise/block-wise mode, where prepare_layer_wise
+        # resolves it (falling back to `model.path`). Don't resolve it otherwise: in-memory models
+        # have no checkpoint path, and resolving a hub id may download the whole checkpoint.
+        self.model_path = model_path
         if use_layer_wise:
             self.prepare_layer_wise(model_path, quantizable_layers)
 
         if self.use_block_wise:
             assert not self.use_layer_wise, "Block-wise and layer-wise quantization cannot be used at the same time."
             self.prepare_layer_wise(model_path, layerwise=False)
-        self.model_path = get_path(model_path)
 
         # dataloader
         self.use_max_length = use_max_length
