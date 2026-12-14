@@ -16,19 +16,22 @@ import copy
 import json
 import math
 import time
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
+from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.artifacts import ArtifactIntegrityError, ArtifactStore
-from inc_auto_quant.autoround_adapter import AutoRoundAdapter, QuantizationResult
-from inc_auto_quant.candidates import AutoRoundCandidate
+from inc_auto_quant.backends.autoround import AutoRoundAdapter, QuantizationResult
+from inc_auto_quant.candidates import Candidate
 from inc_auto_quant.contracts import canonical_json_bytes, config_sha256, plan_id, sha256_bytes
 from inc_auto_quant.export_check import repair_exported_checkpoint
 from inc_auto_quant.gc import (
     RETENTION_POLICIES,
     apply_retention_policy,
     candidate_has_weights,
+    checkpoint_missing_shards,
     gc_candidate_weights,
     total_reclaimed_bytes,
 )
@@ -127,16 +130,33 @@ class SweepCandidateError(SweepError):
     pass
 
 
+# Candidate gate against the baseline: within tolerable loss, beyond it, or not comparable.
+GATE_VALUES = ("PASS", "FAIL", "INCONCLUSIVE")
+# 2: budget.max_trials, stop_on_first_pass, PASS/FAIL gate values.
+SWEEP_SCHEMA_VERSION = 2
+_LEGACY_GATES = {"GO": "PASS", "NO-GO": "FAIL"}
+
+
+def _renamed_key(data: Mapping[str, Any], old: str, new: str, where: str) -> Any:
+    """Value of ``new``, falling back to the pre-0.2 key ``old`` with a DeprecationWarning."""
+    if old in data:
+        if new in data:
+            raise SweepError(f"{where}: use {new!r} only; {old!r} is its deprecated name")
+        warnings.warn(f"{where} key {old!r} is deprecated; use {new!r}", DeprecationWarning, stacklevel=3)
+        return data[old]
+    return data.get(new)
+
+
 @dataclass(frozen=True)
 class SweepBudget:
-    max_candidates: int | None = None
+    max_trials: int | None = None
     max_hours: float | None = None
     min_gain: float = 0.0
     no_gain_patience: int | None = None
 
     def __post_init__(self):
-        if self.max_candidates is not None and self.max_candidates < 1:
-            raise SweepError("max_candidates must be positive or null")
+        if self.max_trials is not None and self.max_trials < 1:
+            raise SweepError("max_trials must be positive or null")
         if self.max_hours is not None and self.max_hours <= 0:
             raise SweepError("max_hours must be positive or null")
         if self.min_gain < 0:
@@ -146,7 +166,7 @@ class SweepBudget:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "max_candidates": self.max_candidates,
+            "max_trials": self.max_trials,
             "max_hours": self.max_hours,
             "min_gain": self.min_gain,
             "no_gain_patience": self.no_gain_patience,
@@ -155,7 +175,7 @@ class SweepBudget:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SweepBudget":
         return cls(
-            max_candidates=data.get("max_candidates"),
+            max_trials=_renamed_key(data, "max_candidates", "max_trials", "budget"),
             max_hours=data.get("max_hours"),
             min_gain=data.get("min_gain", 0.0),
             no_gain_patience=data.get("no_gain_patience"),
@@ -174,7 +194,7 @@ class SweepConfig:
     resume: bool = False
     retry_failed: bool = True
     checkpoint_retention: str = "best_only"
-    early_stop_on_go: bool = False
+    stop_on_first_pass: bool = False
 
     def __post_init__(self):
         if not isinstance(self.evaluation_id, str) or not self.evaluation_id:
@@ -185,8 +205,8 @@ class SweepConfig:
             raise SweepError("tolerable_loss must be nonnegative or null")
         if self.checkpoint_retention not in RETENTION_POLICIES:
             raise SweepError(f"unsupported checkpoint_retention: {self.checkpoint_retention!r}")
-        if not isinstance(self.early_stop_on_go, bool):
-            raise SweepError("early_stop_on_go must be a boolean")
+        if not isinstance(self.stop_on_first_pass, bool):
+            raise SweepError("stop_on_first_pass must be a boolean")
 
     def to_dict(self) -> dict[str, Any]:
         if isinstance(self.qda, QdaPolicy):
@@ -206,7 +226,7 @@ class SweepConfig:
             "resume": self.resume,
             "retry_failed": self.retry_failed,
             "checkpoint_retention": self.checkpoint_retention,
-            "early_stop_on_go": self.early_stop_on_go,
+            "stop_on_first_pass": self.stop_on_first_pass,
         }
 
     @classmethod
@@ -222,7 +242,9 @@ class SweepConfig:
             resume=data.get("resume", False),
             retry_failed=data.get("retry_failed", True),
             checkpoint_retention=data.get("checkpoint_retention", "best_only"),
-            early_stop_on_go=bool(data.get("early_stop_on_go", False)),
+            stop_on_first_pass=bool(
+                _renamed_key(data, "early_stop_on_go", "stop_on_first_pass", "sweep config") or False
+            ),
         )
 
 
@@ -308,7 +330,7 @@ class CandidateResult:
     def __post_init__(self):
         if self.state not in _TERMINAL_STATES:
             raise SweepError(f"unsupported candidate state: {self.state!r}")
-        if self.gate not in {None, "GO", "NO-GO", "INCONCLUSIVE"}:
+        if self.gate not in {None, *GATE_VALUES}:
             raise SweepError(f"unsupported gate: {self.gate!r}")
         if self.attempt < 1:
             raise SweepError("attempt must be positive")
@@ -344,7 +366,7 @@ class CandidateResult:
             checkpoint_fingerprint=data.get("checkpoint_fingerprint"),
             qda=copy.deepcopy(data.get("qda")),
             evaluation=EvaluationResult.from_dict(data["evaluation"]) if data.get("evaluation") else None,
-            gate=data.get("gate"),
+            gate=_LEGACY_GATES.get(data.get("gate"), data.get("gate")),
             decision=data["decision"],
             reason=data["reason"],
             error=data.get("error"),
@@ -376,10 +398,10 @@ class SweepPlan:
     plan_id: str
     model: str
     inspection: Any
-    candidates: tuple[AutoRoundCandidate, ...]
+    candidates: tuple[Candidate, ...]
     config: SweepConfig
     recipe_catalog_sha256: str | None
-    schema_version: int = 1
+    schema_version: int = SWEEP_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -400,10 +422,10 @@ class SweepPlan:
             plan_id=data["plan_id"],
             model=data["model"],
             inspection=ModelInspection.from_dict(data["inspection"]),
-            candidates=tuple(AutoRoundCandidate.from_dict(item) for item in data["candidates"]),
+            candidates=tuple(Candidate.from_dict(item) for item in data["candidates"]),
             config=SweepConfig.from_dict(data["config"]),
             recipe_catalog_sha256=data.get("recipe_catalog_sha256"),
-            schema_version=data.get("schema_version", 1),
+            schema_version=data.get("schema_version", SWEEP_SCHEMA_VERSION),
         )
 
 
@@ -414,7 +436,7 @@ class SweepReport:
     coverage: str
     candidates: tuple[CandidateResult, ...]
     selection: SelectionResult
-    schema_version: int = 1
+    schema_version: int = SWEEP_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -431,7 +453,7 @@ class QuantizeExecutor(Protocol):
     def run(
         self,
         model: str,
-        candidate: AutoRoundCandidate,
+        candidate: Candidate,
         *,
         candidate_dir: Path,
         plan: SweepPlan,
@@ -446,7 +468,7 @@ class AutoRoundQuantizeExecutor:
     def run(
         self,
         model: str,
-        candidate: AutoRoundCandidate,
+        candidate: Candidate,
         *,
         candidate_dir: Path,
         plan: SweepPlan,
@@ -465,9 +487,9 @@ def _finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def plan_autoround_sweep(
+def plan_sweep(
     model: str,
-    candidates: Sequence[AutoRoundCandidate],
+    candidates: Sequence[Candidate],
     *,
     config: SweepConfig,
     recipe_catalog: RecipeCatalog | None = None,
@@ -513,7 +535,7 @@ def plan_autoround_sweep(
 
 def _candidate_result_inputs(
     plan: SweepPlan,
-    candidate: AutoRoundCandidate,
+    candidate: Candidate,
     reference: QdaReference | None = None,
 ) -> dict[str, Any]:
     return {
@@ -599,8 +621,8 @@ def _gate_single(
         else:
             loss = (baseline.score - candidate.score) / abs(baseline.score)
     if loss <= tolerable_loss:
-        return "GO", f"relative loss {loss:.6f} <= {tolerable_loss}"
-    return "NO-GO", f"relative loss {loss:.6f} > {tolerable_loss}"
+        return "PASS", f"relative loss {loss:.6f} <= {tolerable_loss}"
+    return "FAIL", f"relative loss {loss:.6f} > {tolerable_loss}"
 
 
 def _gate(
@@ -628,8 +650,8 @@ def _gate(
         ordered = [m for m in ("on", "off") if m in cand_modes_raw] + [
             m for m in sorted(cand_modes_raw) if m not in {"on", "off"}
         ]
-        severity = {"GO": 0, "INCONCLUSIVE": 1, "NO-GO": 2}
-        worst_gate = "GO"
+        severity = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
+        worst_gate = "PASS"
         reasons: list[str] = []
         try:
             for mode in ordered:
@@ -646,20 +668,43 @@ def _gate(
     return _gate_single(baseline, candidate, tolerable_loss)
 
 
-def _baseline_inputs(plan: SweepPlan, key: str, eval_args: Mapping[str, Any]) -> dict[str, Any]:
+def evaluator_protocol_id(eval_fn: Any) -> str | None:
+    """The protocol identity an evaluation function declares, if any.
+
+    Built-in evaluators (``make_benchmark_eval_fn``) set ``eval_fn.evaluation_id`` to a
+    SHA-256 of the benchmark protocol, the driver script and the runtime environment.
+    A custom function may set the same attribute; without it only the run-level
+    ``evaluation_id`` identifies the protocol.
+    """
+    value = getattr(eval_fn, "evaluation_id", None)
+    return value if isinstance(value, str) and value else None
+
+
+def _baseline_inputs(
+    plan: SweepPlan, key: str, eval_args: Mapping[str, Any], protocol_id: str | None
+) -> dict[str, Any]:
     return {
         "key": key,
         "model": plan.model,
         "source_fingerprint": plan.inspection.source_fingerprint,
         "evaluation_id": plan.config.evaluation_id,
+        "protocol_id": protocol_id,
         "eval_args_sha256": config_sha256(dict(eval_args)),
     }
 
 
 class _BaselineCache:
-    def __init__(self, root: Path, plan: SweepPlan):
+    """Baseline scores keyed by model, source fingerprint, evaluation protocol and eval_args.
+
+    The key includes the evaluator's own protocol identity, so a shared cache never
+    returns a baseline measured under a different benchmark configuration, driver
+    script or environment, even when the run-level ``evaluation_id`` is reused.
+    """
+
+    def __init__(self, root: Path, plan: SweepPlan, protocol_id: str | None = None):
         self.root = root
         self.plan = plan
+        self.protocol_id = protocol_id
         self.store = ArtifactStore(root)
 
     def _key(self, eval_args: Mapping[str, Any]) -> str:
@@ -668,6 +713,7 @@ class _BaselineCache:
                 "model": self.plan.model,
                 "source_fingerprint": self.plan.inspection.source_fingerprint,
                 "evaluation_id": self.plan.config.evaluation_id,
+                "protocol_id": self.protocol_id,
                 "eval_args": dict(eval_args),
             }
         )
@@ -675,7 +721,7 @@ class _BaselineCache:
     def get_or_evaluate(self, eval_args: Mapping[str, Any], eval_fn: EvaluationFn) -> EvaluationResult:
         key = self._key(eval_args)
         path = f"{key}.json"
-        inputs = _baseline_inputs(self.plan, key, eval_args)
+        inputs = _baseline_inputs(self.plan, key, eval_args, self.protocol_id)
         try:
             if self.store.is_resumable(path, expected_inputs=inputs):
                 payload, _ = self.store.read_json(path)
@@ -705,7 +751,7 @@ class _BudgetTracker:
     def before(self) -> bool:
         if self.stop:
             return False
-        if self.budget.max_candidates is not None and self.started >= self.budget.max_candidates:
+        if self.budget.max_trials is not None and self.started >= self.budget.max_trials:
             self.stop = True
             self.stop_reason = "budget exhausted"
             return False
@@ -739,14 +785,14 @@ class _BudgetTracker:
     def observe_result(self, result: CandidateResult, *, config: SweepConfig) -> None:
         self.observe(result.evaluation)
         if (
-            config.early_stop_on_go
+            config.stop_on_first_pass
             and result.state == "done"
             and result.evaluation is not None
-            and (result.gate == "GO" or (config.tolerable_loss is None and result.gate is None))
+            and (result.gate == "PASS" or (config.tolerable_loss is None and result.gate is None))
             and (config.selection != "throughput" or result.evaluation.throughput is not None)
         ):
             self.stop = True
-            self.stop_reason = "early stop on GO candidate"
+            self.stop_reason = "stopped at the first candidate that passed the gate"
 
 
 def _stream_gc_after_eval(
@@ -785,7 +831,7 @@ def _stream_gc_after_eval(
     shortlist_set = set(shortlisted_ids)
     if policy == "shortlist_and_best" and result.candidate_id in shortlist_set:
         return
-    if result.state == "done" and result.gate in {"NO-GO", "INCONCLUSIVE"}:
+    if result.state == "done" and result.gate in {"FAIL", "INCONCLUSIVE"}:
         gc_candidate_weights(
             cdir,
             candidate_id=result.candidate_id,
@@ -808,7 +854,7 @@ def _stream_gc_after_eval(
                 and item.complete
                 and item.evaluation is not None
                 and _finite(item.evaluation.score)
-                and item.gate in {None, "GO"}
+                and item.gate in {None, "PASS"}
                 and item.evaluation.throughput is not None
                 and _finite(item.evaluation.throughput)
             ]
@@ -876,7 +922,7 @@ def _finalize_retention(
     store.put_json(
         "gc_summary.json",
         {
-            "schema_version": 1,
+            "schema_version": SWEEP_SCHEMA_VERSION,
             "plan_id": plan.plan_id,
             "policy": policy,
             "retained_candidates": [cid for cid in all_ids if cid in retain],
@@ -886,7 +932,7 @@ def _finalize_retention(
     )
 
 
-def _skipped(candidate: AutoRoundCandidate, state: str, reason: str) -> CandidateResult:
+def _skipped(candidate: Candidate, state: str, reason: str) -> CandidateResult:
     return CandidateResult(
         candidate_id=candidate.candidate_id,
         state=state,
@@ -908,7 +954,7 @@ def _skipped(candidate: AutoRoundCandidate, state: str, reason: str) -> Candidat
 def _write_result(
     store: ArtifactStore,
     plan: SweepPlan,
-    candidate: AutoRoundCandidate,
+    candidate: Candidate,
     result: CandidateResult,
     reference: QdaReference | None = None,
 ) -> None:
@@ -921,7 +967,7 @@ def _write_result(
 def _load_existing(
     store: ArtifactStore,
     plan: SweepPlan,
-    candidate: AutoRoundCandidate,
+    candidate: Candidate,
     reference: QdaReference | None = None,
 ) -> tuple[CandidateResult, str] | None:
     path = f"candidates/{candidate.candidate_id}/result.json"
@@ -980,7 +1026,7 @@ class _QdaCostAccumulator:
 def _record_failed_attempt(
     store: ArtifactStore | None,
     plan: SweepPlan,
-    planned_candidate: AutoRoundCandidate,
+    planned_candidate: Candidate,
     *,
     stage: str,
     resolved_config_sha256: str | None,
@@ -1018,7 +1064,7 @@ def _record_failed_attempt(
 
 def _run_candidate(
     plan: SweepPlan,
-    candidate: AutoRoundCandidate,
+    candidate: Candidate,
     *,
     eval_fn: EvaluationFn,
     executor: QuantizeExecutor,
@@ -1034,7 +1080,7 @@ def _run_candidate(
     evaluate: bool = True,
     store: ArtifactStore | None = None,
     repair_hook: Callable[..., StageRepairDirective | None] | None = None,
-    candidate_resolver: Callable[[AutoRoundCandidate], AutoRoundCandidate] | None = None,
+    candidate_resolver: Callable[[Candidate], Candidate] | None = None,
 ) -> CandidateResult:
     planned_candidate = candidate
     active_candidate = candidate_resolver(candidate) if candidate_resolver is not None else candidate
@@ -1053,7 +1099,13 @@ def _run_candidate(
             saved = json.loads(quant_state_path.read_text(encoding="utf-8"))
             if saved.get("active_config_sha256") == config_sha256(active_candidate.config):
                 saved_path = Path(str(saved["resolved_model_path"]))
-                if saved_path.exists():
+                # Reuse only a checkpoint that is still complete and unchanged; a missing or
+                # replaced shard means re-quantizing, before any evaluation server starts.
+                if (
+                    saved_path.exists()
+                    and checkpoint_missing_shards(saved_path) is None
+                    and _checkpoint_fingerprint(saved_path) == str(saved["checkpoint_fingerprint"])
+                ):
                     resolved_model_path = saved_path
                     resolved_cfg_sha = str(saved["resolved_config_sha256"])
                     checkpoint_fingerprint = str(saved["checkpoint_fingerprint"])
@@ -1160,7 +1212,7 @@ def _run_candidate(
                                     candidate_dir,
                                     candidate_id=planned_candidate.candidate_id,
                                     policy=plan.config.checkpoint_retention,
-                                    reason="self-heal requantize after QDA failure",
+                                    reason="repair: requantize after QDA failure",
                                     store=store,
                                     plan_id=plan.plan_id,
                                 )
@@ -1267,7 +1319,7 @@ def _run_candidate(
                             candidate_dir,
                             candidate_id=planned_candidate.candidate_id,
                             policy=plan.config.checkpoint_retention,
-                            reason=f"self-heal requantize after {stage} failure",
+                            reason=f"repair: requantize after {stage} failure",
                             store=store,
                             plan_id=plan.plan_id,
                         )
@@ -1305,7 +1357,7 @@ def _run_candidate(
 
 def _evaluate_prepared(
     plan: SweepPlan,
-    candidate: AutoRoundCandidate,
+    candidate: Candidate,
     prepared: CandidateResult,
     *,
     eval_fn: EvaluationFn,
@@ -1316,7 +1368,7 @@ def _evaluate_prepared(
     store: ArtifactStore | None = None,
     qda_reference: QdaReference | None = None,
     repair_hook: Callable[..., StageRepairDirective | None] | None = None,
-    candidate_resolver: Callable[[AutoRoundCandidate], AutoRoundCandidate] | None = None,
+    candidate_resolver: Callable[[Candidate], Candidate] | None = None,
 ) -> CandidateResult:
     if prepared.state == "failed":
         return prepared
@@ -1429,7 +1481,7 @@ def _evaluate_prepared(
                             candidate_dir,
                             candidate_id=planned_candidate.candidate_id,
                             policy=plan.config.checkpoint_retention,
-                            reason="self-heal requantize after prune Stage 2 evaluation failure",
+                            reason="repair: requantize after prune-stage evaluation failure",
                             store=store,
                             plan_id=plan.plan_id,
                         )
@@ -1480,7 +1532,7 @@ def select_best(
             and result.complete
             and result.evaluation is not None
             and _finite(result.evaluation.score)
-            and result.gate in {None, "GO"}
+            and result.gate in {None, "PASS"}
         ):
             eligible.append(result)
         else:
@@ -1605,7 +1657,7 @@ def execute_sweep(
     artifact_store: ArtifactStore | None = None,
     clock: Clock = time.monotonic,
     repair_hook: Callable[..., StageRepairDirective | None] | None = None,
-    candidate_resolver: Callable[[AutoRoundCandidate], AutoRoundCandidate] | None = None,
+    candidate_resolver: Callable[[Candidate], Candidate] | None = None,
 ) -> SweepReport:
     qda_policy = _coerce_qda_policy(plan.config.qda)
     if qda_policy is not None and qda_policy.mode == "prune":
@@ -1635,6 +1687,7 @@ def execute_sweep(
     baseline_cache = _BaselineCache(
         Path(plan.config.baseline_cache_dir) if plan.config.baseline_cache_dir is not None else root / "baselines",
         plan,
+        evaluator_protocol_id(eval_fn),
     )
     qda_reference = None
     qda_reference_error = None
@@ -1745,12 +1798,15 @@ def execute_sweep(
     payload = best_recipe_payload(report)
     if payload is not None:
         store.put_json("best_recipe.json", payload, inputs={"plan_id": plan.plan_id})
+    else:
+        # A recipe left by an earlier run in this directory is not this run's result.
+        store.delete("best_recipe.json")
     return report
 
 
 def autoround_sweep(
     model: str,
-    candidates: Sequence[AutoRoundCandidate],
+    candidates: Sequence[Candidate],
     *,
     config: SweepConfig,
     eval_fn: EvaluationFn,
@@ -1759,7 +1815,7 @@ def autoround_sweep(
     quantize_executor: QuantizeExecutor | None = None,
     qda_scorer: QdaScorer | None = None,
 ) -> SweepReport:
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         model,
         candidates,
         config=config,
@@ -1772,3 +1828,13 @@ def autoround_sweep(
         quantize_executor=quantize_executor,
         qda_scorer=qda_scorer,
     )
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "plan_autoround_sweep": "plan_sweep",
+        "AutoRoundCandidate": "Candidate",
+    },
+    globals(),
+)

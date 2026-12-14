@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from inc_auto_quant._compat import renamed_attributes
 from .base import AdvisorError, AdvisorRequest, AdvisorResult, AgentConfig, AgentPreflight
 from .endpoint import CliEndpointProfile
 from .trajectory import (
@@ -41,7 +42,7 @@ _SECRET_KEYS = (
 )
 
 
-class _BaseCliAdapter:
+class _BaseCliAgent:
     backend = ""
 
     def __init__(self, config: AgentConfig, endpoint: CliEndpointProfile | None = None):
@@ -199,7 +200,7 @@ class _BaseCliAdapter:
         )
 
 
-class CodexCliAdapter(_BaseCliAdapter):
+class CodexCliAgent(_BaseCliAgent):
     backend = "codex"
 
     def _command(self, request: AdvisorRequest, handle: Any) -> list[str]:
@@ -223,7 +224,7 @@ class CodexCliAdapter(_BaseCliAdapter):
         return command
 
 
-class CopilotCliAdapter(_BaseCliAdapter):
+class CopilotCliAgent(_BaseCliAgent):
     backend = "copilot_cli"
 
     def _command(self, request: AdvisorRequest, handle: Any) -> list[str]:
@@ -243,7 +244,7 @@ class CopilotCliAdapter(_BaseCliAdapter):
         return command
 
 
-class KimiCodeCliAdapter(_BaseCliAdapter):
+class KimiCodeCliAgent(_BaseCliAgent):
     backend = "kimi_code"
 
     def _env(self, handle: Any) -> dict[str, str]:
@@ -270,15 +271,27 @@ def _latest_wire(home: Path) -> Path | None:
     return files[0] if files else None
 
 
-def adapter_for(config: AgentConfig, endpoint: CliEndpointProfile | None = None):
+def agent_for(config: AgentConfig, endpoint: CliEndpointProfile | None = None):
     if config.backend == "codex":
-        return CodexCliAdapter(config, endpoint)
+        return CodexCliAgent(config, endpoint)
     if config.backend == "copilot_cli":
-        return CopilotCliAdapter(config, endpoint)
+        return CopilotCliAgent(config, endpoint)
     if config.backend == "kimi_code":
-        return KimiCodeCliAdapter(config, endpoint)
+        return KimiCodeCliAgent(config, endpoint)
     if config.backend == "openai_http":
-        from .http import DirectOpenAIAdvisor
+        from .http import OpenAIHttpAgent
 
-        return DirectOpenAIAdvisor(config, endpoint)
+        return OpenAIHttpAgent(config, endpoint)
     raise AdvisorError(f"unsupported advisor backend: {config.backend!r}")
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "CodexCliAdapter": "CodexCliAgent",
+        "CopilotCliAdapter": "CopilotCliAgent",
+        "KimiCodeCliAdapter": "KimiCodeCliAgent",
+        "adapter_for": "agent_for",
+    },
+    globals(),
+)

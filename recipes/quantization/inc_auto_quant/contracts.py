@@ -29,7 +29,7 @@ _EXECUTION_CONFIG_FIELDS = (
     "resume",
     "retry_failed",
     "checkpoint_retention",
-    "early_stop_on_go",
+    "stop_on_first_pass",
 )
 
 

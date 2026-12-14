@@ -16,7 +16,7 @@ import fnmatch
 import math
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Protocol, Sequence
 
 from inc_auto_quant.contracts import config_sha256
 
@@ -176,6 +176,16 @@ class AnalysisAdvice:
     @property
     def response_sha256(self) -> str:
         return config_sha256(self.to_dict())
+
+
+class AnalysisAdvisor(Protocol):
+    """Analysis role: map unknown module families and flag alignment risks.
+
+    Returns an ``analysis_advice`` document (see ``schema/analysis_advice.schema.json``);
+    the result is applied only after ``validate_analysis_advice``.
+    """
+
+    def propose(self, request: AnalysisAdviceRequest) -> Mapping[str, Any]: ...
 
 
 def _string_list(value: Any, field_name: str) -> list[str]:

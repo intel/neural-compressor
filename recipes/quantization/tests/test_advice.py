@@ -17,20 +17,19 @@ import json
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant.advice import (
     AdvisorIdentity,
     AnalysisAdvice,
     AnalysisAdviceError,
     AnalysisAdviceRequest,
-    ModelInspection,
-    ModuleFamily,
+    apply_analysis_advice,
     ModuleMappingAdvice,
     QuantizationConstraints,
     QuantizationPermissions,
-    apply_analysis_advice,
-    config_sha256,
     validate_analysis_advice,
 )
+from inc_auto_quant.contracts import config_sha256
+from inc_auto_quant.inspection import ModelInspection, ModuleFamily
 
 ROOT = Path(__file__).resolve().parents[1]
 

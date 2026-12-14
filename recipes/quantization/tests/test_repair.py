@@ -13,20 +13,20 @@
 # limitations under the License.
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant import RepairBudget
+from inc_auto_quant.repair import (
+    classify_failure,
+    execute_repair,
     FailureDiagnosis,
     InvalidationScope,
     RepairAction,
     RepairAdviceRequest,
-    RepairBudget,
     RepairBudgetTracker,
     RepairError,
     RepairPlan,
     RollbackPlan,
-    ValidationPlan,
-    classify_failure,
-    execute_repair,
     validate_repair_plan,
+    ValidationPlan,
 )
 
 

@@ -17,18 +17,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
-    AutoRoundCandidate,
-    ModelInspection,
-    ModuleFamily,
-    QdaPolicy,
+from inc_auto_quant import Candidate, QdaPolicy, QdaReferenceConfig, SweepPlan
+from inc_auto_quant.sweep import SweepConfig
+from inc_auto_quant.contracts import sha256_bytes
+from inc_auto_quant.inspection import ModelInspection, ModuleFamily
+from inc_auto_quant.qda import QdaReference
+from inc_auto_quant.qda_validation import (
     QdaPolicyValidation,
-    QdaReference,
-    QdaReferenceConfig,
     QdaValidationError,
-    SweepConfig,
-    SweepPlan,
-    sha256_bytes,
     validate_qda_validation,
     validation_for,
 )
@@ -46,7 +42,7 @@ def build(tmp_path):
         module_families=(ModuleFamily("attention", 1, 4, ("BF16",), ((2, 2),)),),
         capabilities={},
     )
-    candidate = AutoRoundCandidate("a", {"scheme": "MXFP4"})
+    candidate = Candidate("a", {"scheme": "MXFP4"})
     plan = SweepPlan(
         plan_id="a" * 64,
         model="org/model",

@@ -12,15 +12,23 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import contextlib
+import json
 import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+try:  # POSIX advisory locks; other platforms fall back to an unlocked single writer.
+    import fcntl
+except ImportError:  # pragma: no cover - not exercised on Linux
+    fcntl = None  # type: ignore[assignment]
 
 from inc_auto_quant.contracts import CONTRACT_VERSION, SCHEMA_VERSION, canonical_json_bytes, config_sha256, sha256_bytes
 
 MANIFEST_NAME = "artifact_manifest.json"
+LOCK_NAME = ".artifact_manifest.lock"
 
 
 class ArtifactIntegrityError(RuntimeError):
@@ -35,12 +43,13 @@ class ArtifactStore:
 
     def __post_init__(self):
         self.root = Path(self.root)
+        self._records = self._load_records()
+
+    def _load_records(self) -> dict[str, dict[str, Any]]:
         manifest = self.root / MANIFEST_NAME
         if not manifest.is_file():
-            return
+            return {}
         try:
-            import json
-
             payload = json.loads(manifest.read_text(encoding="utf-8"))
             if payload.get("schema_version") != SCHEMA_VERSION:
                 raise ArtifactIntegrityError("unsupported artifact manifest schema")
@@ -55,9 +64,29 @@ class ArtifactStore:
                     raise ArtifactIntegrityError("artifact manifest contains an invalid record")
                 if type(row["bytes"]) is not int or row["bytes"] < 0:
                     raise ArtifactIntegrityError("artifact manifest contains an invalid record")
-            self._records = {row["path"]: row for row in records}
+            return {row["path"]: row for row in records}
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ArtifactIntegrityError(f"invalid artifact manifest: {exc}") from exc
+
+    @contextlib.contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Serialize manifest updates across stores and processes sharing ``root``.
+
+        Under the lock the manifest is re-read from disk, so a writer merges its record
+        into what other writers committed instead of overwriting their records.
+        """
+        self.root.mkdir(parents=True, exist_ok=True)
+        if fcntl is None:
+            self._records = self._load_records()
+            yield
+            return
+        with open(self.root / LOCK_NAME, "a+b") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                self._records = self._load_records()
+                yield
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def _path(self, relative_path: str | Path, *, allow_manifest: bool = False) -> Path:
         relative = Path(relative_path)
@@ -118,33 +147,47 @@ class ArtifactStore:
         inputs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         record = self._record(relative_path, payload, inputs or {})
-        previous = self._records.get(record["path"])
-        previous_data = None
-        if previous is not None:
-            try:
-                previous_data = self._path(record["path"]).read_bytes()
-            except OSError:
-                previous_data = None
-        self._write_atomic(relative_path, payload)
-        self._records[record["path"]] = record
-        try:
-            self._write_manifest()
-        except BaseException:
-            if previous is None:
-                self._records.pop(record["path"], None)
+        with self._locked():
+            previous = self._records.get(record["path"])
+            previous_data = None
+            if previous is not None:
                 try:
-                    self._path(record["path"]).unlink(missing_ok=True)
+                    previous_data = self._path(record["path"]).read_bytes()
                 except OSError:
-                    pass
-            else:
-                self._records[record["path"]] = previous
-                if previous_data is not None:
+                    previous_data = None
+            self._write_atomic(relative_path, payload)
+            self._records[record["path"]] = record
+            try:
+                self._write_manifest()
+            except BaseException:
+                if previous is None:
+                    self._records.pop(record["path"], None)
                     try:
-                        self._write_atomic(record["path"], previous_data)
+                        self._path(record["path"]).unlink(missing_ok=True)
                     except OSError:
                         pass
-            raise
+                else:
+                    self._records[record["path"]] = previous
+                    if previous_data is not None:
+                        try:
+                            self._write_atomic(record["path"], previous_data)
+                        except OSError:
+                            pass
+                raise
         return dict(record)
+
+    def delete(self, relative_path: str | Path) -> bool:
+        """Remove an artifact and its manifest record; ``False`` when neither existed."""
+        relative = Path(relative_path).as_posix()
+        path = self._path(relative)
+        with self._locked():
+            existed = self._records.pop(relative, None) is not None
+            if path.is_file():
+                path.unlink()
+                existed = True
+            if existed:
+                self._write_manifest()
+        return existed
 
     def put_json(
         self,

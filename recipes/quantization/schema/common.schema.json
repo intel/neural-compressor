@@ -36,7 +36,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "max_candidates": {"type": ["integer", "null"], "minimum": 1},
+        "max_trials": {"type": ["integer", "null"], "minimum": 1},
         "max_hours": {"type": ["number", "null"], "exclusiveMinimum": 0},
         "min_gain": {"type": "number", "minimum": 0, "default": 0},
         "no_gain_patience": {"type": ["integer", "null"], "minimum": 1}
@@ -97,7 +97,7 @@
           "enum": ["best_only", "shortlist_and_best", "none", "all"],
           "default": "best_only"
         },
-        "early_stop_on_go": {"type": "boolean", "default": false}
+        "stop_on_first_pass": {"type": "boolean", "default": false}
       }
     },
     "benchmarkEvalConfig": {
@@ -117,7 +117,8 @@
         "max_model_len": {"type": ["integer", "null"], "minimum": 1},
         "gpu_memory_utilization": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1},
         "generation_config": {"type": "object"},
-        "model_family": {"type": ["string", "null"]}
+        "model_family": {"type": ["string", "null"]},
+        "timeout_s": {"type": ["number", "null"], "exclusiveMinimum": 0}
       }
     },
     "autoRoundCandidate": {
@@ -284,7 +285,7 @@
         "checkpoint_fingerprint": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
         "qda": {"anyOf": [{"$ref": "#/$defs/qdaResult"}, {"type": "null"}]},
         "evaluation": {"anyOf": [{"$ref": "#/$defs/evaluationResult"}, {"type": "null"}]},
-        "gate": {"type": ["string", "null"], "enum": ["GO", "NO-GO", "INCONCLUSIVE", null]},
+        "gate": {"type": ["string", "null"], "enum": ["PASS", "FAIL", "INCONCLUSIVE", null]},
         "decision": {"type": "string"},
         "reason": {"type": "string"},
         "error": {"type": ["string", "null"]},

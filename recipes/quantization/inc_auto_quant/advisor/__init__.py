@@ -14,6 +14,8 @@
 
 from typing import Any
 
+from inc_auto_quant._compat import renamed_attributes
+
 from .base import (
     AdvisorAgent,
     AdvisorError,
@@ -29,7 +31,7 @@ from .base import (
     redact_env,
     skills_sha256,
 )
-from .cli import CodexCliAdapter, CopilotCliAdapter, KimiCodeCliAdapter, adapter_for
+from .cli import CodexCliAgent, CopilotCliAgent, KimiCodeCliAgent, agent_for
 from .endpoint import CliEndpointProfile, load_endpoint_profile
 from .environment import (
     AdvisorEnvironment,
@@ -37,12 +39,12 @@ from .environment import (
     IsolatedWorkspaceEnvironment,
     LocalRestrictedEnvironment,
 )
-from .http import DirectOpenAIAdvisor
+from .http import OpenAIHttpAgent
 from .structured import (
     AdvisorProfile,
-    ArchitectureAdvisor,
-    RuntimeEvalAdvisor,
-    SelfHealAdvisor,
+    AgentAnalysisAdvisor,
+    AgentEvaluationAdvisor,
+    AgentRepairAdvisor,
     StructuredAdvisor,
     extract_json_object,
     load_advisor_profile,
@@ -56,12 +58,29 @@ from .trajectory import (
 )
 
 
-def __getattr__(name: str) -> Any:
+def _lazy(name: str) -> Any:
     if name == "HarborSandboxEnvironment":
         from inc_auto_quant.harbor import HarborSandboxEnvironment
 
         return HarborSandboxEnvironment
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "ArchitectureAdvisor": "AgentAnalysisAdvisor",
+        "RuntimeEvalAdvisor": "AgentEvaluationAdvisor",
+        "SelfHealAdvisor": "AgentRepairAdvisor",
+        "DirectOpenAIAdvisor": "OpenAIHttpAgent",
+        "CodexCliAdapter": "CodexCliAgent",
+        "CopilotCliAdapter": "CopilotCliAgent",
+        "KimiCodeCliAdapter": "KimiCodeCliAgent",
+        "adapter_for": "agent_for",
+    },
+    globals(),
+    fallback=_lazy,
+)
 
 
 __all__ = [
@@ -77,25 +96,25 @@ __all__ = [
     "AdvisorResult",
     "AgentConfig",
     "AgentPreflight",
-    "ArchitectureAdvisor",
+    "AgentAnalysisAdvisor",
     "CliEndpointProfile",
-    "CodexCliAdapter",
+    "CodexCliAgent",
     "CodexTrajectoryAdapter",
-    "CopilotCliAdapter",
+    "CopilotCliAgent",
     "CopilotTrajectoryAdapter",
-    "DirectOpenAIAdvisor",
+    "OpenAIHttpAgent",
     "EnvironmentHandle",
     "HarborSandboxEnvironment",
     "HttpTrajectoryAdapter",
     "IsolatedWorkspaceEnvironment",
-    "KimiCodeCliAdapter",
+    "KimiCodeCliAgent",
     "KimiTrajectoryAdapter",
     "LocalRestrictedEnvironment",
-    "RuntimeEvalAdvisor",
-    "SelfHealAdvisor",
+    "AgentEvaluationAdvisor",
+    "AgentRepairAdvisor",
     "StructuredAdvisor",
     "TrajectoryWriter",
-    "adapter_for",
+    "agent_for",
     "extract_json_object",
     "load_advisor_profile",
     "load_endpoint_profile",

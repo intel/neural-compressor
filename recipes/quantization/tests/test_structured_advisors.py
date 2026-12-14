@@ -23,54 +23,56 @@ from pathlib import Path
 
 import pytest
 from inc_auto_quant import (
+    AdvisorProfile,
+    Candidate,
+    EvaluationResult,
     EXIT_OK,
     EXIT_PENDING_APPROVAL,
-    AdvisorError,
-    AdvisorProfile,
-    AgentConfig,
-    AnalysisAdviceError,
-    AnalysisAdviceRequest,
-    ArchitectureAdvisor,
-    AutoRoundCandidate,
-    CliEndpointProfile,
-    CodexCliAdapter,
-    CopilotCliAdapter,
-    DeclaredCapabilityProbe,
-    DirectOpenAIAdvisor,
-    EvaluationResult,
-    HardwareInfo,
-    InvalidationScope,
-    PreflightCheck,
+    inspect_autoround_model,
     PreflightReport,
     QdaPolicy,
-    QdaReference,
     QdaReferenceConfig,
-    QdaResult,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
+    RepairBudget,
+    WorkflowPermissions,
+)
+from inc_auto_quant.advice import (
+    AnalysisAdviceError,
+    AnalysisAdviceRequest,
+    apply_analysis_advice,
     QuantizationConstraints,
-    QuantizationResult,
-    QuantRunSpec,
-    QuantWorkflowEngine,
+    validate_analysis_advice,
+)
+from inc_auto_quant.advisor import (
+    AdvisorError,
+    AgentConfig,
+    AgentAnalysisAdvisor,
+    CliEndpointProfile,
+    CodexCliAgent,
+    CopilotCliAgent,
+    OpenAIHttpAgent,
+    extract_json_object,
+    AgentEvaluationAdvisor,
+    AgentRepairAdvisor,
+    StructuredAdvisor,
+)
+from inc_auto_quant.backends.autoround import QuantizationResult
+from inc_auto_quant.candidates import build_scheme_candidates
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.contracts import config_sha256, sha256_bytes
+from inc_auto_quant.engine import HardwareInfo, PreflightCheck, SoftwareInfo
+from inc_auto_quant.inspection import inspect_model_details
+from inc_auto_quant.qda import QdaReference, QdaResult
+from inc_auto_quant.repair import (
+    classify_failure,
+    InvalidationScope,
     RepairAction,
     RepairAdviceRequest,
-    RepairBudget,
     RepairError,
     RepairPlan,
-    RuntimeEvalAdvisor,
-    SelfHealAdvisor,
-    SoftwareInfo,
-    StructuredAdvisor,
-    ValidationPlan,
-    WorkflowPermissions,
-    apply_analysis_advice,
-    build_scheme_candidates,
-    classify_failure,
-    config_sha256,
-    extract_json_object,
-    inspect_autoround_model,
-    inspect_model_details,
-    sha256_bytes,
-    validate_analysis_advice,
     validate_repair_plan,
+    ValidationPlan,
 )
 from inc_auto_quant.cli import main as cli_main
 from jsonschema import Draft202012Validator
@@ -254,7 +256,7 @@ def test_b5_cli_endpoint_api_key_survives_secret_stripping_and_redacts_artifacts
     assert cfg.to_dict()["env"]["EXTRA_SECRET_TOKEN"].startswith("<redacted:")
     assert cfg.to_dict()["env"]["PLAIN_FLAG"] == "1"
 
-    adapter = CodexCliAdapter(cfg, endpoint=endpoint)
+    adapter = CodexCliAgent(cfg, endpoint=endpoint)
     advisor = StructuredAdvisor(
         adapter,
         agent_config=cfg,
@@ -310,7 +312,7 @@ def test_copilot_cli_adapter_provisions_skills_and_emits_atif_trajectory(tmp_pat
         model="gpt-5",
         api_key_env="OPENAI_API_KEY",
     )
-    adapter = CopilotCliAdapter(cfg, endpoint=endpoint)
+    adapter = CopilotCliAgent(cfg, endpoint=endpoint)
     advisor = StructuredAdvisor(
         adapter,
         agent_config=cfg,
@@ -361,7 +363,7 @@ def test_direct_openai_advisor_json_schema_fallback_and_secret_redaction(tmp_pat
         api_key_env="TEST_LLM_API_KEY",
         wire_api="completions",
     )
-    http_agent = DirectOpenAIAdvisor(cfg, endpoint=ep, transport=fake_transport)
+    http_agent = OpenAIHttpAgent(cfg, endpoint=ep, transport=fake_transport)
     structured = StructuredAdvisor(http_agent, agent_config=cfg, workspace_root=tmp_path / "jobs")
     parsed, invocation = structured.invoke(
         role="analysis",
@@ -397,7 +399,7 @@ def test_structured_advisor_self_correction_retry_and_fallback_transport(tmp_pat
         api_key_env="MISSING_PRIMARY_KEY",
         wire_api="completions",
     )
-    primary = DirectOpenAIAdvisor(primary_cfg, endpoint=primary_ep, transport=lambda *a: {})
+    primary = OpenAIHttpAgent(primary_cfg, endpoint=primary_ep, transport=lambda *a: {})
 
     fallback_prompts = []
 
@@ -420,7 +422,7 @@ def test_structured_advisor_self_correction_retry_and_fallback_transport(tmp_pat
         api_key_env="FALLBACK_KEY",
         wire_api="completions",
     )
-    fallback = DirectOpenAIAdvisor(fb_cfg, endpoint=fb_ep, transport=fallback_transport)
+    fallback = OpenAIHttpAgent(fb_cfg, endpoint=fb_ep, transport=fallback_transport)
 
     structured = StructuredAdvisor(
         primary,
@@ -492,7 +494,7 @@ def test_b3_analysis_advice_ground_truth_tensor_check_and_candidate_wiring(tmp_p
     with pytest.raises(AnalysisAdviceError, match="matched zero model tensors"):
         validate_analysis_advice(request, bad_payload, tensor_names=tensor_names)
 
-    # 2. Valid ArchitectureAdvisor output resolves unknowns AND wires into build_scheme_candidates (B3 fix)
+    # 2. Valid AgentAnalysisAdvisor output resolves unknowns AND wires into build_scheme_candidates (B3 fix)
     good_payload = {
         "schema_version": 1,
         "request_sha256": request.request_sha256,
@@ -608,21 +610,21 @@ def test_engine_closed_loops_1_and_2_architecture_and_runtime_eval_advisors(tmp_
         api_key_env="ADVISOR_KEY",
         wire_api="completions",
     )
-    agent = DirectOpenAIAdvisor(cfg, endpoint=ep, transport=smart_transport)
-    arch_adv = ArchitectureAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_arch"))
-    eval_adv = RuntimeEvalAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_eval"))
+    agent = OpenAIHttpAgent(cfg, endpoint=ep, transport=smart_transport)
+    arch_adv = AgentAnalysisAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_arch"))
+    eval_adv = AgentEvaluationAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_eval"))
 
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=workdir,
         schemes=("MXFP8",),
     )
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         workdir,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),
-        architecture_advisor=arch_adv,
-        runtime_eval_advisor=eval_adv,
+        analysis_advisor=arch_adv,
+        evaluation_advisor=eval_adv,
     )
     wf_plan = engine.plan(spec)
     assert (workdir / "inspection_details.json").is_file()
@@ -656,15 +658,15 @@ def test_closed_loop_3_tier1_serving_retry_and_cross_phase_requantize(tmp_path):
             raise RuntimeError("torch._dynamo.exc.BackendCompilerFailed: cudagraph capture failed")
         return eval_res(0.795)
 
-    spec_a = QuantRunSpec(
+    spec_a = AutoQuantConfig(
         model=str(model_dir),
         workdir=workdir_a,
         schemes=("MXFP8",),
         tolerable_loss=0.02,
-        heuristic_self_heal=True,
-        early_stop_on_go=True,
+        heuristic_repair=True,
+        stop_on_first_pass=True,
     )
-    engine_a = QuantWorkflowEngine(
+    engine_a = AutoQuantWorkflow(
         workdir_a,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),
@@ -679,7 +681,7 @@ def test_closed_loop_3_tier1_serving_retry_and_cross_phase_requantize(tmp_path):
     assert len(eval_calls_a) == 2
 
     # Part B: Cross-phase Evaluate -> Quantize backtrack (mm_mxfp8 alignment failure -> GC broken weights + requantize!)
-    model_dir_b = write_custom_model(tmp_path / "model_b")
+    model_dir_b = write_custom_model(tmp_path / "model_b", include_misaligned_gate=True)
     workdir_b = tmp_path / "run_requant_heal"
     quant_b = RecordingQuantizeExecutor()
 
@@ -694,12 +696,12 @@ def test_closed_loop_3_tier1_serving_retry_and_cross_phase_requantize(tmp_path):
             )
         return eval_res(0.818)
 
-    spec_b = QuantRunSpec(
+    spec_b = AutoQuantConfig(
         model=str(model_dir_b),
         workdir=workdir_b,
         schemes=(),
         candidates=(
-            AutoRoundCandidate(
+            Candidate(
                 name="mxfp8-raw",
                 config={
                     "scheme": "MXFP8",
@@ -712,10 +714,10 @@ def test_closed_loop_3_tier1_serving_retry_and_cross_phase_requantize(tmp_path):
             ),
         ),
         tolerable_loss=0.02,
-        heuristic_self_heal=True,
-        early_stop_on_go=True,
+        heuristic_repair=True,
+        stop_on_first_pass=True,
     )
-    engine_b = QuantWorkflowEngine(
+    engine_b = AutoQuantWorkflow(
         workdir_b,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),
@@ -805,8 +807,8 @@ def test_closed_loop_3_tier2_sandbox_patch_pause_approve_and_worktree_overlay(tm
             api_key_env="PATCH_ADVISOR_KEY",
             wire_api="completions",
         )
-        agent = DirectOpenAIAdvisor(cfg, endpoint=ep, transport=patch_advisor_transport)
-        return SelfHealAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_heal"))
+        agent = OpenAIHttpAgent(cfg, endpoint=ep, transport=patch_advisor_transport)
+        return AgentRepairAdvisor(StructuredAdvisor(agent, agent_config=cfg, workspace_root=workdir / "adv_heal"))
 
     def subprocess_eval(model_path, *, output_dir, eval_args):
         del output_dir, eval_args
@@ -828,26 +830,26 @@ def test_closed_loop_3_tier2_sandbox_patch_pause_approve_and_worktree_overlay(tm
         assert proc.stdout.strip() == "patched_ok"
         return eval_res(0.848)
 
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=workdir,
         schemes=("MXFP8",),
         tolerable_loss=0.02,
-        early_stop_on_go=True,
+        stop_on_first_pass=True,
         permissions=WorkflowPermissions(approval_policy="gated", allow_code_patch=False),
     )
     quant_exec = RecordingQuantizeExecutor()
-    engine1 = QuantWorkflowEngine(
+    engine1 = AutoQuantWorkflow(
         workdir,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),
         quantize_executor=quant_exec,
         eval_fn=subprocess_eval,
-        self_heal_advisor=make_heal_advisor(),
+        repair_advisor=make_heal_advisor(),
         repo_root=repo_dir,
     )
 
-    # Step 1: Subprocess fails -> SelfHealAdvisor proposes patch -> pre-verified in temp worktree -> pauses with exit 20!
+    # Step 1: Subprocess fails -> AgentRepairAdvisor proposes patch -> pre-verified in temp worktree -> pauses with exit 20!
     report_paused = engine1.run(spec)
     assert report_paused.status == "paused_approval"
     assert report_paused.exit_code == EXIT_PENDING_APPROVAL
@@ -863,13 +865,13 @@ def test_closed_loop_3_tier2_sandbox_patch_pause_approve_and_worktree_overlay(tm
     assert "raise RuntimeError" in (pkg_dir / "__init__.py").read_text(encoding="utf-8")
 
     # Step 2: Outer agent approves via resume(approve=approval_id) -> materializes isolated worktree + PYTHONPATH overlay -> succeeds!
-    engine2 = QuantWorkflowEngine(
+    engine2 = AutoQuantWorkflow(
         workdir,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),
         quantize_executor=quant_exec,
         eval_fn=subprocess_eval,
-        self_heal_advisor=make_heal_advisor(),
+        repair_advisor=make_heal_advisor(),
         repo_root=repo_dir,
     )
     report_done = engine2.resume(approve=pending["approval_id"])
@@ -944,8 +946,8 @@ def test_duplicate_repair_action_rejected_and_cli_inspect_details(tmp_path, caps
         )
 
 
-def test_prune_stage2_self_heal_requantize(tmp_path):
-    model_dir = write_custom_model(tmp_path / "model_prune")
+def test_prune_stage2_repair_requantize(tmp_path):
+    model_dir = write_custom_model(tmp_path / "model_prune", include_misaligned_gate=True)
     prompts = tmp_path / "prompts.jsonl"
     prompts.write_text('{"prompt":"hello"}\n', encoding="utf-8")
 
@@ -1002,12 +1004,12 @@ def test_prune_stage2_self_heal_requantize(tmp_path):
         return eval_res(0.835)
 
     workdir = tmp_path / "run_prune_heal"
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=workdir,
         schemes=(),
         candidates=(
-            AutoRoundCandidate(
+            Candidate(
                 name="c1-mxfp8",
                 config={
                     "scheme": "MXFP8",
@@ -1018,7 +1020,7 @@ def test_prune_stage2_self_heal_requantize(tmp_path):
                 },
                 rationale="Shortlist winner",
             ),
-            AutoRoundCandidate(
+            Candidate(
                 name="c2-w8a16",
                 config={
                     "scheme": "W8A16",
@@ -1038,9 +1040,9 @@ def test_prune_stage2_self_heal_requantize(tmp_path):
         ),
         qda_bypass_when_le_top_k=False,
         tolerable_loss=0.02,
-        heuristic_self_heal=True,
+        heuristic_repair=True,
     )
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         workdir,
         capability_probe=DeclaredCapabilityProbe(),
         preflight_probe=FakePreflightProbe(),

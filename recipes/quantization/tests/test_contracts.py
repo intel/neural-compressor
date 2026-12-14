@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant.contracts import (
     artifact_record,
     candidate_id,
     canonical_json_bytes,
@@ -48,7 +48,7 @@ def test_candidate_and_plan_identities_match_golden():
     candidate = load("golden/candidate.json")
     assert candidate_id(candidate["name"], candidate["config"]) == ("experts-mxfp4-attn-mxfp8--fc726bfee548")
     plan = load("golden/plan.json")
-    assert plan_id(plan) == "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402"
+    assert plan_id(plan) == "ff916445c61b30c174b887f200e7d507b75e2d1bd07bda4a5e4f8fd1bbab8d0a"
 
 
 def test_execution_identity_matches_golden():

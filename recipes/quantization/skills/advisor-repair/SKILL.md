@@ -1,11 +1,11 @@
 ---
 name: advisor-repair
-description: Read-only failure diagnosis and self-heal advisor skill. Propose a schema-valid RepairPlan for QuantWorkflowEngine; never execute commands or alter evaluation quality gates.
+description: Read-only failure diagnosis and self-heal advisor skill. Propose a schema-valid RepairPlan for AutoQuantWorkflow; never execute commands or alter evaluation quality gates.
 ---
 
 # Self-Heal Repair Advisor
 
-Read only the failure evidence staged by `QuantWorkflowEngine`:
+Read only the failure evidence staged by `AutoQuantWorkflow`:
 
 - structured failure `signature`, `category`, and `phase` (`quantization`, `qda`, or `evaluation`);
 - error log SHA-256, candidate configuration, and `execution_id`;
@@ -22,4 +22,4 @@ Do not execute shell commands, edit repository files, restart jobs, terminate pr
   - `request_user_decision` or `stop`: halt safely when human intervention is required or `RepairBudget` is exhausted;
 - `expected_validation`, `invalidation_scope` (resource/TP changes require `execution_id_changed: true` and baseline rerun), `rollback`, and `unresolved`.
 
-Never propose an action whose `action_sha256` already appears in prior attempts. Legitimate `NO-GO` accuracy degradation is an evaluation outcome, not a runtime failure to repair.
+Never propose an action whose `action_sha256` already appears in prior attempts. Legitimate `FAIL` accuracy degradation is an evaluation outcome, not a runtime failure to repair.

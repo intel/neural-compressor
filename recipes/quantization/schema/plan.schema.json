@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "plan_id", "model", "inspection", "candidates", "config", "recipe_catalog_sha256"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "const": 2},
     "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
     "model": {"type": "string", "minLength": 1},
     "inspection": {"$ref": "common.schema.json#/$defs/modelInspection"},

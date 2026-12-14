@@ -71,6 +71,35 @@ def candidate_has_weights(candidate_dir: Path, candidate_id: str | None = None) 
     return any(path.is_file() and path.suffix in _WEIGHT_SUFFIXES for path in quant_dir.rglob("*"))
 
 
+def checkpoint_missing_shards(quant_dir: Path) -> str | None:
+    """Why the checkpoint in ``quant_dir`` cannot be served, or ``None`` when it is complete.
+
+    With a ``*.index.json`` every shard named in its ``weight_map`` must exist; without
+    one, at least one weight file must. Content is not read; ``audit_autoround_export``
+    does the full structural check.
+    """
+    quant_dir = Path(quant_dir)
+    if not quant_dir.is_dir():
+        return f"{quant_dir} does not exist"
+    indexes = sorted(quant_dir.glob("*.index.json"))
+    if indexes:
+        missing: set[str] = set()
+        for index in indexes:
+            try:
+                weight_map = json.loads(index.read_text(encoding="utf-8")).get("weight_map")
+            except (OSError, ValueError, AttributeError):
+                return f"{index.name} is unreadable"
+            if not isinstance(weight_map, Mapping) or not weight_map:
+                return f"{index.name} has no weight_map"
+            missing.update(str(name) for name in weight_map.values() if not (quant_dir / str(name)).is_file())
+        if missing:
+            return "missing shard(s): " + ", ".join(sorted(missing))
+        return None
+    if not any(path.is_file() and path.suffix in _WEIGHT_SUFFIXES for path in quant_dir.rglob("*")):
+        return f"no weight files under {quant_dir}"
+    return None
+
+
 def gc_candidate_weights(
     candidate_dir: Path,
     *,

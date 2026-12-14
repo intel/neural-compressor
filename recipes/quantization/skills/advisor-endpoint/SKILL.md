@@ -1,13 +1,13 @@
 ---
 name: advisor-endpoint
-description: Configure DirectOpenAIAdvisor (openai_http) or isolated CLI agent endpoints (codex, copilot_cli, kimi_code) without persisting API secrets.
+description: Configure OpenAIHttpAgent (openai_http) or isolated CLI agent endpoints (codex, copilot_cli, kimi_code) without persisting API secrets.
 ---
 
 # Advisor Endpoint Configuration
 
 `inc_auto_quant` supports two advisor transport families via `AdvisorProfile`:
 
-1. **`openai_http` (`DirectOpenAIAdvisor`):** Direct zero-dependency HTTP `/v1/chat/completions` calls with JSON Schema `response_format`.
+1. **`openai_http` (`OpenAIHttpAgent`):** Direct zero-dependency HTTP `/v1/chat/completions` calls with JSON Schema `response_format`.
 2. **CLI Agent Backends (`codex`, `copilot_cli`, `kimi_code`):** Provisioned into per-invocation isolated home directories using `CliEndpointProfile`.
 
 ## Inputs

@@ -33,13 +33,13 @@ Save the following specification as `quant_run_spec.json`:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "model": "/models/Qwen3-8B",
   "workdir": "runs/qwen3-8b-quickstart",
   "schemes": ["MXFP8", "W4A16"],
-  "protected_layers": ["lm_head", "embed_tokens", "mlp.gate$"],
+  "ignore_layers": ["lm_head", "embed_tokens", "mlp.gate$"],
   "export_format": "llm_compressor",
-  "funnel_order": true,
+  "candidate_order": "scheme",
   "checkpoint_retention": "best_only",
   "tolerable_loss": 0.02,
   "selection": "balanced",
@@ -63,12 +63,12 @@ Save the following specification as `quant_run_spec.json`:
     "prompt_len": 256,
     "output_len": 128
   },
-  "heuristic_self_heal": true
+  "heuristic_repair": true
 }
 ```
 
 - `serving.thinking_mode: "auto"` evaluates both `thinking=on` and `thinking=off` when the model's chat template supports `enable_thinking`, or runs a single standard pass `("on",)` on plain instruct models. Every active mode must stay within `tolerable_loss`.
-- `checkpoint_retention: "best_only"` deletes dominated and `NO-GO` checkpoint shards immediately during the sweep while preserving all JSON audit and evaluation logs.
+- `checkpoint_retention: "best_only"` deletes dominated and `FAIL` checkpoint shards immediately during the sweep while preserving all JSON audit and evaluation logs.
 
 ---
 
@@ -84,7 +84,7 @@ CUDA_VISIBLE_DEVICES=0 inc-quant run --workdir runs/qwen3-8b-quickstart
 
 ### Handling Outer-Agent Approval (`exit 20`)
 
-If the run requires a gated permission (for example `serving.trust_remote_code: true` or a verified `git worktree` runtime patch), `inc-quant run` exits with code `20` and writes `runs/qwen3-8b-quickstart/workflow/pending_approval.json`. Review the file and resume:
+If the run requires a gated permission (for example `serving.trust_remote_code: true` or a verified `git worktree` runtime patch), `inc-quant run` exits with code `20` and writes `runs/qwen3-8b-quickstart/pending_approval.json`. Review the file and resume:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 inc-quant resume \
@@ -102,9 +102,15 @@ inc-quant status --workdir runs/qwen3-8b-quickstart
 
 Key output artifacts:
 
-- `runs/qwen3-8b-quickstart/workflow/workflow_report.json`: overall status, `best_candidate`, `exit_code`, and `reclaimed_bytes`.
+- `runs/qwen3-8b-quickstart/workflow_report.json`: overall status, `best_candidate`, `exit_code`, and `reclaimed_bytes`.
 - `runs/qwen3-8b-quickstart/sweep/best_recipe.json`: winning quantization config, SHA-256 digests, accuracy delta, and throughput metrics.
 - `runs/qwen3-8b-quickstart/sweep/candidates/<winner_id>/quantized/`: ready-to-serve quantized checkpoint.
+
+To re-check a checkpoint's structure later (exit code `0` passed, `1` failed):
+
+```bash
+inc-quant audit --checkpoint runs/qwen3-8b-quickstart/sweep/candidates/<winner_id>/quantized
+```
 
 ---
 
@@ -112,4 +118,4 @@ Key output artifacts:
 
 - **Drive `inc-quant` from an Outer Coding Agent (Codex, Copilot CLI, Kimi Code, Claude Code):** see [Section 7 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#7-outer-agent-integration-playbook-inc-quant).
 - **Configure Self-Hosted LLM Endpoints for Codex, Copilot CLI, Kimi Code, or `openai_http`:** see [Section 8 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#8-configuring-llm-endpoints-and-inner-advisors-codex-copilot_cli-kimi_code-openai_http).
-- **Use Python APIs (`QuantWorkflowEngine`, `execute_sweep`, or `AutoRoundConfig`):** see [`examples/`](../examples/README.md) and [Section 9 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#9-python-api-tutorials).
+- **Use Python APIs (`AutoQuantWorkflow`, `execute_sweep`, or `AutoRoundConfig`):** see [`examples/`](../examples/README.md) and [Section 9 of `USAGE_GUIDE.md`](USAGE_GUIDE.md#9-python-api-tutorials).

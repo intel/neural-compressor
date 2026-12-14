@@ -17,13 +17,9 @@ import json
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
-    DeclaredCapabilityProbe,
-    ModelInspection,
-    ModuleFamily,
-    RecipeCatalog,
-    RecipeCatalogError,
-)
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.inspection import ModelInspection, ModuleFamily
+from inc_auto_quant.recipe_catalog import RecipeCatalog, RecipeCatalogError
 
 ROOT = Path(__file__).resolve().parents[1]
 

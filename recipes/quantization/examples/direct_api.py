@@ -3,19 +3,17 @@
 from pathlib import Path
 
 from inc_auto_quant import (
-    AutoRoundCapabilityProbe,
-    AutoRoundQuantizeExecutor,
     BenchmarkEvalConfig,
     EvaluationResult,
-    SweepConfig,
-    build_algorithm_candidates,
-    build_scheme_candidates,
-    compose_candidates,
     execute_sweep,
     inspect_autoround_model,
     make_benchmark_eval_fn,
-    plan_autoround_sweep,
+    plan_sweep,
+    SweepConfig,
 )
+from inc_auto_quant.candidates import build_algorithm_candidates, build_scheme_candidates, compose_candidates
+from inc_auto_quant.capabilities import AutoRoundCapabilityProbe
+from inc_auto_quant.sweep import AutoRoundQuantizeExecutor
 
 MODEL = "/path/to/model"
 WORKDIR = Path("./runs/direct-qwen")
@@ -43,7 +41,7 @@ def main():
         runtime_config={"device_map": "auto", "model_free": False, "export_format": "auto_round"},
         probe=probe,
     )
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         MODEL,
         candidates,
         config=SweepConfig(

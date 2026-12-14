@@ -24,40 +24,36 @@ from typing import Any
 
 import pytest
 from inc_auto_quant import (
-    AutoRoundCandidate,
-    BenchmarkError,
+    audit_autoround_export,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
     BenchmarkEvalConfig,
+    Candidate,
+    EvaluationResult,
+    execute_sweep,
+    PerformanceConfig,
+    plan_sweep,
+    PreflightReport,
+    select_best,
+    ServingSpec,
+)
+from inc_auto_quant.sweep import SweepConfig
+from inc_auto_quant.backends.autoround import from_inc_autoround_config, QuantizationResult, to_inc_autoround_config
+from inc_auto_quant.benchmark_evaluator import (
+    BenchmarkError,
     DirectEvalscopeEvaluator,
     DirectLmEvalEvaluator,
-    EvaluationResult,
-    HardwareInfo,
-    PerformanceConfig,
-    PerformanceMeasurement,
-    PreflightCheck,
-    PreflightReport,
-    QuantizationResult,
-    QuantRunSpec,
-    QuantWorkflowEngine,
     ScriptRunner,
-    ServingSpec,
-    SoftwareInfo,
-    SubprocessPerformanceProbe,
-    SweepConfig,
+)
+from inc_auto_quant.engine import HardwareInfo, PreflightCheck, SoftwareInfo
+from inc_auto_quant.export_check import decode_float_elements, repair_exported_checkpoint, spot_check_scale_tensors
+from inc_auto_quant.inspection import inspect_model_details
+from inc_auto_quant.performance import measure_pair, PerformanceMeasurement, SubprocessPerformanceProbe
+from inc_auto_quant.thinking import (
     apply_thinking_mode_to_eval_args,
-    audit_autoround_export,
     combine_thinking_results,
-    decode_float_elements,
     detect_thinking_capable,
-    execute_sweep,
-    from_inc_autoround_config,
-    inspect_model_details,
-    measure_pair,
-    plan_autoround_sweep,
-    repair_exported_checkpoint,
     resolve_thinking_modes,
-    select_best,
-    spot_check_scale_tensors,
-    to_inc_autoround_config,
 )
 from inc_auto_quant.benchmark_evaluator import ScriptRun
 
@@ -140,7 +136,7 @@ def _make_source_model(
 
 
 class _StaticPreflightProbe:
-    def run(self, spec: QuantRunSpec, inspection: Any, *, tp_size: int) -> PreflightReport:
+    def run(self, spec: AutoQuantConfig, inspection: Any, *, tp_size: int) -> PreflightReport:
         del spec, inspection, tp_size
         return PreflightReport(
             status="passed",
@@ -303,17 +299,17 @@ def test_direct_evalscope_dual_mode_reuses_single_vllm_server(tmp_path: Path, mo
 def test_dual_mode_sweep_gate_catches_single_mode_collapse(tmp_path: Path):
     source = _make_source_model(tmp_path / "src_dual", thinking_capable=True)
     candidates = [
-        AutoRoundCandidate("good-dual", {"scheme": "MXFP8", "iters": 0}),
-        AutoRoundCandidate("bad-off-mode", {"scheme": "W4A16", "iters": 0}),
+        Candidate("good-dual", {"scheme": "MXFP8", "iters": 0}),
+        Candidate("bad-off-mode", {"scheme": "W4A16", "iters": 0}),
     ]
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         str(source),
         candidates,
         config=SweepConfig(output_dir=tmp_path / "sweep", evaluation_id="dual:v1", tolerable_loss=0.02),
     )
 
     class _FakeExecutor:
-        def run(self, model: str, candidate: AutoRoundCandidate, *, candidate_dir: Path, plan: Any):
+        def run(self, model: str, candidate: Candidate, *, candidate_dir: Path, plan: Any):
             del model, plan
             qdir = candidate_dir / "quantized"
             _make_source_model(qdir, thinking_capable=True)
@@ -350,13 +346,13 @@ def test_dual_mode_sweep_gate_catches_single_mode_collapse(tmp_path: Path):
         if "good-dual" in str(model_path):
             return _dual_result(0.795, 0.692)  # both modes within 2% loss -> GO
         # bad-off-mode improves thinking=on to 0.85 (average 0.745 <= 2% loss!),
-        # BUT collapses thinking=off from 0.70 to 0.64 (8.57% loss > 2%) -> must be NO-GO!
+        # BUT collapses thinking=off from 0.70 to 0.64 (8.57% loss > 2%) -> must FAIL the gate
         return _dual_result(0.85, 0.64)
 
     report = execute_sweep(plan, eval_fn=_eval_fn, quantize_executor=_FakeExecutor())
     by_name = {item.candidate_id.split("--")[0]: item for item in report.candidates}
-    assert by_name["good-dual"].gate == "GO"
-    assert by_name["bad-off-mode"].gate == "NO-GO"
+    assert by_name["good-dual"].gate == "PASS"
+    assert by_name["bad-off-mode"].gate == "FAIL"
     rejected_reasons = {item["candidate_id"]: item["reason"] for item in report.selection.rejected}
     assert "thinking=off" in rejected_reasons[by_name["bad-off-mode"].candidate_id]
     assert report.selection.best_candidate == by_name["good-dual"].candidate_id
@@ -455,15 +451,15 @@ def test_workflow_engine_balanced_selection_with_performance_probe(tmp_path: Pat
     source = _make_source_model(tmp_path / "src_perf")
     workdir = tmp_path / "wf_balanced"
     cands = (
-        AutoRoundCandidate("mxfp8-accurate", {"scheme": "MXFP8", "iters": 0}),
-        AutoRoundCandidate("nvfp4-fast", {"scheme": "NVFP4", "iters": 0}),
-        AutoRoundCandidate("w4a16-slow", {"scheme": "W4A16", "iters": 0}),
+        Candidate("mxfp8-accurate", {"scheme": "MXFP8", "iters": 0}),
+        Candidate("nvfp4-fast", {"scheme": "NVFP4", "iters": 0}),
+        Candidate("w4a16-slow", {"scheme": "W4A16", "iters": 0}),
     )
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(source),
         workdir=workdir,
         candidates=cands,
-        funnel_order=False,
+        candidate_order="input",
         selection="balanced",
         tolerable_loss=0.03,
         checkpoint_retention="best_only",
@@ -471,7 +467,7 @@ def test_workflow_engine_balanced_selection_with_performance_probe(tmp_path: Pat
     )
 
     class _FakeQuantExecutor:
-        def run(self, model: str, candidate: AutoRoundCandidate, *, candidate_dir: Path, plan: Any):
+        def run(self, model: str, candidate: Candidate, *, candidate_dir: Path, plan: Any):
             del model, plan
             qdir = candidate_dir / "quantized"
             _make_source_model(qdir)
@@ -529,7 +525,7 @@ def test_workflow_engine_balanced_selection_with_performance_probe(tmp_path: Pat
             details={"evaluation_id": "e:v1"},
         )
 
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         workdir,
         preflight_probe=_StaticPreflightProbe(),
         eval_fn=_eval_fn,
@@ -637,15 +633,15 @@ def test_audit_catches_zero_packed_layers_and_fused_projection_mismatch(tmp_path
 
 def test_repair_exported_checkpoint_restores_structure_and_passes_sweep_audit(tmp_path: Path):
     source = _make_source_model(tmp_path / "src_vl", thinking_capable=True, multimodal_nested=True)
-    cand = AutoRoundCandidate("mxfp4-vl", {"scheme": "MXFP4", "iters": 0})
-    plan = plan_autoround_sweep(
+    cand = Candidate("mxfp4-vl", {"scheme": "MXFP4", "iters": 0})
+    plan = plan_sweep(
         str(source),
         [cand],
         config=SweepConfig(output_dir=tmp_path / "sweep_repair", evaluation_id="vl:v1", tolerable_loss=None),
     )
 
     class _BrokenExportExecutor:
-        def run(self, model: str, candidate: AutoRoundCandidate, *, candidate_dir: Path, plan: Any):
+        def run(self, model: str, candidate: Candidate, *, candidate_dir: Path, plan: Any):
             del model, plan
             qdir = candidate_dir / "quantized"
             qdir.mkdir(parents=True, exist_ok=True)
@@ -737,7 +733,7 @@ def test_inc_autoround_config_bidirectional_conversion():
         def get_params_dict(self):
             return dict(self.__dict__)
 
-    cand = AutoRoundCandidate(
+    cand = Candidate(
         "mxfp8-hmt",
         {
             "scheme": "MXFP8",

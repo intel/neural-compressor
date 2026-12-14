@@ -1,173 +1,245 @@
-# Architecture Reference
+# Architecture
 
-`inc_auto_quant` implements an auditable post-training quantization (PTQ) sweep engine on top of Intel Neural Compressor and AutoRound. Its architecture separates outer-agent orchestration from deterministic GPU execution so that untrusted or probabilistic LLM reasoning can assist with novel model architectures and runtime failures without ever mutating benchmark tasks, accuracy gates, or workspace source files.
+`inc_auto_quant` runs a post-training quantization sweep with AutoRound through
+Intel Neural Compressor. For one model it builds a list of candidate
+quantization configurations, quantizes them one at a time, evaluates each against
+the unquantized model on a fixed benchmark, and selects one checkpoint. Every step
+writes a JSON artifact with a SHA-256 record, so an interrupted run can be
+resumed and a finished run can be audited.
 
----
+This document describes the components, the order in which a run executes them,
+the files a run writes, and the rules that keep results comparable. Field
+reference and usage are in [`USAGE_GUIDE.md`](USAGE_GUIDE.md).
 
-## 1. Four-Plane System Architecture
+## 1. Components
 
-```text
-+-----------------------------------------------------------------------------------+
-| PLANE 1: OUTER CONTROL BOUNDARY (Human Operator / Coding Agent)                   |
-|   - Declarative input: QuantRunSpec JSON + optional AdvisorProfile JSON           |
-|   - CLI surface: inc-quant {inspect, plan, run, resume, status, gc}               |
-|   - Explicit pause protocol: exit code 20 + workflow/pending_approval.json        |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-| PLANE 2: WORKFLOW ORCHESTRATION ENGINE (inc_auto_quant.engine / sweep / gc)       |
-|   - Preflight & EnvironmentLock (GPU count, TP divisibility, peak disk estimate)  |
-|   - Funnel candidate ordering (MXFP8 -> FP8-block -> W8A16 -> W4A16 -> MXFP4)     |
-|   - Baseline caching, budget enforcement, fail-closed gating, Pareto selection    |
-|   - Streaming checkpoint GC (best_only / shortlist_and_best / none / all)         |
-|   - Bounded RepairBudgetTracker & 3-tier stage-repair router                      |
-+--------------------+-----------------------------------------+--------------------+
-                     | Hash-bound JSON requests / schemas      | Deterministic calls
-                     v                                         v
-+----------------------------------------+ +----------------------------------------+
-| PLANE 3: INNER STRUCTURED ADVISORS     | | PLANE 4: DETERMINISTIC EXECUTION PLANE |
-|   (Optional; zero-LLM path is default) | |                                        |
-|   - ArchitectureAdvisor (analysis)     | | 1. Header-Only Model Inspection        |
-|   - RuntimeEvalAdvisor  (evaluation)   | |    (config, index, Range headers)      |
-|   - SelfHealAdvisor     (repair)       | | 2. AutoRound Quantization & INC Bridge |
-|                                        | |    (AutoRoundAdapter / AutoRoundConfig)|
-|   Transports:                          | | 3. Post-Export Repair & Sanity Audit   |
-|   - DirectOpenAIAdvisor (openai_http)  | |    (export_check + scale NaN/Inf scan) |
-|   - CLI Adapters (codex, copilot_cli,  | | 4. QDA KL-Divergence Proxy Scorer      |
-|     kimi_code) in IsolatedWorkspace    | |    (observe / validated prune)         |
-|   - Optional injected Harbor sandbox   | | 5. Benchmark & Thinking Dual-Mode Eval |
-|   - PatchExecutor (isolated worktree)  | |    (lm_eval / evalscope + vLLM server) |
-|                                        | | 6. Subprocess vLLM Throughput Probe    |
-+----------------------------------------+ +----------------------------------------+
+```mermaid
+flowchart LR
+    CLI["inc-quant CLI<br/>(cli.py)"] --> ENG["AutoQuantWorkflow<br/>(engine.py)"]
+    ENG --> INS["Model inspection<br/>(inspection.py)"]
+    ENG --> CAN["Candidate composition<br/>(candidates.py, recipe_catalog.py)"]
+    ENG --> SWP["Sweep executor<br/>(sweep.py)"]
+    SWP --> ARA["AutoRound adapter<br/>(backends/autoround.py)"]
+    SWP --> EXC["Export repair and audit<br/>(export_check.py, inspection.py)"]
+    SWP --> QDA["KL proxy scoring<br/>(qda.py, prune.py)"]
+    SWP --> EVL["Benchmark evaluation<br/>(benchmark_evaluator.py, thinking.py)"]
+    SWP --> PRF["Throughput probe<br/>(performance.py)"]
+    SWP --> GC["Checkpoint retention<br/>(gc.py)"]
+    ENG -. optional .-> ADV["Advisors and repair<br/>(advisor/, repair.py, patch.py)"]
+    ENG --> ART["ArtifactStore<br/>(artifacts.py, contracts.py)"]
 ```
 
-### Key Boundary Invariants
-
-1. **Single Control Plane:** `QuantWorkflowEngine` and `execute_sweep` are the sole execution controllers. Outer agents invoke `inc-quant` subcommands and respond to `pending_approval.json`; they do not construct ad-hoc quantization or benchmark shell loops.
-2. **Zero-Weight Control-Plane Import:** Importing `inc_auto_quant`, inspecting models, validating schemas, and freezing plans require only the Python standard library (`inc_core_required_at_import = false`). Heavy GPU dependencies (`torch`, `auto-round`, `vllm`, `lm_eval`, `evalscope`) are imported lazily or invoked in isolated subprocesses.
-3. **Immutable Evaluation Semantics:** Neither inner advisors nor self-healing actions can modify `tasks`, `driver`, `metrics`, `num_runs`, `temperature`, `top_p`, `max_tokens`, `tolerable_loss`, or `selection`. Any response attempting to alter those fields is rejected by domain validators (`validate_evaluation_advice`, `validate_repair_plan`).
-4. **Main-Tree Immutability:** Code patches (`apply_reviewed_patch`) are applied and tested exclusively inside temporary `git worktree` checkouts and injected into child processes via `PYTHONPATH` prefixing; the repository working tree is never modified.
-
----
-
-## 2. End-to-End Candidate Lifecycle and Self-Healing Loop
-
-```text
-  [Source Model]
-        |
-        v
-  inspect_autoround_model + inspect_model_details
-  (Header-only classification + <128 microscaling alignment guard)
-        |
-        +---> status == "needs_review"? --(yes)--> ArchitectureAdvisor
-        |                                          (Verified against real tensor_names)
-        v
-  compose_candidates + Funnel Sort + Freeze workflow_plan.json
-        |
-        v
-  Evaluate Baseline Once (Cached by source_fingerprint + evaluation_id + eval_args)
-        |
-        v
-  +================ PER-CANDIDATE STREAMING LOOP ================+
-  |                                                              |
-  |  1. Quantize (AutoRoundAdapter)                              |
-  |        |                                                     |
-  |        v                                                     |
-  |  2. Deterministic Export Repair (export_check.py)            |
-  |     - Restore stripped multimodal/nested config.json keys    |
-  |     - Fill missing gate_up_proj extra_config                 |
-  |     - Reconcile safetensors index metadata.total_size        |
-  |     - Copy missing chat_template.jinja                       |
-  |        |                                                     |
-  |        v                                                     |
-  |  3. Checkpoint & Scale Tensor Audit (inspection.py)          |
-  |     - Verify shard coverage, byte offsets, packed layer > 0  |
-  |     - Verify fused qkv_proj / gate_up_proj consistency       |
-  |     - Pure-Python F32/F16/BF16/F64 scale NaN/Inf/zero check  |
-  |        |                                                     |
-  |        v                                                     |
-  |  4. Optional QDA KL Proxy (qda.py / prune.py)                |
-  |     - Prune mode skips Step 5-6 for non-shortlisted models   |
-  |        |                                                     |
-  |        v                                                     |
-  |  5. Formal Benchmark Evaluation (benchmark_evaluator.py)     |
-  |     - Resolve thinking_mode (auto -> ("on","off") or ("on",))|
-  |     - Worst-mode relative loss gate -> GO / NO-GO            |
-  |        |                                                     |
-  |        v                                                     |
-  |  6. Optional Paired Throughput Probe (performance.py)        |
-  |     - Isolated subprocess offline vLLM LLM.generate          |
-  |        |                                                     |
-  |        v                                                     |
-  |  7. Streaming Checkpoint GC (gc.py)                          |
-  |     - Reclaim failed / NO-GO / dominated weight shards now   |
-  |     - Protect Pareto frontier when selection == "balanced"   |
-  |                                                              |
-  +==============================+===============================+
-                                 |
-      On stage exception --------+
-      (within RepairBudget)      |
-                                 v
-                  SelfHealAdvisor / heuristic_repair_plan
-                                 |
-          +----------------------+----------------------+
-          |                      |                      |
-          v                      v                      v
-  [Tier 1: Serving]      [Tier 2: Candidate]    [Tier 3: Worktree Patch]
-  adjust_serving_compat  adjust_candidate_config apply_reviewed_patch
-  Retry Step 4/5 in      GC broken weights &     Verify in git worktree ->
-  place (no requantize)  backtrack to Step 1     exit 20 -> PYTHONPATH overlay
-```
-
----
-
-## 3. Deterministic Cryptographic Identities
-
-Every artifact written by `ArtifactStore` uses canonical JSON serialization (UTF-8, sorted keys, compact `,`/`:` separators, ASCII escaping, trailing `\n`, non-finite floats rejected). Four distinct SHA-256 identities govern caching, resumption, and auditability:
-
-| Identity | Hashed Inputs | Excluded Volatile Inputs | Purpose |
-|---|---|---|---|
-| `candidate_id` | `<safe-name>--<config_sha256[:12]>` over normalized quantization semantics (`scheme`, `bits`, `group_size`, `sym`, `data_type`, `act_bits`, `act_data_type`, `alg_configs`, `recipe`, `layer_config`, `ignore_layers`, `iters`, `model_free`, `export_format`) | `output_dir`, `reloading`, `tokenizer` object instances, INC private `_` attributes | Deduplicates identical quantization configs and prevents silent parameter drops. |
-| `plan_id` | Source model fingerprint, ordered `candidates`, `evaluation_id`, `tolerable_loss`, `selection`, `budget`, `qda` policy | `output_dir`, `baseline_cache_dir`, `resume`, `retry_failed` | Verifies sweep-plan immutability across crash/approval `resume` calls. |
-| `execution_id` | Pinned runtime environment (`vllm` commit/version, image digest), `HardwareInfo` (`gpu_model`, `gpu_count`, `tensor_parallel_size`), `SoftwareInfo` (`auto_round_version`, `inc_adapter_version`) | Workspace paths, timestamps | Invalidates stale baselines if GPU topology, TP degree, or vLLM build changes. |
-| `request_sha256` / `action_sha256` | Canonical request envelope (for advisors) or canonical `RepairAction` payload | Invocation timestamps, temporary workspace paths | Binds advisor responses to exact requests and blocks duplicate repair loops. |
-
----
-
-## 4. Neural Compressor Core Integration Boundary
-
-`inc_auto_quant` integrates with `neural_compressor.torch` along a narrow, tested contract:
-
-1. **`neural_compressor.torch.quantization.AutoRoundConfig` (`neural_compressor/torch/quantization/config.py`):**
-   - Exposes `layer_config`, `ignore_layers`, `recipe`, `alg_configs`, `model_free`, and `reloading` in addition to standard scheme and calibration parameters (`bits`, `group_size`, `use_sym`, `dtype`, `act_bits`, `act_dtype`, `iters`, `nsamples`, `seqlen`, `export_format`).
-2. **`AutoRoundQuantizer` (`neural_compressor/torch/algorithms/autoround/autoround.py`):**
-   - `_build_autoround_init_kwargs` preserves `SignRoundConfig` on the legacy default path while passing explicit `alg_configs` (such as `["hadamard", "rtn"]`), routing `model_free=True` cleanly to `alg_configs="rtn"` without leaking `BaseConfig` private attributes, and supporting `ModelFreeCompressor` string model references when `reloading=False`.
-3. **Bidirectional Adapter (`inc_auto_quant.autoround_adapter`):**
-   - `to_inc_autoround_config` and `from_inc_autoround_config` translate losslessly between `inc_auto_quant` candidate dictionaries (`sym`, `data_type`, `act_data_type`, `low_cpu_mem_usage`) and `AutoRoundConfig` (`use_sym`, `dtype`, `act_dtype`, `use_layer_wise`), keeping `inc_auto_quant` importable in lightweight orchestrator environments where `torch` is not installed.
-
----
-
-## 5. Package Module Map
-
-| Module | Responsibility |
+| Component | Responsibility |
 |---|---|
-| `inc_auto_quant/contracts.py` | Canonical JSON serializer, SHA-256 helpers, `candidate_id`, `plan_id`, `execution_id`, `artifact_record`. |
-| `inc_auto_quant/artifacts.py` | Atomic `ArtifactStore`, `artifact_manifest.json` ledger, input-drift detection on resume. |
-| `inc_auto_quant/inspection.py` | Header-only local/remote safetensors inspection, module family classification, `<128` alignment risk detection, `audit_autoround_export`. |
-| `inc_auto_quant/export_check.py` | Deterministic post-export `config.json` / `index.json` / `gate_up_proj` / `chat_template.jinja` repair and pure-Python F32/F16/BF16/F64 scale tensor sanity checks. |
-| `inc_auto_quant/capabilities.py` | Live and declared AutoRound capability probing (`schemes`, `alg_configs`, `export_formats`, `model_free`). |
-| `inc_auto_quant/candidates.py` | Built-in scheme policies, algorithm recipes, alignment auto-protection, and `compose_candidates`. |
-| `inc_auto_quant/recipe_catalog.py` | Offline catalog of curated AutoRound recipe templates (`native_replay`, `semantic_port`, `reference_only`). |
-| `inc_auto_quant/autoround_adapter.py` | Direct `AutoRoundAdapter` execution, config fidelity recording (`quantization_run.json`), and `AutoRoundConfig` bidirectional conversion. |
-| `inc_auto_quant/qda.py`, `qda_cli.py`, `prune.py` | QDA reference/score contracts, deterministic shortlist selection, `CliQdaScorer` subprocess adapter, and validated prune execution. |
-| `inc_auto_quant/thinking.py` | `enable_thinking` template detection, mode resolution (`auto \| on \| off \| both`), per-driver argument injection, and dual-mode score aggregation. |
-| `inc_auto_quant/benchmark_evaluator.py` | `lm_eval`, `evalscope` (with single-server dual-mode reuse), `lm_eval_script`, and `evalscope_script` benchmark drivers. |
-| `inc_auto_quant/performance.py` | Isolated subprocess offline vLLM `LLM.generate` throughput probe, baseline caching, `speedup`, and `compression_ratio`. |
-| `inc_auto_quant/vllm_recipe.py` | Frozen `VllmRecipe` loader, runtime version pin checks, and safe `serve_args` mapping. |
-| `inc_auto_quant/gc.py` | Streaming and post-run checkpoint shard garbage collection (`gc_receipt.json`, `gc_summary.json`). |
-| `inc_auto_quant/advice.py`, `evaluation_advisor.py`, `repair.py`, `patch.py` | Hash-bound advisor contracts, domain validators, failure classifier, `RepairBudgetTracker`, heuristic repair rules, and `git worktree` `PatchExecutor`. |
-| `inc_auto_quant/advisor/*` | `StructuredAdvisor`, `AdvisorProfile`, `ArchitectureAdvisor`, `RuntimeEvalAdvisor`, `SelfHealAdvisor`, `DirectOpenAIAdvisor` (`http.py`), CLI adapters (`cli.py`), endpoint profiles (`endpoint.py`), ATIF v1.6 trajectories (`atif.py`), and optional Harbor adapter (`harbor.py`). |
-| `inc_auto_quant/sweep.py` | Core `plan_autoround_sweep`, `execute_sweep`, per-mode loss gating, Pareto-safe streaming GC, and `select_best`. |
-| `inc_auto_quant/engine.py` | Unified `QuantWorkflowEngine`, `QuantRunSpec`, preflight, `pending_approval.json` pause/resume, and 3-role advisor orchestration. |
-| `inc_auto_quant/cli.py` | `inc-quant` command-line interface (`inspect`, `plan`, `run`, `resume`, `status`, `gc`). |
+| `cli.py` | `inc-quant` subcommands: `inspect`, `audit`, `plan`, `run`, `resume`, `status`, `gc`. |
+| `engine.py` | `AutoQuantConfig` (the run specification), preflight, plan freezing, approval pause/resume, repair dispatch. `AutoQuantWorkflow` is the only entry point that executes a run. |
+| `sweep.py` | Per-candidate execution, baseline cache, accuracy gate, budget, selection, streaming checkpoint retention. |
+| `inspection.py` | Reads `config.json`, the safetensors index and the safetensors headers (locally or through HTTP range requests) without loading weights; classifies module families; audits an exported checkpoint. |
+| `candidates.py`, `recipe_catalog.py` | Built-in candidate presets per scheme and the catalog of curated AutoRound recipes. |
+| `backends/autoround.py` | Runs AutoRound for one candidate, records the effective arguments in `quantization_run.json`, converts to and from `neural_compressor.torch.quantization.AutoRoundConfig`. |
+| `export_check.py` | Deterministic fixes to an exported checkpoint (missing `config.json` keys, index `total_size`, `chat_template.jinja`) and a NaN/Inf/zero scan of scale tensors. |
+| `qda.py`, `qda_cli.py`, `prune.py` | KL-divergence proxy score against the source model, used to observe or to prune candidates before the full benchmark. |
+| `benchmark_evaluator.py`, `thinking.py` | `lm_eval` and `evalscope` drivers against a vLLM runtime; thinking-mode resolution and per-mode scoring. |
+| `performance.py` | Paired offline vLLM generation throughput for baseline and candidate, run in a subprocess. |
+| `gc.py` | Deletes candidate weight files according to `checkpoint_retention`, keeps all JSON. |
+| `advice.py`, `advisor/`, `evaluation_advisor.py`, `repair.py`, `patch.py` | Optional LLM advisors, their request/response validation, the failure classifier, the repair budget and the `git worktree` patch executor. Disabled by default. |
+| `artifacts.py`, `contracts.py` | Canonical JSON, SHA-256 identities, atomic writes and the per-directory `artifact_manifest.json`. |
+
+The package imports with the Python standard library only. `torch`,
+`auto-round`, `vllm`, `lm_eval` and `evalscope` are imported when a stage needs
+them, or run in subprocesses. `inspect`, `plan`, `status` and `audit`
+therefore work on a machine without a GPU.
+
+## 2. Run sequence
+
+### 2.1 `inc-quant plan`
+
+1. Load and validate `AutoQuantConfig`. Unknown top-level fields and non-boolean
+   flags are rejected.
+2. Inspect the source model (header-only) and write `inspection.json`.
+3. Compose the candidate list. Explicit `candidates` are used as given; otherwise
+   built-in presets are generated for `schemes`. `ignore_layers` is merged
+   into every candidate's `ignore_layers`.
+4. When `candidate_order` is `"scheme"`, sort candidates by scheme
+   (`MXFP8`, then `FP8`/`FP8_STATIC`, `W8A16`, `MXFP4`, `NVFP4`, `W4A16`, others),
+   then RTN before tuned, then recipe-derived before ad hoc, then input order.
+5. Run preflight (GPU count from `nvidia-smi`, `auto-round` and `vllm` installed,
+   free disk against an estimate, model reachable) and write `preflight.json`
+   and `env_lock.json`.
+6. Freeze `workflow_plan.json`, which carries `plan_id` and `execution_id` (§4).
+
+### 2.2 `inc-quant run`
+
+1. Re-read the frozen plan. If `preflight_strict` is true and preflight did not
+   pass, end with status `blocked`.
+2. For each permission the plan needs (`trust_remote_code`, a reviewed code
+   patch): under `approval_policy: gated`, write `pending_approval.json` and exit
+   with code 20; under `deny`, end with status `blocked`; under `auto`, continue.
+3. Evaluate the baseline once per evaluation protocol and cache it (§3.3).
+4. For each candidate, in plan order, run the stages in the table below. A
+   candidate's `result.json` is written after each stage, so `resume` restarts
+   at the first incomplete candidate.
+5. Select the winner (§3.4), write `sweep/sweep_report.json` and
+   `sweep/best_recipe.json`, apply the final retention policy, and write
+   `workflow_report.json`.
+
+| Stage | What happens | Output in `sweep/candidates/<id>/` |
+|---|---|---|
+| `quantize` | AutoRound with the candidate's arguments | `quantized/`, `quantization_run.json` |
+| `audit` | Export repair, then structure audit: shard coverage, byte offsets, at least one packed layer, consistent schemes across fused `qkv_proj`/`gate_up_proj`, scale-tensor scan | `export_repair.json` (when a repair was applied) |
+| `qda` | Optional KL proxy score; in `prune` mode only the shortlist continues | `qda/` |
+| `evaluate` | Benchmark per thinking mode, gate against the baseline; optional throughput probe | `eval/`, gate in `result.json` |
+| `close` | Record the final state; stream retention deletes weights the policy no longer needs | `result.json` |
+
+A candidate ends in one of `done`, `failed`, `deferred`, `skipped_budget` or
+`skipped_incompatible`.
+
+### 2.3 Failure handling
+
+When a stage raises, the engine classifies the error (for example
+`kv_cache_oom`, `vllm_block_alignment`) and, if `heuristic_repair` is true or
+a repair advisor is configured, proposes one repair action within
+`repair_budget`:
+
+| Action | Effect | Requires approval |
+|---|---|---|
+| `adjust_serving_compat` | Change serving arguments (memory utilization, max length, eager mode) and retry evaluation on the same checkpoint | no |
+| `adjust_candidate_config` | Change the candidate's quantization arguments, delete its weights and re-quantize | no |
+| `apply_reviewed_patch` | Apply a code patch in a temporary `git worktree`, test it there, and expose it to child processes through `PYTHONPATH` | yes |
+
+A repair action may not change the evaluation protocol: `tasks`, `driver`,
+metrics, `num_runs`, `temperature`, `top_p`, `max_tokens`, `tolerable_loss`
+and `selection` are rejected by `validate_repair_plan` and
+`validate_evaluation_advice`. The repository working tree is never modified.
+
+## 3. Evaluation rules
+
+### 3.1 Thinking modes
+
+`serving.thinking_mode` is `on`, `off`, `both` or `auto`. `auto` resolves to
+`on` and `off` when the chat template accepts `enable_thinking`, and to `on`
+otherwise. Baseline and candidate are evaluated in the same modes.
+
+### 3.2 Accuracy gate
+
+For each mode the relative loss is
+
+```text
+loss = (baseline - candidate) / |baseline|      (higher-is-better metrics)
+loss = (candidate - baseline) / |baseline|      (lower-is-better metrics)
+```
+
+When tasks mix both directions, the per-task losses are averaged. A mode passes
+when `loss <= tolerable_loss`. The candidate's gate is the worst mode:
+`PASS` only if every mode passes, `FAIL` if any mode fails. The gate is
+`INCONCLUSIVE` when baseline and candidate differ in metric names, sample
+counts or sample fingerprints, when the baseline score is zero, or when a mode
+is missing on either side. `tolerable_loss: null` disables the gate.
+
+### 3.3 Baseline cache
+
+The baseline is keyed by the model, the source fingerprint from inspection, the
+run-level `evaluation_id` and the candidate's `eval_args`. The run-level
+`evaluation_id` is the string given in `AutoQuantConfig`, or
+`<driver>:<task1-task2-…>:v1` when it is omitted. The key does **not** cover
+other benchmark or serving settings (`batch_size`, `max_model_len`,
+`generation_config`, `thinking_mode`, …). When several runs share
+`baseline_cache_dir` with different settings, give each setting its own
+`evaluation_id`. The cache lives in `<workdir>/baselines/` unless
+`baseline_cache_dir` points elsewhere.
+
+Each `EvaluationResult` also records an evaluator-level
+`details.evaluation_id`. It is a SHA-256 of the benchmark protocol
+(`BenchmarkEvalConfig` without `timeout_s`), the driver script digest and the
+runtime environment identity. Use it to check that two stored scores come from
+the same protocol and environment.
+
+### 3.4 Selection
+
+Only candidates in state `done`, with a complete checkpoint, a finite score and
+gate `PASS` (or no gate) are eligible.
+
+| `selection` | Winner |
+|---|---|
+| `accuracy` | Highest score (lowest for lower-is-better metrics); ties go to plan order |
+| `accuracy_then_throughput` | Highest score; among equal scores, highest throughput |
+| `throughput` | Highest throughput |
+| `balanced` | Highest `0.5 * normalized accuracy + 0.5 * normalized throughput` |
+
+The throughput-based modes require every compared candidate to have a positive
+throughput measured under the same protocol. Otherwise selection is
+`inconclusive` and no candidate is chosen.
+
+## 4. Identities
+
+All artifacts are serialized as canonical JSON (UTF-8, sorted keys, compact
+separators, ASCII escapes, trailing newline, non-finite numbers rejected).
+
+| Identity | Computed from | Used for |
+|---|---|---|
+| `candidate_id` | `<name>--` + first 12 hex digits of SHA-256 of the candidate config | Directory names; two candidates with the same config collide on purpose |
+| `plan_id` | SHA-256 of the frozen plan without execution-only fields (`output_dir`, `baseline_cache_dir`, `resume`, `retry_failed`, `checkpoint_retention`, `stop_on_first_pass`) | `resume` refuses a plan that changed |
+| `execution_id` | SHA-256 of the pinned runtime, hardware (GPU model, count, TP size) and software versions | Detects a changed environment between runs |
+| `evaluation_id` (run level) | Given in the spec, or `<driver>:<tasks>:v1` | Part of `plan_id` and of the baseline cache key |
+| `details.evaluation_id` (evaluator level) | SHA-256 of the benchmark protocol (excluding `timeout_s`), driver script and environment | Shows whether two stored scores are comparable |
+| `request_sha256`, `action_sha256` | Canonical advisor request or repair action | Binds advisor answers to requests; stops repeated identical repairs |
+
+Each directory that holds artifacts has an `artifact_manifest.json` with the
+path, SHA-256, size, producer and inputs of every file. On resume an artifact is
+reused only if its recorded inputs match.
+
+## 5. Workdir layout
+
+```text
+<workdir>/
+├── spec.json                   AutoQuantConfig as loaded
+├── inspection.json             header-only model inspection
+├── preflight.json, env_lock.json
+├── workflow_plan.json          frozen plan (plan_id, execution_id, candidates)
+├── approvals.json              approvals granted through `resume --approve`
+├── pending_approval.json       present while a run waits for approval (exit 20)
+├── workflow_report.json        final status, best candidate, unresolved issues
+├── artifact_manifest.json
+├── advisor/                    advisor outputs (e.g. evaluation_advice.json), when enabled
+├── invocations/                redacted advisor requests/responses, when enabled
+├── baselines/                  <key>.json per evaluation protocol; runs/<key>/ logs
+├── performance/baseline/       cached baseline throughput, when throughput is measured
+└── sweep/
+    ├── plan.json
+    ├── sweep_report.json       every candidate's state, gate, score; the selection
+    ├── best_recipe.json        the selected candidate's config and scores
+    ├── gc_summary.json
+    ├── qda/reference.json      KL reference, when QDA is enabled
+    ├── shortlist.json          QDA shortlist, in prune mode
+    └── candidates/<name>--<hash>/
+        ├── quantized/          checkpoint (weights deleted by retention unless kept)
+        ├── quantization_run.json
+        ├── export_repair.json  present when an export repair was applied
+        ├── gc_receipt.json     files deleted by retention, with sizes and SHA-256
+        ├── result.json
+        ├── attempt-<n>.json    one record per attempt
+        ├── qda/                KL score, when QDA is enabled
+        └── eval/               raw lm_eval / evalscope output and server logs
+```
+
+`workflow_report.json` `status` is `completed`, `paused_approval`, `blocked` or
+`failed`. Exit codes: 0 completed, 2 error or blocked, 20 waiting for
+approval; `inc-quant audit` returns 1 when the checkpoint fails the audit.
+
+## 6. Integration with Neural Compressor
+
+- `neural_compressor.torch.quantization.AutoRoundConfig` exposes
+  `layer_config`, `ignore_layers`, `recipe`, `alg_configs`, `model_free` and
+  `reloading` in addition to the scheme and calibration arguments.
+- `AutoRoundQuantizer._build_autoround_init_kwargs` passes explicit
+  `alg_configs` through, maps `model_free=True` to RTN, and keeps
+  `SignRoundConfig` as the default when neither is given.
+- `backends.autoround.to_inc_autoround_config` and
+  `from_inc_autoround_config` convert between a candidate config
+  (`sym`, `data_type`, `act_data_type`, `low_cpu_mem_usage`) and
+  `AutoRoundConfig` (`use_sym`, `dtype`, `act_dtype`, `use_layer_wise`)
+  without importing `torch`.
+
+The sweep itself calls AutoRound directly through `AutoRoundAdapter`. The
+`AutoRoundConfig` conversion lets a selected candidate be replayed through the
+standard Neural Compressor API.

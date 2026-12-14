@@ -18,35 +18,31 @@ from pathlib import Path
 
 import pytest
 from inc_auto_quant import (
+    AutoQuantConfig,
+    AutoQuantWorkflow,
+    Candidate,
+    EvaluationResult,
+    execute_sweep,
     EXIT_ERROR,
     EXIT_OK,
     EXIT_PENDING_APPROVAL,
-    AutoRoundCandidate,
-    DeclaredCapabilityProbe,
-    EvaluationResult,
-    HardwareInfo,
-    PreflightCheck,
+    inspect_autoround_model,
+    plan_sweep,
     PreflightReport,
     QdaPolicy,
-    QdaReference,
     QdaReferenceConfig,
-    QdaResult,
-    QuantizationResult,
-    QuantRunSpec,
-    QuantWorkflowEngine,
     ServingSpec,
-    SoftwareInfo,
-    SweepConfig,
     WorkflowError,
     WorkflowPermissions,
-    candidate_has_weights,
-    config_sha256,
-    execute_prune,
-    execute_sweep,
-    inspect_autoround_model,
-    plan_autoround_sweep,
-    sha256_bytes,
 )
+from inc_auto_quant.sweep import SweepConfig
+from inc_auto_quant.backends.autoround import QuantizationResult
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.contracts import config_sha256, sha256_bytes
+from inc_auto_quant.engine import HardwareInfo, PreflightCheck, SoftwareInfo
+from inc_auto_quant.gc import candidate_has_weights
+from inc_auto_quant.prune import execute_prune
+from inc_auto_quant.qda import QdaReference, QdaResult
 from inc_auto_quant.cli import main as cli_main
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -185,15 +181,15 @@ class FakeQdaScorer:
         )
 
 
-def test_funnel_order_and_qda_auto_bypass(tmp_path):
+def test_candidate_order_and_qda_auto_bypass(tmp_path):
     model_dir = write_checkpoint(tmp_path / "model")
     prompts = tmp_path / "prompts.jsonl"
     prompts.write_text('{"prompt":"hi"}\n')
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=str(tmp_path / "run"),
         schemes=("W4A16", "W8A16"),
-        protected_layers=("lm_head", "custom_gate"),
+        ignore_layers=("lm_head", "custom_gate"),
         qda=QdaPolicy(
             reference=QdaReferenceConfig(prompts=prompts),
             mode="prune",
@@ -201,7 +197,7 @@ def test_funnel_order_and_qda_auto_bypass(tmp_path):
             require_validation=False,
         ),
     )
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         spec.workdir,
         preflight_probe=FakePreflightProbe(),
         capability_probe=DeclaredCapabilityProbe(),
@@ -220,12 +216,12 @@ def test_funnel_order_and_qda_auto_bypass(tmp_path):
         assert {"lm_head", "custom_gate"}.issubset(ignore)
 
     # Since candidate count <= top_k (or if top_k >= count), verify auto-bypass when count <= top_k:
-    explicit_two = QuantRunSpec(
+    explicit_two = AutoQuantConfig(
         model=str(model_dir),
         workdir=str(tmp_path / "run2"),
         candidates=(
-            AutoRoundCandidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),
-            AutoRoundCandidate("c2", {"scheme": "W4A16", "export_format": "auto_round"}),
+            Candidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),
+            Candidate("c2", {"scheme": "W4A16", "export_format": "auto_round"}),
         ),
         qda=QdaPolicy(
             reference=QdaReferenceConfig(prompts=prompts),
@@ -234,7 +230,7 @@ def test_funnel_order_and_qda_auto_bypass(tmp_path):
             require_validation=False,
         ),
     )
-    plan2 = QuantWorkflowEngine(
+    plan2 = AutoQuantWorkflow(
         explicit_two.workdir,
         preflight_probe=FakePreflightProbe(),
         capability_probe=DeclaredCapabilityProbe(),
@@ -246,10 +242,10 @@ def test_funnel_order_and_qda_auto_bypass(tmp_path):
 def test_streaming_checkpoint_gc_bounds_live_weights_and_preserves_metadata(tmp_path):
     model_dir = write_checkpoint(tmp_path / "model")
     cands = [
-        AutoRoundCandidate("c1", {"scheme": "W8A16", "iters": 0, "model_free": True, "export_format": "auto_round"}),
-        AutoRoundCandidate("c2", {"scheme": "W8A16", "iters": 1, "model_free": False, "export_format": "auto_round"}),
-        AutoRoundCandidate("c3", {"scheme": "W4A16", "iters": 1, "model_free": False, "export_format": "auto_round"}),
-        AutoRoundCandidate("c4", {"scheme": "W4A16", "iters": 2, "model_free": False, "export_format": "auto_round"}),
+        Candidate("c1", {"scheme": "W8A16", "iters": 0, "model_free": True, "export_format": "auto_round"}),
+        Candidate("c2", {"scheme": "W8A16", "iters": 1, "model_free": False, "export_format": "auto_round"}),
+        Candidate("c3", {"scheme": "W4A16", "iters": 1, "model_free": False, "export_format": "auto_round"}),
+        Candidate("c4", {"scheme": "W4A16", "iters": 2, "model_free": False, "export_format": "auto_round"}),
     ]
     scores = {
         str(model_dir): 0.80,
@@ -271,7 +267,7 @@ def test_streaming_checkpoint_gc_bounds_live_weights_and_preserves_metadata(tmp_
         key = str(model_dir) if Path(target) == model_dir else Path(target).parent.name
         return eval_res(scores[key])
 
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         model_dir,
         cands,
         config=SweepConfig(
@@ -304,12 +300,12 @@ def test_streaming_checkpoint_gc_bounds_live_weights_and_preserves_metadata(tmp_
     assert gc_summary["reclaimed_bytes"] >= 3 * 1024
 
 
-def test_early_stop_on_go_halts_funnel_after_first_passing_candidate(tmp_path):
+def test_stop_on_first_pass_halts_after_first_passing_candidate(tmp_path):
     model_dir = write_checkpoint(tmp_path / "model")
     cands = [
-        AutoRoundCandidate("mild", {"scheme": "W8A16", "export_format": "auto_round"}),
-        AutoRoundCandidate("mid", {"scheme": "W4A16", "iters": 1, "export_format": "auto_round"}),
-        AutoRoundCandidate("heavy", {"scheme": "W4A16", "iters": 200, "export_format": "auto_round"}),
+        Candidate("mild", {"scheme": "W8A16", "export_format": "auto_round"}),
+        Candidate("mid", {"scheme": "W4A16", "iters": 1, "export_format": "auto_round"}),
+        Candidate("heavy", {"scheme": "W4A16", "iters": 200, "export_format": "auto_round"}),
     ]
     executor = FakeQuantizeExecutor()
 
@@ -319,14 +315,14 @@ def test_early_stop_on_go_halts_funnel_after_first_passing_candidate(tmp_path):
             return eval_res(0.80)
         return eval_res(0.795)
 
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         model_dir,
         cands,
         config=SweepConfig(
             output_dir=tmp_path / "sweep",
             evaluation_id="eval:v1",
             tolerable_loss=0.02,
-            early_stop_on_go=True,
+            stop_on_first_pass=True,
         ),
     )
     report = execute_sweep(plan, eval_fn=eval_fn, quantize_executor=executor)
@@ -341,10 +337,10 @@ def test_practical_zero_base_qda_prune_reclaims_pruned_weights_before_formal_eva
     prompts = tmp_path / "prompts.jsonl"
     prompts.write_text('{"prompt":"hello"}\n')
     cands = [
-        AutoRoundCandidate("anchor", {"scheme": "W8A16", "export_format": "auto_round"}),
-        AutoRoundCandidate("good", {"scheme": "W4A16", "iters": 1, "export_format": "auto_round"}),
-        AutoRoundCandidate("bad1", {"scheme": "W4A16", "iters": 2, "export_format": "auto_round"}),
-        AutoRoundCandidate("bad2", {"scheme": "W4A16", "iters": 3, "export_format": "auto_round"}),
+        Candidate("anchor", {"scheme": "W8A16", "export_format": "auto_round"}),
+        Candidate("good", {"scheme": "W4A16", "iters": 1, "export_format": "auto_round"}),
+        Candidate("bad1", {"scheme": "W4A16", "iters": 2, "export_format": "auto_round"}),
+        Candidate("bad2", {"scheme": "W4A16", "iters": 3, "export_format": "auto_round"}),
     ]
     qda_policy = QdaPolicy(
         reference=QdaReferenceConfig(prompts=prompts),
@@ -355,7 +351,7 @@ def test_practical_zero_base_qda_prune_reclaims_pruned_weights_before_formal_eva
         require_validation=False,
     )
     sweep_dir = tmp_path / "prune_sweep"
-    plan = plan_autoround_sweep(
+    plan = plan_sweep(
         model_dir,
         cands,
         config=SweepConfig(
@@ -398,12 +394,12 @@ def test_practical_zero_base_qda_prune_reclaims_pruned_weights_before_formal_eva
 def test_pending_approval_exit_20_and_cli_resume_and_gc(tmp_path, capsys):
     model_dir = write_checkpoint(tmp_path / "model")
     workdir = tmp_path / "workflow_run"
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=str(workdir),
         candidates=(
-            AutoRoundCandidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),
-            AutoRoundCandidate("c2", {"scheme": "W4A16", "export_format": "auto_round"}),
+            Candidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),
+            Candidate("c2", {"scheme": "W4A16", "export_format": "auto_round"}),
         ),
         evaluation_id="eval:v1",
         serving=ServingSpec(trust_remote_code=True),
@@ -419,7 +415,7 @@ def test_pending_approval_exit_20_and_cli_resume_and_gc(tmp_path, capsys):
             return eval_res(0.80)
         return eval_res(0.795)
 
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         workdir,
         preflight_probe=FakePreflightProbe(),
         capability_probe=DeclaredCapabilityProbe(),
@@ -463,10 +459,10 @@ def test_pending_approval_exit_20_and_cli_resume_and_gc(tmp_path, capsys):
 
     # CLI plan + reject approval path
     reject_workdir = tmp_path / "reject_run"
-    reject_spec = QuantRunSpec(
+    reject_spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=str(reject_workdir),
-        candidates=(AutoRoundCandidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),),
+        candidates=(Candidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),),
         evaluation_id="eval:v1",
         serving=ServingSpec(trust_remote_code=True),
         permissions=WorkflowPermissions(allow_trust_remote_code=False, approval_policy="gated"),
@@ -486,14 +482,14 @@ def test_pending_approval_exit_20_and_cli_resume_and_gc(tmp_path, capsys):
 
 def test_preflight_strict_controls_blocked_report(tmp_path):
     model_dir = write_checkpoint(tmp_path / "model")
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model=str(model_dir),
         workdir=str(tmp_path / "blocked"),
-        candidates=(AutoRoundCandidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),),
+        candidates=(Candidate("c1", {"scheme": "W8A16", "export_format": "auto_round"}),),
         evaluation_id="eval:v1",
         preflight_strict=True,
     )
-    engine = QuantWorkflowEngine(
+    engine = AutoQuantWorkflow(
         spec.workdir,
         preflight_probe=FakePreflightProbe(status="failed"),
         capability_probe=DeclaredCapabilityProbe(),
@@ -503,3 +499,73 @@ def test_preflight_strict_controls_blocked_report(tmp_path):
     assert blocked.exit_code == EXIT_ERROR
     assert blocked.unresolved and blocked.unresolved[0].category == "preflight"
     assert cli_main(["inspect", "--model", str(tmp_path / "missing")]) == EXIT_ERROR
+
+
+def test_quant_run_spec_rejects_unknown_fields_and_non_boolean_flags(tmp_path):
+    base = {"model": "m", "workdir": str(tmp_path / "w"), "schemes": ["W8A16"]}
+    assert AutoQuantConfig.from_dict(base).tolerable_loss == 0.02
+    with pytest.raises(WorkflowError, match="unknown AutoQuantConfig field.*tolerable_losss"):
+        AutoQuantConfig.from_dict({**base, "tolerable_losss": 0.005})
+    with pytest.raises(WorkflowError, match="stop_on_first_pass.*boolean"):
+        AutoQuantConfig.from_dict({**base, "stop_on_first_pass": "false"})
+    with pytest.raises(WorkflowError, match="candidate_order"):
+        AutoQuantConfig.from_dict({**base, "candidate_order": "random"})
+    # A spec written by to_dict() must load back unchanged (workflow_plan.json path).
+    spec = AutoQuantConfig.from_dict({**base, "stop_on_first_pass": True, "heuristic_repair": True})
+    assert AutoQuantConfig.from_dict(spec.to_dict()) == spec
+
+
+def test_schema_version_1_config_keys_load_with_deprecation_warning(tmp_path):
+    base = {"model": "m", "workdir": str(tmp_path / "w"), "schemes": ["W8A16"], "schema_version": 1}
+    legacy = {
+        **base,
+        "protected_layers": ["lm_head"],
+        "early_stop_on_go": True,
+        "heuristic_self_heal": True,
+        "funnel_order": False,
+        "budget": {"max_candidates": 3},
+    }
+    with pytest.warns(DeprecationWarning) as caught:
+        spec = AutoQuantConfig.from_dict(legacy)
+    assert len(caught) == 5
+    assert spec.ignore_layers == ("lm_head",)
+    assert spec.stop_on_first_pass and spec.heuristic_repair
+    assert spec.candidate_order == "input"
+    assert spec.budget.max_trials == 3
+    assert spec.schema_version == 2 and spec.to_dict()["schema_version"] == 2
+    with pytest.raises(WorkflowError, match="ignore_layers"):
+        AutoQuantConfig.from_dict({**base, "protected_layers": ["a"], "ignore_layers": ["b"]})
+    with pytest.raises(WorkflowError, match="schema_version"):
+        AutoQuantConfig.from_dict({**base, "schema_version": 3})
+
+
+def test_benchmark_timeout_is_an_execution_limit_not_protocol_identity():
+    from inc_auto_quant.benchmark_evaluator import BenchmarkEvalConfig
+
+    plain = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa",))
+    limited = BenchmarkEvalConfig.from_dict({**plain.to_dict(), "timeout_s": 1800})
+    assert "timeout_s" not in plain.to_dict()
+    assert limited.timeout_s == 1800 and limited.to_dict()["timeout_s"] == 1800
+    assert limited.protocol_dict() == plain.protocol_dict()
+    with pytest.raises(Exception, match="timeout_s"):
+        BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa",), timeout_s=0)
+
+
+def test_cli_version_and_audit_exit_codes(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.startswith("inc-quant ")
+
+    checkpoint = write_checkpoint(tmp_path / "ckpt")
+    report_path = tmp_path / "audit.json"
+    assert cli_main(["audit", "--checkpoint", str(checkpoint), "--output", str(report_path)]) == EXIT_OK
+    report = json.loads(report_path.read_text())
+    assert report["status"] == "passed" and report["issues"] == []
+    assert report["checkpoint"] == str(checkpoint.resolve())
+
+    capsys.readouterr()
+    (checkpoint / "model.safetensors").unlink()
+    assert cli_main(["audit", "--checkpoint", str(checkpoint)]) == 1
+    failed = json.loads(capsys.readouterr().out)
+    assert failed["status"] == "failed" and failed["issues"]

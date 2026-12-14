@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "status", "plan_id", "coverage", "candidates", "selection"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "const": 2},
     "status": {"type": "string", "enum": ["completed", "failed"]},
     "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
     "coverage": {"type": "string", "enum": ["full", "shortlisted"]},

@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
+from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.benchmark_evaluator import BenchmarkEvalConfig
 from inc_auto_quant.contracts import config_sha256
 from inc_auto_quant.vllm_recipe import VllmRecipe
@@ -135,7 +136,9 @@ class EvaluationNeedsReview:
         }
 
 
-class BenchmarkEvaluationAdvisor(Protocol):
+class EvaluationAdvisor(Protocol):
+    """Evaluation role: propose vLLM serving and runtime arguments for a failed evaluation."""
+
     def propose(self, request: EvaluationAdviceRequest) -> EvaluationAdvice | EvaluationNeedsReview: ...
 
 
@@ -197,3 +200,12 @@ def validate_evaluation_advice(
         config_sha256(advice.to_dict())
     except (TypeError, ValueError) as exc:
         raise EvaluationAdviceError(f"evaluation advice is not deterministic JSON: {exc}") from exc
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "BenchmarkEvaluationAdvisor": "EvaluationAdvisor",
+    },
+    globals(),
+)

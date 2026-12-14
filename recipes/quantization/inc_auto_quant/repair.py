@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field, replace
+from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping, Protocol, Sequence
 
@@ -104,6 +105,99 @@ def _extract_suspected_layers(message: str) -> list[str]:
 
 class RepairError(ValueError):
     pass
+
+
+class FailureKind(str, Enum):
+    """Category of a stage or run failure; the value is what reports store as ``category``."""
+
+    ENVIRONMENT_MISSING = "environment_missing"
+    RESOURCE_EXHAUSTED = "resource_exhausted"
+    QUANT_CONFIG = "quant_config"
+    MODEL_UNSUPPORTED = "model_unsupported"
+    RUNTIME_KERNEL = "runtime_kernel"
+    EVALUATION_PROTOCOL = "evaluation_protocol"
+    UNKNOWN = "unknown"
+    # Run-level outcomes recorded as unresolved issues.
+    PREFLIGHT = "preflight"
+    APPROVAL_DENIED = "approval_denied"
+    APPROVAL_REJECTED = "approval_rejected"
+    REPAIR_BUDGET = "repair_budget"
+
+
+class FailureHandling(str, Enum):
+    """What the workflow does with a failure of a given kind."""
+
+    #: Try bounded automatic repairs, then retry the failed stage.
+    RETRY = "retry"
+    #: Needs a person: pause for a decision (approval policy ``gated``) before retrying.
+    ASK = "ask"
+    #: No repair: the candidate or run fails and the reason is reported.
+    FAIL = "fail"
+
+
+@dataclass(frozen=True)
+class FailurePolicy:
+    handling: FailureHandling
+    #: Repair actions an advisor or the heuristic planner may propose for this kind.
+    repair_actions: frozenset[str]
+
+
+_DECIDE = frozenset({"request_user_decision", "stop"})
+#: The single table that decides how each failure kind is handled.
+FAILURE_POLICIES: dict[FailureKind, FailurePolicy] = {
+    FailureKind.ENVIRONMENT_MISSING: FailurePolicy(FailureHandling.ASK, _DECIDE | {"retry_failed_operation"}),
+    FailureKind.RESOURCE_EXHAUSTED: FailurePolicy(
+        FailureHandling.RETRY,
+        _DECIDE
+        | {
+            "adjust_evaluation_resources",
+            "adjust_serving_compat",
+            "adjust_candidate_config",
+            "retry_failed_operation",
+        },
+    ),
+    FailureKind.QUANT_CONFIG: FailurePolicy(FailureHandling.RETRY, _DECIDE | {"adjust_candidate_config"}),
+    FailureKind.MODEL_UNSUPPORTED: FailurePolicy(
+        FailureHandling.ASK, _DECIDE | {"adjust_serving_compat", "apply_reviewed_patch"}
+    ),
+    FailureKind.RUNTIME_KERNEL: FailurePolicy(
+        FailureHandling.RETRY,
+        _DECIDE | {"adjust_serving_compat", "retry_failed_operation", "apply_reviewed_patch"},
+    ),
+    # Changing tasks, metrics or sample counts would make the baseline incomparable.
+    FailureKind.EVALUATION_PROTOCOL: FailurePolicy(FailureHandling.FAIL, frozenset()),
+    FailureKind.UNKNOWN: FailurePolicy(
+        FailureHandling.ASK, _DECIDE | {"retry_failed_operation", "apply_reviewed_patch"}
+    ),
+    FailureKind.PREFLIGHT: FailurePolicy(FailureHandling.FAIL, frozenset()),
+    FailureKind.APPROVAL_DENIED: FailurePolicy(FailureHandling.FAIL, frozenset()),
+    FailureKind.APPROVAL_REJECTED: FailurePolicy(FailureHandling.FAIL, frozenset()),
+    FailureKind.REPAIR_BUDGET: FailurePolicy(FailureHandling.FAIL, frozenset()),
+}
+
+
+def failure_policy(category: str | FailureKind) -> FailurePolicy:
+    """Policy for a diagnosis category; unknown strings are handled as ``FailureKind.UNKNOWN``."""
+    try:
+        return FAILURE_POLICIES[FailureKind(category)]
+    except ValueError:
+        return FAILURE_POLICIES[FailureKind.UNKNOWN]
+
+
+class RepairOutcomeKind(str, Enum):
+    """Result of one repair attempt, recorded in the repair tracker."""
+
+    STOPPED = "stopped"
+    RETRY_STAGE = "retry_stage"
+    APPLIED = "applied"
+    REQUANTIZE_CANDIDATE = "requantize_candidate"
+    AWAITING_APPROVAL = "awaiting_approval"
+    USER_APPROVED_RETRY = "user_approved_retry"
+    PATCH_VERIFY_FAILED = "patch_verify_failed"
+    PATCH_MATERIALIZED = "patch_materialized"
+    NOT_REPAIRABLE = "not_repairable"
+    #: Advice contradicted measured evidence (e.g. named layers absent from the model).
+    REJECTED_BY_EVIDENCE = "rejected_by_evidence"
 
 
 @dataclass(frozen=True)
@@ -333,6 +427,8 @@ class RepairPlan:
 
 
 class RepairAdvisor(Protocol):
+    """Repair role: choose one bounded repair action for a classified stage failure."""
+
     def propose(self, request: RepairAdviceRequest) -> RepairPlan: ...
 
 
@@ -364,7 +460,12 @@ def classify_failure(
     route = "unknown"
     subtype = ""
     if any(token in text for token in ("modulenotfounderror", "no module named", "command not found")):
-        category, retry, route, subtype = "environment_missing", "operation", "eval_infra", "missing_dependency"
+        category, retry, route, subtype = (
+            FailureKind.ENVIRONMENT_MISSING,
+            "operation",
+            "eval_infra",
+            "missing_dependency",
+        )
     elif any(
         token in text
         for token in (
@@ -375,7 +476,7 @@ def classify_failure(
             "kv cache",
         )
     ):
-        category, retry, route, subtype = "resource_exhausted", "candidate", "eval_infra", "kv_cache_oom"
+        category, retry, route, subtype = FailureKind.RESOURCE_EXHAUSTED, "candidate", "eval_infra", "kv_cache_oom"
     elif any(
         token in text
         for token in (
@@ -387,10 +488,15 @@ def classify_failure(
             "scale shape",
         )
     ) or (suspected_layers and any(token in text for token in ("shape", "align", "dimension"))):
-        category, retry, route, subtype = "quant_config", "candidate", "candidate_defect", "vllm_block_alignment"
+        category, retry, route, subtype = (
+            FailureKind.QUANT_CONFIG,
+            "candidate",
+            "candidate_defect",
+            "vllm_block_alignment",
+        )
     elif "trust_remote_code" in text:
         category, retry, route, subtype = (
-            "model_unsupported",
+            FailureKind.MODEL_UNSUPPORTED,
             "execution",
             "checkpoint_compat",
             "trust_remote_code_required",
@@ -414,16 +520,16 @@ def classify_failure(
             if any(tok in text for tok in ("torch._dynamo", "inductor", "cudagraph"))
             else "vllm_runtime"
         )
-        category, retry, route = "runtime_kernel", "execution", "checkpoint_compat"
+        category, retry, route = FailureKind.RUNTIME_KERNEL, "execution", "checkpoint_compat"
     elif any(token in text for token in ("task", "metric", "sample count", "evaluation id")):
-        category, retry, route = "evaluation_protocol", "plan", "unknown"
+        category, retry, route = FailureKind.EVALUATION_PROTOCOL, "plan", "unknown"
     elif any(token in text for token in ("config", "scheme", "layer_config", "quantization")):
-        category, retry, route = "quant_config", "plan", "candidate_defect"
+        category, retry, route = FailureKind.QUANT_CONFIG, "plan", "candidate_defect"
     else:
-        category, retry, route = "unknown", "none", "unknown"
+        category, retry, route = FailureKind.UNKNOWN, "none", "unknown"
     normalized = re.sub(r"0x[0-9a-f]+|\d+", "#", message.strip().lower())
     signature = config_sha256(
-        {"category": category, "phase": phase, "candidate_id": candidate_id, "message": normalized}
+        {"category": category.value, "phase": phase, "candidate_id": candidate_id, "message": normalized}
     )
     log_hash = ""
     if log_path is not None and Path(log_path).is_file():
@@ -437,7 +543,7 @@ def classify_failure(
         evidence["suspected_layers"] = suspected_layers
     return FailureDiagnosis(
         signature=signature,
-        category=category,
+        category=category.value,
         phase=phase,
         candidate_id=candidate_id,
         evidence=evidence,
@@ -682,7 +788,7 @@ class RepairBudgetTracker:
         environment_changed: bool = False,
         code_changed: bool = False,
         action: RepairAction | None = None,
-        outcome: str | None = None,
+        outcome: RepairOutcomeKind | str | None = None,
     ) -> None:
         self.by_signature[signature] = self.by_signature.get(signature, 0) + 1
         self.total += 1
@@ -696,14 +802,14 @@ class RepairBudgetTracker:
                     "kind": action.kind,
                     "reason": action.reason,
                     "action_sha256": action.action_sha256,
-                    "outcome": outcome or ("progressed" if progressed else "failed"),
+                    "outcome": str(getattr(outcome, "value", outcome) or ("progressed" if progressed else "failed")),
                 }
             )
 
     def unresolved(self, signature: str) -> UnresolvedIssue:
         return UnresolvedIssue(
             signature=signature,
-            category="repair_budget",
+            category=FailureKind.REPAIR_BUDGET.value,
             reason="repair budget exhausted",
             blocking=True,
         )
@@ -713,15 +819,15 @@ def apply_candidate_config_changes(
     candidate: Any,
     changes: Mapping[str, Any],
     *,
-    protected_layers: Sequence[str] = (),
+    ignore_layers: Sequence[str] = (),
 ) -> Any:
-    """Apply bounded Tier-1 candidate config adjustments while preserving scheme & protected layers."""
+    """Apply bounded candidate-config changes; the scheme and the run's ``ignore_layers`` are kept."""
     updated_cfg = dict(candidate.config)
     locked_scheme = updated_cfg.get("scheme")
     if "add_ignore_layers" in changes:
         existing_raw = str(updated_cfg.get("ignore_layers") or "")
         existing = [item.strip() for item in existing_raw.split(",") if item.strip()]
-        for prot in protected_layers:
+        for prot in ignore_layers:
             if prot and prot not in existing:
                 existing.append(prot)
         for added in changes["add_ignore_layers"]:

@@ -15,7 +15,8 @@
 import json
 from pathlib import Path
 
-from inc_auto_quant import CliQdaScorer, QdaReferenceConfig
+from inc_auto_quant import QdaReferenceConfig
+from inc_auto_quant.qda_cli import CliQdaScorer
 
 
 def executable(path, text):

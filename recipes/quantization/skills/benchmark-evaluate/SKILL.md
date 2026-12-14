@@ -1,14 +1,14 @@
 ---
 name: benchmark-evaluate
 description: >
-  Plan and execute formal accuracy evaluation (including Thinking dual-mode) for a
+  Plan and execute formal accuracy evaluation (including both thinking modes) for a
   source model or quantized checkpoint using lm_eval or evalscope, frozen vLLM
   recipes, and SHA-256-verified raw JSON evidence.
 ---
 
 # Benchmark Evaluate
 
-This skill configures and verifies formal benchmark execution through `inc_auto_quant.benchmark_evaluator`. Never reimplement benchmark harnesses or assemble ad-hoc shell pipelines outside `make_benchmark_eval_fn` / `QuantWorkflowEngine`.
+This skill configures and verifies formal benchmark execution through `inc_auto_quant.benchmark_evaluator`. Never reimplement benchmark harnesses or assemble ad-hoc shell pipelines outside `make_benchmark_eval_fn` / `AutoQuantWorkflow`.
 
 ## Inputs
 
@@ -25,7 +25,7 @@ Written under the evaluation directory:
 - `evaluation_plan.json` and `vllm_recipe.json` (when a recipe is frozen)
 - `evaluation_identity.json`
 - Raw `lm_eval` (`results_*.json`) or `evalscope` report JSONs plus server/runner logs
-- Normalized `EvaluationResult` (per-task scores, sample counts, raw SHA-256 hashes, and `details["thinking_modes"]` when dual-mode is active)
+- Normalized `EvaluationResult` (per-task scores, sample counts, raw SHA-256 hashes, and `details["thinking_modes"]` when both thinking modes are evaluated)
 
 ## Workflow
 
@@ -38,10 +38,10 @@ Written under the evaluation directory:
    - Recipe serving defaults.
 4. Validate via `match_recipe` and `resolve_recipe`. Unsupported or unsafe serving arguments (`api_key`, `ssl_keyfile`, `middleware`) must fail closed, never silently drop.
 5. Keep `driver`, `tasks`, `num_runs`, `temperature`, `top_p`, and `max_tokens` locked across baseline and all candidates.
-6. Optional: invoke `RuntimeEvalAdvisor` (`EvaluationAdviceRequest`) when custom runtime flags are needed. Validate responses with `validate_evaluation_advice` before execution.
+6. Optional: invoke `AgentEvaluationAdvisor` (`EvaluationAdviceRequest`) when custom runtime flags are needed. Validate responses with `validate_evaluation_advice` before execution.
 7. Execute via `make_benchmark_eval_fn(config, evaluation_plan=...)`. When `driver="evalscope"` evaluates `("on", "off")`, reuse a single managed vLLM OpenAI server across both passes.
-8. Verify required tasks, metrics, sample counts, and raw JSON hashes. On dual-mode runs, verify that both `thinking=on` and `thinking=off` independently satisfy `tolerable_loss`.
-9. If vLLM serving or benchmark execution raises an error, return the structured failure to `QuantWorkflowEngine` / `SelfHealAdvisor` rather than relaxing tasks, metrics, or gates.
+8. Verify required tasks, metrics, sample counts, and raw JSON hashes. When both thinking modes are evaluated, verify that both `thinking=on` and `thinking=off` independently satisfy `tolerable_loss`.
+9. If vLLM serving or benchmark execution raises an error, return the structured failure to `AutoQuantWorkflow` / `AgentRepairAdvisor` rather than relaxing tasks, metrics, or gates.
 
 ## API Example
 

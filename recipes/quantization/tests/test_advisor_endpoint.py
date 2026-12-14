@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import AdvisorError, CliEndpointProfile, EnvironmentHandle
+from inc_auto_quant.advisor import AdvisorError, CliEndpointProfile, EnvironmentHandle
 
 
 def profile(backend="copilot_cli", **overrides):

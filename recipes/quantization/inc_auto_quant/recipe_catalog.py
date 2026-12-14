@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from inc_auto_quant.candidates import (
-    AlgorithmPolicy,
-    AutoRoundCandidate,
+    AlgorithmPreset,
+    Candidate,
     CandidateBuildReport,
-    SchemePolicy,
+    SchemePreset,
     build_algorithm_candidates,
     build_scheme_candidates,
     compose_candidates,
@@ -134,18 +134,18 @@ class RecipeTemplate:
             raise RecipeCatalogError(f"unsupported equivalence: {self.equivalence!r}")
         if self.equivalence == "native_replay" and self.origin.producer != self.producer:
             raise RecipeCatalogError("native_replay requires the origin producer to match the template producer")
-        self.to_scheme_policy()
-        self.to_algorithm_policy()
+        self.to_scheme_preset()
+        self.to_algorithm_preset()
 
     @property
     def executable(self) -> bool:
         return self.equivalence in {"native_replay", "semantic_port"} and self.producer == "auto-round"
 
-    def to_scheme_policy(self) -> SchemePolicy:
+    def to_scheme_preset(self) -> SchemePreset:
         data = self.scheme_policy
         if not isinstance(data, dict) or not data.get("name") or not data.get("scheme"):
             raise RecipeCatalogError("scheme_policy requires name and scheme")
-        return SchemePolicy(
+        return SchemePreset(
             name=data["name"],
             scheme=data["scheme"],
             layer_schemes=data.get("layer_schemes", {}),
@@ -157,13 +157,13 @@ class RecipeTemplate:
             description=data.get("description", self.description),
         )
 
-    def to_algorithm_policy(self) -> AlgorithmPolicy:
+    def to_algorithm_preset(self) -> AlgorithmPreset:
         data = self.algorithm_policy
         if not isinstance(data, dict) or not data.get("name"):
             raise RecipeCatalogError("algorithm_policy requires name")
         if not data.get("recipe") and not data.get("alg_configs"):
             raise RecipeCatalogError("algorithm_policy requires recipe or alg_configs")
-        return AlgorithmPolicy(
+        return AlgorithmPreset(
             name=data["name"],
             recipe=data.get("recipe"),
             alg_configs=tuple(data.get("alg_configs", ())),
@@ -315,15 +315,15 @@ class RecipeCatalog:
         producer: str = "auto-round",
         probe: CapabilityProbe | None = None,
         report: CandidateBuildReport | None = None,
-    ) -> list[AutoRoundCandidate]:
+    ) -> list[Candidate]:
         probe = probe or default_capability_probe()
         report = report or CandidateBuildReport()
         candidates = []
         for template in self.for_model(analysis, producer=producer, executable_only=True, probe=probe):
             scheme = build_scheme_candidates(
-                analysis, policies=[template.to_scheme_policy()], probe=probe, report=report
+                analysis, policies=[template.to_scheme_preset()], probe=probe, report=report
             )
-            algorithm = build_algorithm_candidates(recipes=[template.to_algorithm_policy()], probe=probe, report=report)
+            algorithm = build_algorithm_candidates(recipes=[template.to_algorithm_preset()], probe=probe, report=report)
             if not scheme or not algorithm:
                 continue
             composed = compose_candidates(

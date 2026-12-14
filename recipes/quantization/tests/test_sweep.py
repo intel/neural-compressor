@@ -21,26 +21,21 @@ from pathlib import Path
 import pytest
 from inc_auto_quant import (
     ArtifactStore,
-    AutoRoundCandidate,
-    AutoRoundQuantizeExecutor,
+    Candidate,
     EvaluationResult,
-    QdaPolicy,
-    QdaReference,
-    QdaReferenceConfig,
-    QdaResult,
-    QuantizationResult,
-    SweepBudget,
-    SweepConfig,
-    SweepPlanError,
-    SweepResumeError,
-    autoround_sweep,
-    config_sha256,
     execute_sweep,
     inspect_autoround_model,
-    plan_autoround_sweep,
+    plan_sweep,
+    QdaPolicy,
+    QdaReferenceConfig,
     select_best,
-    sha256_bytes,
+    SweepBudget,
 )
+from inc_auto_quant.sweep import SweepConfig
+from inc_auto_quant.backends.autoround import QuantizationResult
+from inc_auto_quant.contracts import config_sha256, sha256_bytes
+from inc_auto_quant.qda import QdaReference, QdaResult
+from inc_auto_quant.sweep import autoround_sweep, AutoRoundQuantizeExecutor, SweepPlanError, SweepResumeError
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
@@ -86,8 +81,8 @@ def write_checkpoint(root):
 
 def candidates():
     return [
-        AutoRoundCandidate("w4a16", {"scheme": "W4A16", "model_free": False, "export_format": "auto_round"}),
-        AutoRoundCandidate("w8a16", {"scheme": "W8A16", "model_free": False, "export_format": "auto_round"}),
+        Candidate("w4a16", {"scheme": "W4A16", "model_free": False, "export_format": "auto_round"}),
+        Candidate("w8a16", {"scheme": "W8A16", "model_free": False, "export_format": "auto_round"}),
     ]
 
 
@@ -222,7 +217,7 @@ def make_plan(tmp_path, selected_candidates=None, **config_kwargs):
         evaluation_id=config_kwargs.pop("evaluation_id", "test-eval-v1"),
         **config_kwargs,
     )
-    plan = plan_autoround_sweep(str(model), selected_candidates, config=config, analysis=analysis)
+    plan = plan_sweep(str(model), selected_candidates, config=config, analysis=analysis)
     return plan, analysis
 
 
@@ -231,7 +226,7 @@ def test_plan_is_deterministic_and_does_not_create_output(tmp_path):
     assert len(plan.plan_id) == 64
     assert len(plan.candidates) == 2
     assert not (tmp_path / "sweep").exists()
-    again = plan_autoround_sweep(
+    again = plan_sweep(
         plan.model,
         plan.candidates,
         config=plan.config,
@@ -244,14 +239,14 @@ def test_plan_deduplicates_configs_and_rejects_name_conflict(tmp_path):
     model = write_checkpoint(tmp_path / "model")
     analysis = inspect_autoround_model(str(model))
     config = SweepConfig(output_dir=tmp_path / "sweep", evaluation_id="test")
-    first = AutoRoundCandidate("one", {"scheme": "W4A16"})
-    second = AutoRoundCandidate("two", {"scheme": "W4A16"})
-    plan = plan_autoround_sweep(str(model), [first, second], config=config, analysis=analysis)
+    first = Candidate("one", {"scheme": "W4A16"})
+    second = Candidate("two", {"scheme": "W4A16"})
+    plan = plan_sweep(str(model), [first, second], config=config, analysis=analysis)
     assert len(plan.candidates) == 1
     with pytest.raises(SweepPlanError, match="different configs"):
-        plan_autoround_sweep(
+        plan_sweep(
             str(model),
-            [AutoRoundCandidate("same", {"scheme": "W4A16"}), AutoRoundCandidate("same", {"scheme": "W8A16"})],
+            [Candidate("same", {"scheme": "W4A16"}), Candidate("same", {"scheme": "W8A16"})],
             config=config,
             analysis=analysis,
         )
@@ -261,7 +256,7 @@ def test_plan_rejects_analysis_drift(tmp_path):
     plan, analysis = make_plan(tmp_path)
     drifted = replace(analysis, source_fingerprint="0" * 64)
     with pytest.raises(SweepPlanError, match="fingerprint"):
-        plan_autoround_sweep(plan.model, plan.candidates, config=plan.config, analysis=drifted)
+        plan_sweep(plan.model, plan.candidates, config=plan.config, analysis=drifted)
 
 
 def test_baseline_is_evaluated_once_and_candidates_are_selected(tmp_path):
@@ -325,7 +320,7 @@ def test_resume_skips_done_candidates(tmp_path):
 def test_resume_rejects_plan_drift(tmp_path):
     plan, _ = make_plan(tmp_path)
     execute_sweep(plan, eval_fn=FakeEval({"w4a16": 0.81, "w8a16": 0.79}), quantize_executor=FakeExecutor())
-    changed = plan_autoround_sweep(
+    changed = plan_sweep(
         plan.model,
         plan.candidates,
         config=replace(plan.config, evaluation_id="other-eval", resume=True),
@@ -360,8 +355,8 @@ def test_budget_marks_remaining_candidates_skipped(tmp_path):
 
     plan, _ = make_plan(
         tmp_path,
-        selected_candidates=candidates() + [AutoRoundCandidate("extra", {"scheme": "MXFP4"})],
-        budget=SweepBudget(max_candidates=1),
+        selected_candidates=candidates() + [Candidate("extra", {"scheme": "MXFP4"})],
+        budget=SweepBudget(max_trials=1),
     )
     report = execute_sweep(
         plan,
@@ -377,7 +372,7 @@ def test_no_gain_patience_stops_sweep(tmp_path):
 
     plan, _ = make_plan(
         tmp_path,
-        selected_candidates=candidates() + [AutoRoundCandidate("extra", {"scheme": "MXFP4"})],
+        selected_candidates=candidates() + [Candidate("extra", {"scheme": "MXFP4"})],
         budget=SweepBudget(min_gain=0, no_gain_patience=1),
     )
     report = execute_sweep(
@@ -435,9 +430,9 @@ def test_tolerable_loss_none_is_ungated_and_skips_baseline_eval(tmp_path):
 
 def test_lower_is_better_perplexity_gating_selection_and_patience(tmp_path):
     cand_list = [
-        AutoRoundCandidate("ppl_mid", {"scheme": "W8A16"}),
-        AutoRoundCandidate("ppl_best", {"scheme": "MXFP8"}),
-        AutoRoundCandidate("ppl_bad", {"scheme": "W4A16"}),
+        Candidate("ppl_mid", {"scheme": "W8A16"}),
+        Candidate("ppl_best", {"scheme": "MXFP8"}),
+        Candidate("ppl_bad", {"scheme": "W4A16"}),
     ]
     plan, _ = make_plan(
         tmp_path,
@@ -469,18 +464,18 @@ def test_lower_is_better_perplexity_gating_selection_and_patience(tmp_path):
 
     report = execute_sweep(plan, eval_fn=PerplexityEval(), quantize_executor=FakeExecutor())
     by_id = {r.candidate_id: r for r in report.candidates}
-    assert by_id[cand_list[0].candidate_id].gate == "GO"
-    assert by_id[cand_list[1].candidate_id].gate == "GO"
-    assert by_id[cand_list[2].candidate_id].gate == "NO-GO"
+    assert by_id[cand_list[0].candidate_id].gate == "PASS"
+    assert by_id[cand_list[1].candidate_id].gate == "PASS"
+    assert by_id[cand_list[2].candidate_id].gate == "FAIL"
     assert report.selection.best_candidate == cand_list[1].candidate_id
 
 
 def test_prune_isolates_single_quantize_failure_without_full_eval_collapse(tmp_path):
     extra = [
-        AutoRoundCandidate("w4a16", {"scheme": "W4A16"}),
-        AutoRoundCandidate("broken", {"scheme": "NVFP4"}),
-        AutoRoundCandidate("mxfp4", {"scheme": "MXFP4"}),
-        AutoRoundCandidate("w8a16", {"scheme": "W8A16"}),
+        Candidate("w4a16", {"scheme": "W4A16"}),
+        Candidate("broken", {"scheme": "NVFP4"}),
+        Candidate("mxfp4", {"scheme": "MXFP4"}),
+        Candidate("w8a16", {"scheme": "W8A16"}),
     ]
     plan, ref, _ = make_prune_plan(tmp_path, selected_candidates=extra, protected=("w8a16",))
     eval_fn = FakeEval({"w4a16": 0.82, "mxfp4": 0.75, "w8a16": 0.80})
@@ -519,7 +514,7 @@ def test_accuracy_then_throughput_and_protocol_check(tmp_path):
 
 
 def test_select_best_is_pure_and_order_stable():
-    def result(candidate_id, score, gate="GO"):
+    def result(candidate_id, score, gate="PASS"):
         return type(
             "R",
             (),
@@ -571,7 +566,7 @@ def test_artifacts_and_report_are_recorded(tmp_path):
 
 
 def test_malformed_qda_policy_is_rejected(tmp_path):
-    from inc_auto_quant import QdaPolicyError
+    from inc_auto_quant.qda import QdaPolicyError
 
     plan, _ = make_plan(tmp_path)
     plan = replace(plan, config=replace(plan.config, qda={"mode": "observe"}))
@@ -656,7 +651,7 @@ def make_prune_plan(tmp_path, selected_candidates=None, protected=("w8a16",), fa
     )
     plan, _ = make_plan(tmp_path, selected_candidates=selected_candidates, qda=policy)
     ref = replace(ref, source_fingerprint=plan.inspection.source_fingerprint)
-    from inc_auto_quant import validation_for
+    from inc_auto_quant.qda_validation import validation_for
 
     validation = validation_for(
         policy=policy,
@@ -675,7 +670,7 @@ def make_prune_plan(tmp_path, selected_candidates=None, protected=("w8a16",), fa
 def test_prune_shortlists_protected_and_publishes_best_recipe(tmp_path):
     plan, ref, validation = make_prune_plan(
         tmp_path,
-        selected_candidates=candidates() + [AutoRoundCandidate("extra", {"scheme": "MXFP4"})],
+        selected_candidates=candidates() + [Candidate("extra", {"scheme": "MXFP4"})],
     )
     scorer = FakeQdaScorer(ref)
     eval_fn = FakeEval({"w4a16": 0.81, "w8a16": 0.79, "extra": 0.9})
@@ -701,7 +696,7 @@ def test_prune_shortlists_protected_and_publishes_best_recipe(tmp_path):
 
 
 def test_prune_requires_matching_validation(tmp_path):
-    from inc_auto_quant import QdaValidationError
+    from inc_auto_quant.qda_validation import QdaValidationError
 
     plan, ref, validation = make_prune_plan(tmp_path)
     validation_path = plan.config.qda.validation_report
@@ -735,7 +730,7 @@ def test_prune_reference_failure_falls_back_to_full_eval(tmp_path):
 
 
 def test_prune_reference_failure_honors_fail_fallback(tmp_path):
-    from inc_auto_quant import SweepError
+    from inc_auto_quant.sweep import SweepError
 
     plan, ref, _ = make_prune_plan(tmp_path, fallback="fail")
     with pytest.raises(SweepError, match="reference unavailable"):
@@ -748,7 +743,7 @@ def test_prune_reference_failure_honors_fail_fallback(tmp_path):
 
 
 def test_prune_requires_protected_anchor(tmp_path):
-    from inc_auto_quant import SweepError
+    from inc_auto_quant.sweep import SweepError
 
     plan, ref, _ = make_prune_plan(tmp_path, protected=())
     with pytest.raises(SweepError, match="protected anchor"):

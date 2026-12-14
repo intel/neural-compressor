@@ -16,17 +16,17 @@ import json
 import os
 from pathlib import Path
 
-from inc_auto_quant import (
+from inc_auto_quant.advisor import (
     AdvisorJob,
     AdvisorJobConfig,
     AdvisorRequest,
     AdvisorResult,
     AgentConfig,
     AgentPreflight,
-    CodexCliAdapter,
-    CopilotCliAdapter,
+    CodexCliAgent,
+    CopilotCliAgent,
     IsolatedWorkspaceEnvironment,
-    KimiCodeCliAdapter,
+    KimiCodeCliAgent,
     KimiTrajectoryAdapter,
     skills_sha256,
 )
@@ -137,9 +137,9 @@ def test_kimi_wire_adapter_produces_atif_without_fake_zero_metrics(tmp_path):
 
 def test_cli_adapters_preflight_and_run_in_isolated_workspace(tmp_path):
     for backend, adapter_cls in (
-        ("codex", CodexCliAdapter),
-        ("copilot_cli", CopilotCliAdapter),
-        ("kimi_code", KimiCodeCliAdapter),
+        ("codex", CodexCliAgent),
+        ("copilot_cli", CopilotCliAgent),
+        ("kimi_code", KimiCodeCliAgent),
     ):
         executable = fake_cli(tmp_path / f"{backend}.sh")
         adapter = adapter_cls(AgentConfig(backend, str(executable)))

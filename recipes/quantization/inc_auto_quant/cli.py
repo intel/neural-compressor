@@ -23,12 +23,17 @@ from inc_auto_quant.advisor import AdvisorError, load_advisor_profile
 from inc_auto_quant.engine import (
     EXIT_ERROR,
     EXIT_OK,
-    QuantRunSpec,
-    QuantWorkflowEngine,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
     WorkflowError,
 )
 from inc_auto_quant.gc import RETENTION_POLICIES
-from inc_auto_quant.inspection import InspectionError, inspect_autoround_model, inspect_model_details
+from inc_auto_quant.inspection import (
+    InspectionError,
+    audit_autoround_export,
+    inspect_autoround_model,
+    inspect_model_details,
+)
 from inc_auto_quant.qda import QdaError
 from inc_auto_quant.sweep import SweepError
 
@@ -43,12 +48,22 @@ def _emit(payload: dict[str, Any], output_path: Path | None = None) -> None:
 
 MappingOrDict = dict[str, Any]
 
+#: ``inc-quant audit`` exit status when the export has structural problems.
+EXIT_AUDIT_FAILED = 1
+
+
+def _version() -> str:
+    from inc_auto_quant import __version__
+
+    return __version__
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="inc-quant",
         description="Deterministic AutoRound quantization workflow CLI for Neural Compressor.",
     )
+    parser.add_argument("--version", action="version", version=f"inc-quant {_version()}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect", help="Inspect model metadata/safetensors headers without loading weights.")
@@ -61,8 +76,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_inspect.add_argument("--output", type=Path, default=None, help="Optional JSON output file path.")
 
-    p_plan = sub.add_parser("plan", help="Validate QuantRunSpec and freeze workflow_plan.json.")
-    p_plan.add_argument("--spec", type=Path, required=True, help="Path to declarative QuantRunSpec JSON file.")
+    p_audit = sub.add_parser(
+        "audit",
+        help="Check an exported checkpoint (index, shards, quantized layers, scales) without loading it.",
+    )
+    p_audit.add_argument("--checkpoint", type=Path, required=True, help="Exported checkpoint directory.")
+    p_audit.add_argument("--output", type=Path, default=None, help="Optional JSON output file path.")
+
+    p_plan = sub.add_parser("plan", help="Validate AutoQuantConfig and freeze workflow_plan.json.")
+    p_plan.add_argument("--spec", type=Path, required=True, help="Path to declarative AutoQuantConfig JSON file.")
     p_plan.add_argument(
         "--advisor-profile",
         type=Path,
@@ -73,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Execute quantization sweep workflow (exit 20 if pending approval).")
     run_group = p_run.add_mutually_exclusive_group(required=True)
-    run_group.add_argument("--spec", type=Path, help="Path to declarative QuantRunSpec JSON file.")
+    run_group.add_argument("--spec", type=Path, help="Path to declarative AutoQuantConfig JSON file.")
     run_group.add_argument("--workdir", type=Path, help="Existing planned workflow directory.")
     p_run.add_argument(
         "--advisor-profile",
@@ -123,10 +145,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             _emit(out_payload, args.output)
             return EXIT_OK
 
+        if args.command == "audit":
+            report = audit_autoround_export(args.checkpoint)
+            _emit(report.to_dict(), args.output)
+            return EXIT_AUDIT_FAILED if report.status == "failed" else EXIT_OK
+
         if args.command == "plan":
-            spec = QuantRunSpec.load(args.spec)
+            spec = AutoQuantConfig.load(args.spec)
             profile = load_advisor_profile(args.advisor_profile)
-            engine = QuantWorkflowEngine(spec.workdir, advisor_profile=profile)
+            engine = AutoQuantWorkflow(spec.workdir, advisor_profile=profile)
             wf_plan = engine.plan(spec)
             summary = {
                 "status": "planned",
@@ -145,29 +172,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             profile = load_advisor_profile(args.advisor_profile)
             if args.spec is not None:
-                spec = QuantRunSpec.load(args.spec)
-                engine = QuantWorkflowEngine(spec.workdir, advisor_profile=profile)
+                spec = AutoQuantConfig.load(args.spec)
+                engine = AutoQuantWorkflow(spec.workdir, advisor_profile=profile)
                 report = engine.run(spec)
             else:
-                engine = QuantWorkflowEngine(args.workdir, advisor_profile=profile)
+                engine = AutoQuantWorkflow(args.workdir, advisor_profile=profile)
                 report = engine.run()
             _emit(report.to_dict())
             return report.exit_code
 
         if args.command == "resume":
             profile = load_advisor_profile(args.advisor_profile)
-            engine = QuantWorkflowEngine(args.workdir, advisor_profile=profile)
+            engine = AutoQuantWorkflow(args.workdir, advisor_profile=profile)
             report = engine.resume(approve=args.approve, reject=args.reject)
             _emit(report.to_dict())
             return report.exit_code
 
         if args.command == "status":
-            engine = QuantWorkflowEngine(args.workdir)
+            engine = AutoQuantWorkflow(args.workdir)
             _emit(engine.status())
             return EXIT_OK
 
         if args.command == "gc":
-            engine = QuantWorkflowEngine(args.workdir)
+            engine = AutoQuantWorkflow(args.workdir)
             _emit(engine.gc(policy=args.policy))
             return EXIT_OK
 

@@ -1,6 +1,6 @@
 # Step-by-Step Usage Guide
 
-This manual walks through installing `inc_auto_quant`, inspecting a model without loading weights, authoring a declarative `QuantRunSpec`, running and resuming sweeps via `inc-quant`, configuring accuracy and throughput benchmarks, enabling QDA KL-divergence proxy pruning, wiring inner advisors, and integrating with `neural_compressor.torch.quantization.AutoRoundConfig`.
+This manual walks through installing `inc_auto_quant`, inspecting a model without loading weights, authoring a declarative `AutoQuantConfig`, running and resuming sweeps via `inc-quant`, configuring accuracy and throughput benchmarks, enabling QDA KL-divergence proxy pruning, wiring inner advisors, and integrating with `neural_compressor.torch.quantization.AutoRoundConfig`.
 
 ---
 
@@ -15,7 +15,7 @@ This manual walks through installing `inc_auto_quant`, inspecting a model withou
    - [Step 5: Handling Approval Pauses and Resuming (`inc-quant resume`)](#step-5-handling-approval-pauses-and-resuming-inc-quant-resume)
    - [Step 6: Checking Status and Reclaiming Disk Space (`inc-quant status`, `inc-quant gc`)](#step-6-checking-status-and-reclaiming-disk-space-inc-quant-status-inc-quant-gc)
 3. [Configuration Reference](#3-configuration-reference)
-4. [Benchmark Evaluation and Thinking Dual-Mode](#4-benchmark-evaluation-and-thinking-dual-mode)
+4. [Benchmark Evaluation and Thinking Modes](#4-benchmark-evaluation-and-thinking-modes)
 5. [Paired vLLM Throughput Measurement and Selection Policies](#5-paired-vllm-throughput-measurement-and-selection-policies)
 6. [QDA KL-Divergence Proxy Scoring and Validated Pruning](#6-qda-kl-divergence-proxy-scoring-and-validated-pruning)
 7. [Outer-Agent Integration Playbook (`inc-quant`)](#7-outer-agent-integration-playbook-inc-quant)
@@ -29,7 +29,7 @@ This manual walks through installing `inc_auto_quant`, inspecting a model withou
    - [AdvisorProfile Reference and Transport Fallback](#83-advisorprofile-reference-and-transport-fallback)
    - [Three Inner Advisor Roles and Three-Tier Self-Healing](#84-three-inner-advisor-roles-and-three-tier-self-healing)
 9. [Python API Tutorials](#9-python-api-tutorials)
-   - [Declarative Workflow (`QuantWorkflowEngine`)](#91-declarative-workflow-quantworkflowengine)
+   - [Declarative Workflow (`AutoQuantWorkflow`)](#91-declarative-workflow-quantworkflowengine)
    - [Low-Level Candidate Composition and Sweep (`execute_sweep`)](#92-low-level-candidate-composition-and-sweep-execute_sweep)
    - [Neural Compressor Core `AutoRoundConfig` Interoperability](#93-neural-compressor-core-autoroundconfig-interoperability)
 10. [Workspace Layout and Troubleshooting](#10-workspace-layout-and-troubleshooting)
@@ -102,24 +102,24 @@ Key fields in the JSON output:
 
 ### Step 2: Authoring `quant_run_spec.json`
 
-Create a declarative specification file (`runs/qwen3-8b/quant_run_spec.json`). Below is a complete production configuration covering funnel candidate ordering, accuracy gating, Thinking dual-mode evaluation, paired vLLM throughput measurement, and streaming checkpoint garbage collection:
+Create a declarative specification file (`runs/qwen3-8b/quant_run_spec.json`). Below is a complete production configuration covering funnel candidate ordering, accuracy gating, evaluation in both thinking modes, paired vLLM throughput measurement, and streaming checkpoint garbage collection:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "model": "/models/Qwen3-8B",
   "workdir": "runs/qwen3-8b",
   "revision": "main",
   "schemes": ["MXFP8", "W8A16", "W4A16", "MXFP4"],
-  "protected_layers": ["lm_head", "embed_tokens", "mlp.gate$"],
+  "ignore_layers": ["lm_head", "embed_tokens", "mlp.gate$"],
   "export_format": "llm_compressor",
-  "funnel_order": true,
-  "early_stop_on_go": false,
+  "candidate_order": "scheme",
+  "stop_on_first_pass": false,
   "checkpoint_retention": "best_only",
   "tolerable_loss": 0.015,
   "selection": "balanced",
   "budget": {
-    "max_candidates": 6,
+    "max_trials": 6,
     "max_hours": 8.0,
     "min_gain": 0.001,
     "no_gain_patience": 3
@@ -133,7 +133,8 @@ Create a declarative specification file (`runs/qwen3-8b/quant_run_spec.json`). B
     "num_runs": 1,
     "temperature": 0.0,
     "max_model_len": 8192,
-    "gpu_memory_utilization": 0.85
+    "gpu_memory_utilization": 0.85,
+    "timeout_s": 3600
   },
   "serving": {
     "tp_size": 1,
@@ -160,7 +161,7 @@ Create a declarative specification file (`runs/qwen3-8b/quant_run_spec.json`). B
   },
   "preflight_strict": true,
   "retry_failed": true,
-  "heuristic_self_heal": true
+  "heuristic_repair": true
 }
 ```
 
@@ -178,14 +179,16 @@ CUDA_VISIBLE_DEVICES=0 inc-quant plan \
 
 1. Runs `inspect_autoround_model` and `inspect_model_details`, automatically excluding projections with `< 128` dimensions from microscaling schemes (`MXFP8` / `MXFP4`).
 2. Builds and deduplicates candidates by canonical `requested_config_sha256`.
-3. Sorts candidates from highest numerical fidelity to most aggressive compression (`MXFP8` -> `FP8-block` -> `W8A16` -> `W4A16` -> `NVFP4` -> `MXFP4`) when `funnel_order: true`.
+3. When `candidate_order: "scheme"`, sorts candidates by scheme (`MXFP8`, then `FP8`/`FP8_STATIC`, `W8A16`, `MXFP4`, `NVFP4`, `W4A16`, then any other scheme such as `FP8_BLOCK`), then RTN before tuned, then recipe-derived before ad hoc, then input order.
 4. Checks GPU count vs. `tp_size`, `auto-round` and `vllm` package installation, model readability, and free disk space against peak checkpoint retention estimates.
-5. Writes immutable artifacts under `runs/qwen3-8b/workflow/`:
-   - `quant_run_spec.json`
+5. Writes these files directly under `runs/qwen3-8b/` (the `workdir`):
+   - `spec.json` (the specification as loaded)
    - `inspection.json`
    - `env_lock.json`
    - `preflight.json`
    - `workflow_plan.json`
+
+   `plan` does not fail on a failed preflight check; with `preflight_strict: true` (the default), `run` ends with status `blocked` instead.
 
 ### Step 4: Executing the Sweep (`inc-quant run`)
 
@@ -195,28 +198,29 @@ Execute the frozen plan (or pass `--spec` directly to plan and run in one comman
 CUDA_VISIBLE_DEVICES=0 inc-quant run --workdir runs/qwen3-8b
 ```
 
-For each candidate, `QuantWorkflowEngine` executes:
+For each candidate, `AutoQuantWorkflow` executes:
 
-1. **Baseline Evaluation & Caching:** Evaluates the unquantized source model once (keyed by source fingerprint, `evaluation_id`, and resolved `eval_args`) and caches the result under `<workdir>/sweep/baselines/`.
+1. **Baseline Evaluation & Caching:** Evaluates the unquantized source model once (keyed by source fingerprint, `evaluation_id`, and resolved `eval_args`) and caches the result under `<workdir>/baselines/` (or `baseline_cache_dir`). The run-level `evaluation_id` defaults to `<driver>:<tasks>:v1` and does not cover batch size, `max_model_len`, generation settings or thinking mode; give runs that share a cache but differ in those settings distinct `evaluation_id` values.
 2. **AutoRound Quantization:** Runs `AutoRoundAdapter` and records exact constructor arguments and per-layer resolved schemes in `quantization_run.json`.
 3. **Deterministic Post-Export Repair:** Restores stripped top-level/multimodal `config.json` fields, fills missing `gate_up_proj` `extra_config` entries when `gate_proj` and `up_proj` match, reconciles `model.safetensors.index.json` `metadata.total_size`, copies `chat_template.jinja` if absent, and writes `export_repair.json`.
 4. **Checkpoint & Tensor Sanity Audit:** Verifies shard coverage, byte offsets, non-zero packed layers, fused-projection (`qkv_proj`, `gate_up_proj`) scheme consistency, and pure-Python F32/F16/BF16/F64 scale tensor sanity (rejecting `NaN`, `Inf`, and all-zero scales before vLLM loads the weights).
 5. **Optional QDA Proxy Scoring:** Computes token-level KL divergence against the cached FP16/BF16 reference when `qda` is enabled.
 6. **Formal Benchmark Evaluation:** Runs `lm_eval` or `evalscope` across resolved Thinking modes and gates relative degradation against `tolerable_loss`.
 7. **Optional Throughput Probing:** Measures offline vLLM `tokens_per_s`, `ttft_ms`, peak GPU memory, `speedup`, and `compression_ratio` in an isolated subprocess.
-8. **Streaming Checkpoint GC:** Immediately deletes weight shards (`.safetensors`, `.bin`, `.pt`, `.gguf`) of failed, `NO-GO`, or dominated candidates while preserving all JSON audit/evaluation records and writing `gc_receipt.json`.
+8. **Streaming Checkpoint GC:** Immediately deletes weight shards (`.safetensors`, `.bin`, `.pt`, `.gguf`) of failed, `FAIL`, or dominated candidates while preserving all JSON audit/evaluation records and writing `gc_receipt.json`.
 
 **CLI Exit Codes:**
 
 | Exit Code | Constant | Meaning |
 |---|---|---|
-| `0` | `EXIT_OK` | Workflow completed (`status="succeeded"` or all candidates evaluated; check `best_candidate` in `workflow_report.json`). |
-| `2` | `EXIT_ERROR` | Preflight failure, invalid specification, rejected approval, or unrecoverable execution error. |
-| `20` | `EXIT_PENDING_APPROVAL` | Workflow paused safely before a privileged operation; inspect `<workdir>/workflow/pending_approval.json`. |
+| `0` | `EXIT_OK` | Workflow completed (`status: "completed"`); `best_candidate` in `workflow_report.json` is `null` when no candidate was eligible. `inc-quant audit`: the checkpoint passed. |
+| `1` | `EXIT_AUDIT_FAILED` | `inc-quant audit` only: the checkpoint failed the audit. |
+| `2` | `EXIT_ERROR` | Invalid specification, unrecoverable execution error, or a run that ended `blocked` (preflight failed under `preflight_strict`, approval rejected, or permission denied under `approval_policy: "deny"`). |
+| `20` | `EXIT_PENDING_APPROVAL` | Workflow paused safely before a privileged operation; inspect `<workdir>/pending_approval.json`. |
 
 ### Step 5: Handling Approval Pauses and Resuming (`inc-quant resume`)
 
-When `permissions.approval_policy` is `"gated"` (default) and the run encounters a privileged action—such as `serving.trust_remote_code: true`, an advisor `needs_review` escalation, or a verified `git worktree` runtime patch—`inc-quant run` exits with code `20` and writes `<workdir>/workflow/pending_approval.json`:
+When `permissions.approval_policy` is `"gated"` (default) and the run encounters a privileged action—such as `serving.trust_remote_code: true`, an advisor `needs_review` escalation, or a verified `git worktree` runtime patch—`inc-quant run` exits with code `20` and writes `<workdir>/pending_approval.json`:
 
 ```json
 {
@@ -266,6 +270,15 @@ inc-quant status --workdir runs/qwen3-8b
 inc-quant gc --workdir runs/qwen3-8b --policy none
 ```
 
+Check an exported checkpoint without loading it, and print the installed version:
+
+```bash
+inc-quant audit --checkpoint runs/qwen3-8b/sweep/candidates/<candidate_id>/quantized --output audit.json
+inc-quant --version
+```
+
+`audit` runs the same structure check as the sweep's `audit` stage (index and shard coverage, byte offsets, at least one quantized layer, fused-projection scheme consistency, scale tensors). It exits `0` when the checkpoint passes and `1` when it fails.
+
 Retention policies (`checkpoint_retention` / `--policy`):
 
 - `best_only` (default): retains weight shards only for the winning candidate (and Pareto-non-dominated active candidates mid-sweep when `selection="balanced"`).
@@ -277,40 +290,40 @@ Retention policies (`checkpoint_retention` / `--policy`):
 
 ## 3. Configuration Reference
 
-### 3.1 `QuantRunSpec` Top-Level Fields
+### 3.1 `AutoQuantConfig` Top-Level Fields
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `model` | `string` | *required* | Local model path or Hugging Face repo ID (`org/model`). |
-| `workdir` | `string` | *required* | Run directory for `workflow/`, `sweep/`, and `artifact_manifest.json`. |
+| `workdir` | `string` | *required* | Run directory; every artifact is written under it (layout in Section 10.1). |
 | `revision` | `string` | `"main"` | Git revision or commit hash for remote Hugging Face repositories. |
 | `schemes` | `list[string]` | `["MXFP8", "W8A16", "W4A16"]` | Scheme names or policy aliases (`MXFP8`, `MXFP4`, `NVFP4`, `FP8-block`, `W8A16`, `W4A16`, `conservative`, `aggressive`, `mixed-mxfp4-experts`, `mixed-mxfp8-attention`, `mixed-int4-experts`, `autoscheme-4bit`, `autoscheme-3bit`). Ignored when `candidates` is explicitly populated. |
-| `candidates` | `list[object]` | `[]` | Explicit `AutoRoundCandidate` entries (`name`, `config`, `eval_args`, `protected`, `scheme_family`). |
-| `protected_layers` | `list[string]` | `[]` | Layer substrings or regex patterns forced to FP16/BF16 (`bits: 16`). |
+| `candidates` | `list[object]` | `[]` | Explicit `Candidate` entries (`name`, `config`, `eval_args`, `protected`, `scheme_family`). |
+| `ignore_layers` | `list[string]` | `[]` | Layer substrings or regex patterns forced to FP16/BF16 (`bits: 16`). |
 | `export_format` | `string` | `"auto_round"` | Checkpoint export format (`"auto_round"` or `"llm_compressor"` for `compressed-tensors`). |
 | `benchmark` | `object \| null` | `null` | `BenchmarkEvalConfig` object (Section 4). |
-| `evaluation_id` | `string` | `""` | Explicit evaluation identity string; auto-derived as `<driver>:<tasks>:v1` when omitted. |
+| `evaluation_id` | `string` | `""` | Evaluation identity used in `plan_id` and the baseline cache key; `<driver>:<task1-task2-…>:v1` when omitted. It does not cover other benchmark or serving settings. |
 | `tolerable_loss` | `float \| null` | `0.02` | Maximum allowed relative accuracy drop vs. baseline (`0.02` = 2.0%). Set `null` for ungated sweeps. |
-| `selection` | `string` | `"accuracy"` | Winner ranking policy among `GO` candidates: `"accuracy"`, `"accuracy_then_throughput"`, `"throughput"`, or `"balanced"`. |
-| `budget` | `object` | `{}` | `max_candidates` (`int\|null`), `max_hours` (`float\|null`), `min_gain` (`float`, default `0.0`), `no_gain_patience` (`int\|null`). |
+| `selection` | `string` | `"accuracy"` | Winner ranking policy among `PASS` candidates: `"accuracy"`, `"accuracy_then_throughput"`, `"throughput"`, or `"balanced"`. |
+| `budget` | `object` | `{}` | `max_trials` (`int\|null`), `max_hours` (`float\|null`), `min_gain` (`float`, default `0.0`), `no_gain_patience` (`int\|null`). |
 | `checkpoint_retention` | `string` | `"best_only"` | `"best_only"`, `"shortlist_and_best"`, `"all"`, or `"none"`. |
-| `funnel_order` | `bool` | `true` | Orders candidates from highest bit-width/fidelity to most aggressive compression. |
-| `early_stop_on_go` | `bool` | `false` | Stops evaluating remaining candidates once the first `GO` candidate passes gating. |
+| `candidate_order` | `"scheme" \| "input"` | `"scheme"` | `"scheme"` orders candidates from highest bit-width/fidelity to most aggressive compression; `"input"` preserves the original list order. |
+| `stop_on_first_pass` | `bool` | `false` | Stops evaluating remaining candidates once the first `PASS` candidate passes gating. |
 | `qda` | `object \| null` | `null` | `QdaPolicy` configuration (`off`, `observe`, or `prune`; Section 6). |
 | `qda_bypass_when_le_top_k` | `bool` | `true` | Automatically skips QDA overhead when `len(candidates) <= qda.top_k`. |
 | `serving` | `object` | `{}` | `ServingSpec` runtime flags (`tp_size`, `max_model_len`, `gpu_memory_utilization`, `enforce_eager`, `trust_remote_code`, `thinking_mode`, `hf_overrides`, `extra_args`, `vllm_recipe_path`). |
 | `performance` | `object \| null` | `null` | `PerformanceConfig` for offline vLLM throughput probing (Section 5). |
 | `permissions` | `object` | `{}` | `allow_trust_remote_code` (`bool`), `allow_code_patch` (`bool`), `approval_policy` (`"gated" \| "auto" \| "deny"`). |
 | `advisor` | `object \| null` | `null` | Inline `AdvisorProfile` (can also be supplied via CLI `--advisor-profile`). |
-| `repair_budget` | `object \| null` | `null` | `max_attempts_per_signature` (default `2`), `max_total_attempts` (default `4`), `no_progress_patience` (default `2`). |
-| `heuristic_self_heal` | `bool` | `false` | Enables deterministic rule-based self-healing even when no LLM advisor is configured. |
-| `preflight_strict` | `bool` | `true` | Fails immediately when GPU, package, model, or disk preflight checks fail. |
-| `baseline_cache_dir` | `string \| null` | `null` | Shared baseline cache directory across runs (defaults to `<workdir>/sweep/baselines`). |
+| `repair_budget` | `object \| null` | `null` | `max_attempts_per_signature` (default `2`), `max_total_attempts` (default `5`), `max_environment_changes` (default `2`), `max_code_changes` (default `0`; when `repair_budget` is omitted, `1` unless `approval_policy` is `"deny"`), `no_progress_patience` (default `2`). |
+| `heuristic_repair` | `bool` | `false` | Enables deterministic rule-based self-healing even when no LLM advisor is configured. |
+| `preflight_strict` | `bool` | `true` | `run` ends with status `blocked` when any preflight check failed. The GPU check counts `nvidia-smi` devices, so set `false` on non-NVIDIA hosts. |
+| `baseline_cache_dir` | `string \| null` | `null` | Shared baseline cache directory across runs (defaults to `<workdir>/baselines`). |
 | `retry_failed` | `bool` | `true` | Retries previously failed candidates upon `inc-quant resume`. |
 
 ---
 
-## 4. Benchmark Evaluation and Thinking Dual-Mode
+## 4. Benchmark Evaluation and Thinking Modes
 
 ### 4.1 Choosing a Benchmark Driver
 
@@ -319,13 +332,28 @@ Retention policies (`checkpoint_retention` / `--policy`):
 | Driver | Execution Mechanism | Best Used For |
 |---|---|---|
 | `lm_eval` | Direct Python invocation (`python -m lm_eval --model vllm ...`) | Standard log-likelihood and generation tasks (`mmlu`, `gsm8k`, `piqa`, `hellaswag`, `humaneval`) without external shell wrappers. |
-| `evalscope` | Launches a single managed `vllm.entrypoints.openai.api_server` process group and runs `evalscope.run.run_task` against `http://127.0.0.1:<port>/v1` | Reasoning benchmarks (`aime24`, `gpqa`, `math_500`, `live_code_bench`) and Thinking dual-mode models. |
+| `evalscope` | Launches a single managed `vllm.entrypoints.openai.api_server` process group and runs `evalscope.run.run_task` against `http://127.0.0.1:<port>/v1` | Reasoning benchmarks (`aime24`, `gpqa`, `math_500`, `live_code_bench`) and models evaluated in both thinking modes. |
 | `lm_eval_script` | Executes repository script `benchmark/lm_eval/run_lm_eval.sh` in an isolated working directory | Custom site-specific wrapper environments. |
 | `evalscope_script` | Executes repository script `benchmark/evalscope/run_evalscope.sh` | Custom site-specific EvalScope wrapper scripts. |
 
+`BenchmarkEvalConfig` fields:
+
+| Field | Default | Description |
+|---|---|---|
+| `driver` | *required* | `lm_eval`, `evalscope`, `lm_eval_script` or `evalscope_script`. |
+| `tasks` | *required* | Benchmark task names for the driver. |
+| `backend`, `runtime` | `"vllm"` | Inference backend and runtime; `runtime: "vllm"` enables the vLLM preflight check. |
+| `batch_size` | `"auto"` | Passed to the driver. |
+| `num_runs` | `1` | Repetitions per evaluation. |
+| `temperature`, `top_p`, `max_tokens` | `0.0`, `null`, `null` | Generation settings. |
+| `max_model_len`, `gpu_memory_utilization` | `null` | vLLM settings for the evaluation server. |
+| `generation_config` | `{}` | Extra generation arguments passed to the driver. |
+| `model_family` | `null` | Optional label used to resolve a vLLM recipe. |
+| `timeout_s` | `null` (3600 s) | Wall-clock limit for one evaluation run. It is an execution limit: changing it does not change `details.evaluation_id`, so cached scores stay valid. |
+
 Scores are always parsed from raw JSON output artifacts (`results_*.json` or EvalScope report JSONs) and bound to sample counts and SHA-256 evidence digests—terminal tables are never scraped.
 
-### 4.2 Thinking Dual-Mode Evaluation (`serving.thinking_mode`)
+### 4.2 Thinking Modes (`serving.thinking_mode`)
 
 Hybrid reasoning models (such as Qwen3, Qwen3.5, Qwen4, GLM-4.5+, and DeepSeek-V3.1+) expose an `enable_thinking` Jinja switch in `chat_template.jinja` or `tokenizer_config.json`. Quantization errors—especially in `MXFP4` or 4-bit attention projections—can preserve long chain-of-thought accuracy (`thinking=on`) while causing severe regressions in direct non-thinking responses (`thinking=off`), or vice versa.
 
@@ -338,7 +366,7 @@ Hybrid reasoning models (such as Qwen3, Qwen3.5, Qwen4, GLM-4.5+, and DeepSeek-V
 
 **Single-Server Reuse & Per-Mode Gating:**
 - When `driver="evalscope"` evaluates `("on", "off")`, `DirectEvalscopeEvaluator` starts **one** vLLM OpenAI server and runs both client passes against it before tearing down the server process group, eliminating duplicate weight-loading overhead.
-- During candidate gating (`sweep._gate`), relative loss is checked **independently for every active mode**. If `tolerable_loss` is `0.02`, a candidate with `+0.5%` gain in `thinking=on` and `-3.1%` drop in `thinking=off` is gated `NO-GO`, preventing composite averages from masking single-mode collapse.
+- During candidate gating (`sweep._gate`), relative loss is checked **independently for every active mode**. If `tolerable_loss` is `0.02`, a candidate with `+0.5%` gain in `thinking=on` and `-3.1%` drop in `thinking=off` is gated `FAIL`, preventing composite averages from masking single-mode collapse.
 
 ### 4.3 Freezing a vLLM Serving Recipe (`vllm_recipe_path`)
 
@@ -365,7 +393,7 @@ User constraints in `ServingSpec` take precedence over recipe defaults. Unmapped
 
 ## 5. Paired vLLM Throughput Measurement and Selection Policies
 
-When `performance.enabled` is `true`, `QuantWorkflowEngine` runs `SubprocessPerformanceProbe` (`python -m inc_auto_quant.performance`) in a fresh child process after each `GO` candidate's accuracy evaluation so vLLM releases 100% of GPU memory upon probe exit.
+When `performance.enabled` is `true`, `AutoQuantWorkflow` runs `SubprocessPerformanceProbe` (`python -m inc_auto_quant.performance`) in a fresh child process after each `PASS` candidate's accuracy evaluation so vLLM releases 100% of GPU memory upon probe exit.
 
 ### 5.1 Measurement Protocol
 
@@ -381,12 +409,12 @@ When `performance.enabled` is `true`, `QuantWorkflowEngine` runs `SubprocessPerf
 
 ### 5.2 Candidate Selection Policies (`selection`)
 
-Only candidates with `state="done"` and `gate="GO"` (and matching `throughput_protocol` when throughput is used) enter winner selection:
+Only candidates with `state="done"` and `gate="PASS"` (and matching `throughput_protocol` when throughput is used) enter winner selection:
 
 - `"accuracy"`: highest formal benchmark score wins.
 - `"accuracy_then_throughput"`: ranks by formal benchmark score first; breaks ties within `1e-9` using `tokens_per_s`.
-- `"throughput"`: highest `tokens_per_s` among accuracy-gated (`GO`) candidates wins.
-- `"balanced"`: min-max normalizes both accuracy and `tokens_per_s` across eligible `GO` candidates and maximizes `0.5 * norm_accuracy + 0.5 * norm_throughput`. During streaming GC (`checkpoint_retention="best_only"`), all Pareto-non-dominated `(accuracy, throughput)` candidates retain their checkpoints until final sweep selection prunes down to the single winner.
+- `"throughput"`: highest `tokens_per_s` among accuracy-gated (`PASS`) candidates wins.
+- `"balanced"`: min-max normalizes both accuracy and `tokens_per_s` across eligible `PASS` candidates and maximizes `0.5 * norm_accuracy + 0.5 * norm_throughput`. During streaming GC (`checkpoint_retention="best_only"`), all Pareto-non-dominated `(accuracy, throughput)` candidates retain their checkpoints until final sweep selection prunes down to the single winner.
 
 ---
 
@@ -402,7 +430,7 @@ For large candidate matrices (for example, 16–32 mixed-precision expert/attent
 
 ### 6.2 Configuring External `qda-kl`
 
-`qda-kl` can live in a dedicated virtualenv separate from the sweep process. Pass a `CliQdaScorer` in Python or configure `qda` in `QuantRunSpec`:
+`qda-kl` can live in a dedicated virtualenv separate from the sweep process. Pass a `CliQdaScorer` in Python or configure `qda` in `AutoQuantConfig`:
 
 ```json
 {
@@ -420,13 +448,13 @@ Fail-closed guarantees:
 
 - In `prune` mode, a matching `QdaPolicyValidation` record (binding model fingerprint, reference prompt SHA-256, tokenizer hash, vLLM/QDA versions, TP size, and domain coverage) is mandatory; missing or mismatched validation raises `QdaError` unless `fallback="full_eval"`.
 - If `qda-kl` crashes on a custom tokenizer (e.g., slow remote-code tokenizers) and `fallback="full_eval"`, the sweep automatically degrades to `coverage="full"` formal evaluation instead of silently dropping candidates.
-- When `qda_bypass_when_le_top_k: true` (default) and `len(candidates) <= top_k`, `QuantWorkflowEngine` skips QDA reference preparation entirely and records `qda_bypassed_reason` in `workflow_plan.json`.
+- When `qda_bypass_when_le_top_k: true` (default) and `len(candidates) <= top_k`, `AutoQuantWorkflow` skips QDA reference preparation entirely and records `qda_bypassed_reason` in `workflow_plan.json`.
 
 ---
 
 ## 7. Outer-Agent Integration Playbook (`inc-quant`)
 
-An **Outer Agent** (Codex CLI, GitHub Copilot CLI, Kimi Code, or Claude Code running in an operator's session) translates natural-language quantization goals into declarative `QuantRunSpec` files, invokes `inc-quant` subcommands, relays approval prompts (`exit 20`) to the human operator, and summarizes verified JSON artifacts. It never reimplements quantization, evaluation, or retry logic in custom scripts.
+An **Outer Agent** (Codex CLI, GitHub Copilot CLI, Kimi Code, or Claude Code running in an operator's session) translates natural-language quantization goals into declarative `AutoQuantConfig` files, invokes `inc-quant` subcommands, relays approval prompts (`exit 20`) to the human operator, and summarizes verified JSON artifacts. It never reimplements quantization, evaluation, or retry logic in custom scripts.
 
 ### 7.1 Mounting Skills per Coding Agent
 
@@ -458,9 +486,9 @@ kimi --skills-dir /path/to/neural-compressor/recipes/quantization/skills
 |---|---|
 | Query free GPUs (`nvidia-smi`) and set `CUDA_VISIBLE_DEVICES` | Writing custom sweep or evaluation wrapper scripts (`run_full.py`) |
 | Run `inc-quant inspect --model <model> --details` | Loading full model weights in ad-hoc Python snippets to inspect layers |
-| Author `quant_run_spec.json` and `advisor_profile.json` | Modifying `tasks`, `metrics`, `tolerable_loss`, or `selection` mid-run to force `GO` |
+| Author `quant_run_spec.json` and `advisor_profile.json` | Modifying `tasks`, `metrics`, `tolerable_loss`, or `selection` mid-run to force `PASS` |
 | Run `inc-quant plan`, `inc-quant run`, `inc-quant status`, `inc-quant gc` | Scraping terminal stdout tables instead of reading `workflow_report.json` / `result.json` |
-| Read `workflow/pending_approval.json` on exit code `20`, ask the human user, and run `inc-quant resume --approve <id>` or `--reject <id>` | Auto-approving `trust_remote_code` or `sandbox_patch` without explicit human permission unless the user pre-authorized `approval_policy="auto"` |
+| Read `<workdir>/pending_approval.json` on exit code `20`, ask the human user, and run `inc-quant resume --approve <id>` or `--reject <id>` | Auto-approving `trust_remote_code` or `sandbox_patch` without explicit human permission unless the user pre-authorized `approval_policy="auto"` |
 
 ### 7.3 Step-by-Step Outer-Agent Execution Loop
 
@@ -489,7 +517,7 @@ When driven by the `autoround-sweep` skill, the Outer Agent executes a determini
     `CUDA_VISIBLE_DEVICES=<gpus> inc-quant run --workdir <workdir>`
           |
           +---> Exit Code 20 (`EXIT_PENDING_APPROVAL`)?
-          |       1. Read `<workdir>/workflow/pending_approval.json`
+          |       1. Read `<workdir>/pending_approval.json`
           |       2. Present `kind`, `target`, `summary`, `details` to human user
           |       3. On user "Approve": `inc-quant resume --workdir <workdir> --approve <approval_id>`
           |          On user "Reject":  `inc-quant resume --workdir <workdir> --reject <approval_id>`
@@ -497,7 +525,7 @@ When driven by the `autoround-sweep` skill, the Outer Agent executes a determini
           |
           v
 [6. Verify & Deliver]
-    Read `<workdir>/workflow/workflow_report.json` and `<workdir>/sweep/best_recipe.json`
+    Read `<workdir>/workflow_report.json` and `<workdir>/sweep/best_recipe.json`
     Report `best_candidate`, accuracy vs. baseline per Thinking mode, `speedup`, and checkpoint path
 ```
 
@@ -512,7 +540,7 @@ rc=$?
 set -e
 
 if [ "$rc" -eq 20 ]; then
-  cat runs/qwen3-8b/workflow/pending_approval.json
+  cat runs/qwen3-8b/pending_approval.json
   # Stop here and ask the user whether to approve `approval_id`
 elif [ "$rc" -ne 0 ]; then
   inc-quant status --workdir runs/qwen3-8b
@@ -548,7 +576,7 @@ In internal or on-premises GPU clusters, coding agents and inner advisors typica
 
 ### 8.1 Configuring Inner Advisor Endpoints (`--advisor-profile`)
 
-`inc_auto_quant` never requires an LLM for known models. When you attach `--advisor-profile advisor_profile.json`, `QuantWorkflowEngine` invokes schema-bound inner advisors (`ArchitectureAdvisor`, `RuntimeEvalAdvisor`, `SelfHealAdvisor`) in isolated workspaces without touching your global `~/.codex`, `~/.copilot`, or `~/.kimi` configuration.
+`inc_auto_quant` never requires an LLM for known models. When you attach `--advisor-profile advisor_profile.json`, `AutoQuantWorkflow` invokes schema-bound inner advisors (`AgentAnalysisAdvisor`, `AgentEvaluationAdvisor`, `AgentRepairAdvisor`) in isolated workspaces without touching your global `~/.codex`, `~/.copilot`, or `~/.kimi` configuration.
 
 > **Security invariant:** Store only the **environment variable name** (`api_key_env`), never the secret token itself. Passing `"api_key"` inside any profile JSON raises `AdvisorError`. If your internal vLLM server requires no authentication, omit `--api-key-env` (or set `"api_key_env": null`), and `inc_auto_quant` automatically injects `"EMPTY"`.
 
@@ -587,7 +615,7 @@ python recipes/quantization/scripts/configure_advisor_endpoint.py \
 ```
 
 - **Wire API requirement:** Codex CLI (`>= 0.154`) requires `--wire-api responses` (your vLLM/gateway endpoint must expose `/v1/responses`).
-- **Isolated provisioning:** Per invocation, `CodexCliAdapter` creates an isolated `$CODEX_HOME/config.toml` (`0600`), stages skills into `$CODEX_HOME/skills`, and executes `codex exec --sandbox read-only --skip-git-repo-check --json --output-schema <schema.json>`.
+- **Isolated provisioning:** Per invocation, `CodexCliAgent` creates an isolated `$CODEX_HOME/config.toml` (`0600`), stages skills into `$CODEX_HOME/skills`, and executes `codex exec --sandbox read-only --skip-git-repo-check --json --output-schema <schema.json>`.
 
 #### Backend 3: GitHub Copilot CLI (`copilot_cli`)
 
@@ -605,7 +633,7 @@ python recipes/quantization/scripts/configure_advisor_endpoint.py \
 ```
 
 - **Supported `--provider-type` values:** `openai` (Chat Completions), `openai_responses` (`/v1/responses`), or `anthropic`.
-- **Isolated provisioning:** Per invocation, `CopilotCliAdapter` injects `COPILOT_PROVIDER_BASE_URL`, `COPILOT_MODEL`, `COPILOT_PROVIDER_WIRE_API`, `COPILOT_PROVIDER_TYPE`, and `COPILOT_PROVIDER_API_KEY` into an isolated `$HOME`, stages skills into `$HOME/.copilot/skills`, and runs `copilot -p <prompt> --no-color --output-format json --add-dir <workdir>` (never passing `--allow-all` or `--yolo`).
+- **Isolated provisioning:** Per invocation, `CopilotCliAgent` injects `COPILOT_PROVIDER_BASE_URL`, `COPILOT_MODEL`, `COPILOT_PROVIDER_WIRE_API`, `COPILOT_PROVIDER_TYPE`, and `COPILOT_PROVIDER_API_KEY` into an isolated `$HOME`, stages skills into `$HOME/.copilot/skills`, and runs `copilot -p <prompt> --no-color --output-format json --add-dir <workdir>` (never passing `--allow-all` or `--yolo`).
 
 #### Backend 4: Kimi Code CLI (`kimi_code`)
 
@@ -623,7 +651,7 @@ python recipes/quantization/scripts/configure_advisor_endpoint.py \
   --out runs/qwen3-8b/advisor_profile.json
 ```
 
-- **Isolated provisioning:** Per invocation, `KimiCodeCliAdapter` writes `[providers.inc]` (`type = "openai"` for `completions` or `"openai_responses"` for `responses`) and `[models."<model>"]` into an isolated `$KIMI_CODE_HOME/config.toml` (`0600`), runs `kimi -p <prompt> --output-format stream-json --skills-dir <skills>`, and converts Kimi's `wire.jsonl` into an ATIF v1.6 `trajectory.json`.
+- **Isolated provisioning:** Per invocation, `KimiCodeCliAgent` writes `[providers.inc]` (`type = "openai"` for `completions` or `"openai_responses"` for `responses`) and `[models."<model>"]` into an isolated `$KIMI_CODE_HOME/config.toml` (`0600`), runs `kimi -p <prompt> --output-format stream-json --skills-dir <skills>`, and converts Kimi's `wire.jsonl` into an ATIF v1.6 `trajectory.json`.
 
 Pass any of the four profiles above to `plan`, `run`, or `resume`:
 
@@ -720,18 +748,18 @@ You can combine a primary CLI advisor with an automatic `openai_http` fallback (
 | `fallback_model` | `null` | Optional model override for `fallback_backend` (defaults to `model`). |
 | `max_retries` | `1` | Schema/domain self-correction retries when JSON validation fails. |
 | `timeout_s` | `300` | Per-invocation wall-clock timeout in seconds. |
-| `force_analysis` | `false` | Invoke `ArchitectureAdvisor` even when deterministic inspection status is `"resolved"`. |
-| `force_evaluation` | `false` | Always invoke `RuntimeEvalAdvisor` prior to benchmark evaluation. |
+| `force_analysis` | `false` | Invoke `AgentAnalysisAdvisor` even when deterministic inspection status is `"resolved"`. |
+| `force_evaluation` | `false` | Always invoke `AgentEvaluationAdvisor` prior to benchmark evaluation. |
 
 ### 8.4 Three Inner Advisor Roles and Three-Tier Self-Healing
 
-1. **`ArchitectureAdvisor` (`role="analysis"`):**
+1. **`AgentAnalysisAdvisor` (`role="analysis"`):**
    - Triggered when `inspection.status == "needs_review"` or `force_analysis: true`.
    - Every proposed `module_mappings[].pattern` is verified against ground-truth safetensors `tensor_names` (hallucinated layer names are rejected). Validated `module_mappings` and `scheme_policies` feed directly into `build_scheme_candidates`.
-2. **`RuntimeEvalAdvisor` (`role="evaluation"`):**
+2. **`AgentEvaluationAdvisor` (`role="evaluation"`):**
    - Triggered before serving or when `force_evaluation: true`.
    - May adjust only safe runtime flags (`serve_args`, `max_model_len`, `gpu_memory_utilization`, `batch_size`). Any attempt to modify `tasks`, `driver`, `num_runs`, `temperature`, `top_p`, or `max_tokens` fails validation. Returning `needs_review` pauses the workflow with exit code `20`.
-3. **`SelfHealAdvisor` (`role="repair"`) + `heuristic_self_heal`:**
+3. **`AgentRepairAdvisor` (`role="repair"`) + `heuristic_repair`:**
    - Invoked on quantization, QDA, or benchmark evaluation exceptions within `RepairBudget` limits (duplicate `action_sha256` proposals are rejected to prevent retry loops):
      - **Tier 1 — In-Place Serving Adjustment (`adjust_serving_compat`):** Adjusts `gpu_memory_utilization`, `max_model_len`, `enforce_eager`, or `hf_overrides` and retries the failed evaluation stage without re-quantizing.
      - **Tier 2 — Cross-Phase Re-Quantization Backtrack (`adjust_candidate_config`):** When vLLM or checkpoint audit fails due to unaligned block-scaled dimensions, fused QKV mismatch, or unsupported `export_format`, deletes the broken candidate weights, updates `layer_config` / `export_format`, and re-runs `Quantize -> Audit -> Evaluate` for that candidate.
@@ -741,7 +769,7 @@ You can combine a primary CLI advisor with an automatic `openai_http` fallback (
 
 ## 9. Python API Tutorials
 
-### 9.1 Declarative Workflow (`QuantWorkflowEngine`)
+### 9.1 Declarative Workflow (`AutoQuantWorkflow`)
 
 ```python
 from pathlib import Path
@@ -749,18 +777,18 @@ from inc_auto_quant import (
     EXIT_PENDING_APPROVAL,
     BenchmarkEvalConfig,
     PerformanceConfig,
-    QuantRunSpec,
-    QuantWorkflowEngine,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
     ServingSpec,
     SweepBudget,
     WorkflowPermissions,
 )
 
-spec = QuantRunSpec(
+spec = AutoQuantConfig(
     model="/models/Qwen3-8B",
     workdir=Path("runs/qwen3-8b-py"),
     schemes=("MXFP8", "W4A16"),
-    protected_layers=("lm_head", "embed_tokens", "mlp.gate$"),
+    ignore_layers=("lm_head", "embed_tokens", "mlp.gate$"),
     export_format="llm_compressor",
     benchmark=BenchmarkEvalConfig(
         driver="lm_eval",
@@ -770,15 +798,15 @@ spec = QuantRunSpec(
     ),
     tolerable_loss=0.02,
     selection="balanced",
-    budget=SweepBudget(max_candidates=4, max_hours=4.0),
+    budget=SweepBudget(max_trials=4, max_hours=4.0),
     checkpoint_retention="best_only",
     serving=ServingSpec(tp_size=1, thinking_mode="auto"),
     performance=PerformanceConfig(enabled=True, num_prompts=16, prompt_len=256, output_len=128),
     permissions=WorkflowPermissions(approval_policy="gated"),
-    heuristic_self_heal=True,
+    heuristic_repair=True,
 )
 
-engine = QuantWorkflowEngine(spec.workdir)
+engine = AutoQuantWorkflow(spec.workdir)
 report = engine.run(spec)
 
 if report.exit_code == EXIT_PENDING_APPROVAL:
@@ -804,7 +832,7 @@ from inc_auto_quant import (
     execute_sweep,
     inspect_autoround_model,
     make_benchmark_eval_fn,
-    plan_autoround_sweep,
+    plan_sweep,
 )
 
 model_path = "/models/Qwen3-8B"
@@ -833,7 +861,7 @@ candidates = compose_candidates(
     probe=probe,
 )
 
-plan = plan_autoround_sweep(
+plan = plan_sweep(
     model_path,
     candidates,
     config=SweepConfig(
@@ -885,45 +913,49 @@ candidate_dict = from_inc_autoround_config(quant_config)
 
 ## 10. Workspace Layout and Troubleshooting
 
-### 10.1 Generated Workspace Directory Tree
+### 10.1 Workdir layout
 
 ```text
 <workdir>/
-├── artifact_manifest.json              # Canonical SHA-256 & byte-count ledger for tracked artifacts
-├── workflow/
-│   ├── quant_run_spec.json             # Frozen input specification
-│   ├── inspection.json                 # Header-only model structure & module family report
-│   ├── env_lock.json                   # Python, platform, torch, auto-round, and vLLM versions
-│   ├── preflight.json                  # GPU, package, model, and free-disk preflight checks
-│   ├── workflow_plan.json              # Frozen plan_id, execution_id, and ordered candidate list
-│   ├── pending_approval.json           # Present when paused with exit code 20
-│   ├── workflow_report.json            # Final status, winner, exit_code, and reclaimed_bytes
-│   └── invocations/                    # Redacted advisor request/response & ATIF v1.6 trajectories
+├── spec.json                   AutoQuantConfig as loaded
+├── inspection.json             header-only model inspection
+├── preflight.json, env_lock.json
+├── workflow_plan.json          frozen plan (plan_id, execution_id, candidates)
+├── approvals.json              approvals granted through `resume --approve`
+├── pending_approval.json       present while a run waits for approval (exit 20)
+├── workflow_report.json        final status, best candidate, unresolved issues
+├── artifact_manifest.json
+├── advisor/                    advisor outputs (e.g. evaluation_advice.json), when enabled
+├── invocations/                redacted advisor requests/responses, when enabled
+├── baselines/                  <key>.json per evaluation protocol; runs/<key>/ logs
+├── performance/baseline/       cached baseline throughput, when throughput is measured
 └── sweep/
-    ├── plan.json                       # Canonical SweepPlan
-    ├── baselines/                      # Cached FP16/BF16 accuracy & throughput baselines
-    ├── qda_reference/                  # Cached QDA reference logits & self-check manifest (if QDA active)
-    ├── shortlist.json                  # Deterministic QDA shortlist decisions (if QDA active)
-    ├── sweep_report.json               # Full sweep summary across all candidates and attempts
-    ├── best_recipe.json                # Published only when a gated winner has full or validated coverage
-    ├── gc_summary.json                 # Aggregate checkpoint garbage-collection report
-    └── candidates/
-        └── <candidate_id>/
-            ├── quantized/              # Exported checkpoint (weight shards removed by GC if non-winner)
-            │   ├── quantization_run.json
-            │   ├── export_repair.json
-            │   └── gc_receipt.json     # SHA-256 & byte sizes of reclaimed shards
-            ├── eval/                   # Raw lm-eval / evalscope JSON outputs & server logs
-            └── result.json             # Audit status, formal scores, per-mode thinking scores, throughput, gate
+    ├── plan.json
+    ├── sweep_report.json       every candidate's state, gate, score; the selection
+    ├── best_recipe.json        the selected candidate's config and scores
+    ├── gc_summary.json
+    ├── qda/reference.json      KL reference, when QDA is enabled
+    ├── shortlist.json          QDA shortlist, in prune mode
+    └── candidates/<name>--<hash>/
+        ├── quantized/          checkpoint (weights deleted by retention unless kept)
+        ├── quantization_run.json
+        ├── export_repair.json  present when an export repair was applied
+        ├── gc_receipt.json     files deleted by retention, with sizes and SHA-256
+        ├── result.json
+        ├── attempt-<n>.json    one record per attempt
+        ├── qda/                KL score, when QDA is enabled
+        └── eval/               raw lm_eval / evalscope output and server logs
 ```
+
+The baseline directory moves to `baseline_cache_dir` when that field is set. See [`ARCHITECTURE.md`](ARCHITECTURE.md) §4 for the identities behind `<key>` and `<hash>`.
 
 ### 10.2 Common Failure Modes and Fixes
 
 | Symptom / Error | Root Cause | Resolution |
 |---|---|---|
-| `inc-quant run` exits with code `20` | `serving.trust_remote_code=True`, advisor `needs_review`, or Tier-3 patch requires explicit approval under `approval_policy="gated"`. | Inspect `<workdir>/workflow/pending_approval.json` and run `inc-quant resume --workdir <dir> --approve <approval_id>`. |
-| `audit_autoround_export` reports `fused_projection_mismatch` | Manual `candidates[].config.layer_config` assigned mismatched bit-widths or ignore rules across `q_proj`/`k_proj`/`v_proj` or `gate_proj`/`up_proj`. | Align bit-widths across fused sibling projections, or enable `heuristic_self_heal: true` so `QuantWorkflowEngine` harmonizes them and re-quantizes automatically. |
-| `audit_autoround_export` reports `zero_packed_layers` | Every linear layer matched `ignore_layers` or `bits >= 16`, producing an unquantized copy. | Narrow overly broad `protected_layers` substrings (for example, use `"mlp.gate$"` instead of `"gate"`, which accidentally matches `gate_proj`). |
-| vLLM OOM during evaluation or throughput probe | `gpu_memory_utilization` or `max_model_len` exceeds free VRAM on the target GPU. | Lower `serving.gpu_memory_utilization` (e.g., `0.80`) and `serving.max_model_len`, or enable `heuristic_self_heal: true` for automatic Tier-1 serving backoff. |
-| `PreflightCheck("gpu", "failed", ...)` | Visible GPU count is smaller than `serving.tp_size` (or `0` GPUs visible). | Export `CUDA_VISIBLE_DEVICES` with at least `tp_size` free GPUs before running `inc-quant`. |
+| `inc-quant run` exits with code `20` | `serving.trust_remote_code=True`, advisor `needs_review`, or Tier-3 patch requires explicit approval under `approval_policy="gated"`. | Inspect `<workdir>/pending_approval.json` and run `inc-quant resume --workdir <dir> --approve <approval_id>`. |
+| `audit_autoround_export` reports `fused_projection_mismatch` | Manual `candidates[].config.layer_config` assigned mismatched bit-widths or ignore rules across `q_proj`/`k_proj`/`v_proj` or `gate_proj`/`up_proj`. | Align bit-widths across fused sibling projections, or enable `heuristic_repair: true` so `AutoQuantWorkflow` harmonizes them and re-quantizes automatically. |
+| `audit_autoround_export` reports `zero_packed_layers` | Every linear layer matched `ignore_layers` or `bits >= 16`, producing an unquantized copy. | Narrow overly broad `ignore_layers` substrings (for example, use `"mlp.gate$"` instead of `"gate"`, which accidentally matches `gate_proj`). |
+| vLLM OOM during evaluation or throughput probe | `gpu_memory_utilization` or `max_model_len` exceeds free VRAM on the target GPU. | Lower `serving.gpu_memory_utilization` (e.g., `0.80`) and `serving.max_model_len`, or enable `heuristic_repair: true` for automatic Tier-1 serving backoff. |
+| `PreflightCheck("gpu", "failed", ...)` | `nvidia-smi` lists fewer GPUs than `serving.tp_size`, or is not available (non-NVIDIA host). The count includes every GPU on the host; `CUDA_VISIBLE_DEVICES` is not applied. | On NVIDIA hosts, check `nvidia-smi` and `serving.tp_size`. On other accelerators set `preflight_strict: false`. Pin devices with `CUDA_VISIBLE_DEVICES` regardless; vLLM honours it even though preflight does not. |
 | `AdvisorError: api_key must not be stored in AdvisorProfile` | Raw secret string placed inside JSON configuration. | Export the key in your shell (`export INC_ADVISOR_API_KEY=...`) and set `"api_key_env": "INC_ADVISOR_API_KEY"`. |

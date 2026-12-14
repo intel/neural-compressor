@@ -22,12 +22,15 @@ import platform
 import re
 import shutil
 import subprocess
+import warnings
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
+from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.advice import (
+    AnalysisAdvisor,
     AnalysisAdviceRequest,
     QuantizationConstraints,
     QuantizationPermissions,
@@ -37,8 +40,8 @@ from inc_auto_quant.advisor import AdvisorProfile
 from inc_auto_quant.artifacts import ArtifactStore
 from inc_auto_quant.benchmark_evaluator import BenchmarkEvalConfig, make_benchmark_eval_fn
 from inc_auto_quant.candidates import (
-    BUILTIN_SCHEME_POLICIES,
-    AutoRoundCandidate,
+    BUILTIN_SCHEME_PRESETS,
+    Candidate,
     build_algorithm_candidates,
     build_scheme_candidates,
     compose_candidates,
@@ -47,6 +50,7 @@ from inc_auto_quant.capabilities import default_capability_probe
 from inc_auto_quant.contracts import CONTRACT_VERSION, config_sha256, execution_id
 from inc_auto_quant.evaluation_advisor import (
     EvaluationAdvice,
+    EvaluationAdvisor,
     EvaluationAdviceRequest,
     EvaluationNeedsReview,
 )
@@ -54,6 +58,7 @@ from inc_auto_quant.gc import (
     RETENTION_POLICIES,
     apply_retention_policy,
     candidate_has_weights,
+    checkpoint_missing_shards,
     total_reclaimed_bytes,
     validate_retention_policy,
 )
@@ -75,16 +80,23 @@ from inc_auto_quant.performance import (
 from inc_auto_quant.qda import QdaPolicy, QdaScorer
 from inc_auto_quant.qda_cli import CliQdaScorer
 from inc_auto_quant.repair import (
+    FailureHandling,
+    FailureKind,
+    FailurePolicy,
     RepairAction,
     RepairAdviceRequest,
     RepairBudget,
+    RepairAdvisor,
     RepairBudgetTracker,
     RepairError,
+    RepairOutcomeKind,
+    RepairPlan,
     StageRepairDirective,
     UnresolvedIssue,
     WorkflowPauseSignal,
     apply_candidate_config_changes,
     classify_failure,
+    failure_policy,
     heuristic_repair_plan,
     validate_repair_plan,
 )
@@ -95,7 +107,7 @@ from inc_auto_quant.sweep import (
     SweepPlan,
     SweepReport,
     execute_sweep,
-    plan_autoround_sweep,
+    plan_sweep,
 )
 from inc_auto_quant.vllm_recipe import (
     VllmRecipe,
@@ -366,7 +378,7 @@ class EnvironmentLock:
 
 
 class PreflightProbe(Protocol):
-    def run(self, spec: "QuantRunSpec", inspection: Any, *, tp_size: int) -> PreflightReport: ...
+    def run(self, spec: "AutoQuantConfig", inspection: Any, *, tp_size: int) -> PreflightReport: ...
 
 
 def _pkg_version(name: str) -> str | None:
@@ -376,25 +388,79 @@ def _pkg_version(name: str) -> str | None:
         return None
 
 
-def _gpu_info() -> tuple[int, str]:
+def visible_gpus(gpus: Sequence[tuple[str, str, str]], cuda_visible_devices: str | None) -> list[tuple[str, str, str]]:
+    """Apply ``CUDA_VISIBLE_DEVICES`` to ``(index, uuid, name)`` rows from ``nvidia-smi``.
+
+    Follows the CUDA runtime: unset means every device; entries are indices or UUID
+    prefixes (``GPU-...``); enumeration stops at the first entry that does not match a
+    device, so an empty string or ``-1`` hides all devices.
+    """
+    if cuda_visible_devices is None:
+        return list(gpus)
+    selected: list[tuple[str, str, str]] = []
+    for token in (item.strip() for item in cuda_visible_devices.split(",")):
+        if token.isdigit():
+            match = next((row for row in gpus if row[0] == token), None)
+        elif token.startswith("GPU-"):
+            candidates = [row for row in gpus if row[1].startswith(token)]
+            match = candidates[0] if len(candidates) == 1 else None
+        else:
+            match = None
+        if match is None or match in selected:
+            break
+        selected.append(match)
+    return selected
+
+
+def _gpu_info() -> tuple[int, str] | None:
+    """Visible GPU count and the first visible GPU's name; ``None`` when ``nvidia-smi`` is absent."""
     try:
         output = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            ["nvidia-smi", "--query-gpu=index,uuid,name", "--format=csv,noheader"],
             capture_output=True,
             check=False,
             text=True,
             timeout=15,
         ).stdout
     except (OSError, subprocess.SubprocessError):
-        return 0, ""
-    names = [line.strip() for line in output.splitlines() if line.strip()]
-    return len(names), names[0] if names else ""
+        return None
+    rows = []
+    for line in output.splitlines():
+        parts = [part.strip() for part in line.split(",", 2)]
+        if len(parts) == 3 and parts[0]:
+            rows.append((parts[0], parts[1], parts[2]))
+    visible = visible_gpus(rows, os.environ.get("CUDA_VISIBLE_DEVICES"))
+    return len(visible), visible[0][2] if visible else ""
 
 
-def estimate_peak_disk_gb(inspection: Any, candidate_count: int, retention: str) -> float:
+def _recipe_names(path: Path, candidate_id: str) -> bool:
+    """Whether ``path`` is a best-recipe file for ``candidate_id`` (not a leftover of another run)."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(payload, Mapping) and payload.get("candidate_id") == candidate_id
+
+
+def _qda_mode(qda: Any) -> str | None:
+    if isinstance(qda, QdaPolicy):
+        return qda.mode
+    if isinstance(qda, Mapping):
+        return str(qda.get("mode", "observe"))
+    return None
+
+
+def estimate_peak_disk_gb(inspection: Any, candidate_count: int, retention: str, *, prune: bool = False) -> float:
+    """Upper estimate of quantized checkpoints on disk at the same time, in GB.
+
+    In QDA prune mode every candidate is quantized and scored before the shortlist is
+    known, so all of them are resident at once regardless of ``retention``.
+    """
     params = sum(getattr(family, "parameter_count", 0) for family in getattr(inspection, "module_families", ()))
     per_checkpoint_gb = max(0.5, params / 1_000_000_000 * 1.1)
-    if retention in {"best_only", "none"}:
+    if prune:
+        active_slots = max(1, candidate_count)
+    elif retention in {"best_only", "none"}:
         active_slots = min(max(1, candidate_count), 2)
     elif retention == "shortlist_and_best":
         active_slots = min(max(1, candidate_count), 4)
@@ -404,13 +470,22 @@ def estimate_peak_disk_gb(inspection: Any, candidate_count: int, retention: str)
 
 
 class LocalPreflightProbe:
-    def run(self, spec: "QuantRunSpec", inspection: Any, *, tp_size: int) -> PreflightReport:
+    def run(self, spec: "AutoQuantConfig", inspection: Any, *, tp_size: int) -> PreflightReport:
         checks: list[PreflightCheck] = []
-        gpu_count, gpu_model = _gpu_info()
-        if gpu_count < tp_size:
-            checks.append(PreflightCheck("gpu", "failed", f"need {tp_size} GPU(s), found {gpu_count}"))
+        gpu = _gpu_info()
+        if gpu is None:
+            gpu_count, gpu_model = 0, ""
+            checks.append(
+                PreflightCheck(
+                    "gpu", "skipped", "nvidia-smi not found; GPU count not checked (non-NVIDIA accelerator?)"
+                )
+            )
         else:
-            checks.append(PreflightCheck("gpu", "passed", f"{gpu_count} GPU(s), first={gpu_model}"))
+            gpu_count, gpu_model = gpu
+            if gpu_count < tp_size:
+                checks.append(PreflightCheck("gpu", "failed", f"need {tp_size} visible GPU(s), found {gpu_count}"))
+            else:
+                checks.append(PreflightCheck("gpu", "passed", f"{gpu_count} visible GPU(s), first={gpu_model}"))
 
         auto_round = _pkg_version("auto-round")
         checks.append(
@@ -440,7 +515,13 @@ class LocalPreflightProbe:
             checks.append(PreflightCheck("disk", "failed", str(exc)))
         else:
             needed_gb = max(
-                1.0, estimate_peak_disk_gb(inspection, max(1, len(spec.candidates) or 2), spec.checkpoint_retention)
+                1.0,
+                estimate_peak_disk_gb(
+                    inspection,
+                    max(1, len(spec.candidates) or len(spec.schemes) or 2),
+                    spec.checkpoint_retention,
+                    prune=_qda_mode(spec.qda) == "prune",
+                ),
             )
             checks.append(
                 PreflightCheck(
@@ -499,6 +580,10 @@ def build_environment_lock(profile: str = "local_restricted") -> EnvironmentLock
     )
 
 
+#: ``user_decision``: a failure whose handling is ``ask`` (see ``repair.FAILURE_POLICIES``).
+APPROVAL_KINDS = frozenset({"trust_remote_code", "sandbox_patch", "environment_change", "user_decision"})
+
+
 @dataclass(frozen=True)
 class PendingApproval:
     plan_id: str
@@ -512,7 +597,7 @@ class PendingApproval:
     schema_version: int = 1
 
     def __post_init__(self):
-        if self.kind not in {"trust_remote_code", "sandbox_patch", "environment_change"}:
+        if self.kind not in APPROVAL_KINDS:
             raise WorkflowApprovalError(f"unsupported approval kind: {self.kind!r}")
         if self.status not in {"pending", "approved", "rejected"}:
             raise WorkflowApprovalError(f"unsupported approval status: {self.status!r}")
@@ -556,14 +641,87 @@ class PendingApproval:
         )
 
 
+_RUN_SPEC_FIELDS = frozenset(
+    {
+        "schema_version",
+        "model",
+        "workdir",
+        "revision",
+        "schemes",
+        "candidates",
+        "ignore_layers",
+        "export_format",
+        "benchmark",
+        "evaluation_id",
+        "tolerable_loss",
+        "selection",
+        "budget",
+        "checkpoint_retention",
+        "stop_on_first_pass",
+        "candidate_order",
+        "qda",
+        "qda_bypass_when_le_top_k",
+        "serving",
+        "permissions",
+        "preflight_strict",
+        "baseline_cache_dir",
+        "retry_failed",
+        "advisor",
+        "repair_budget",
+        "heuristic_repair",
+        "performance",
+    }
+)
+
+
+CONFIG_SCHEMA_VERSION = 2
+CANDIDATE_ORDERS = ("scheme", "input")
+# schema_version 1 key -> schema_version 2 key
+_CONFIG_V1_KEYS = {
+    "protected_layers": "ignore_layers",
+    "early_stop_on_go": "stop_on_first_pass",
+    "heuristic_self_heal": "heuristic_repair",
+    "funnel_order": "candidate_order",
+}
+
+
+def _upgrade_config_v1(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Accept schema_version 1 keys for one release, with a DeprecationWarning per key."""
+    out = dict(data)
+    version = out.get("schema_version", CONFIG_SCHEMA_VERSION)
+    if version not in (1, CONFIG_SCHEMA_VERSION):
+        raise WorkflowSpecError(f"unsupported AutoQuantConfig schema_version {version!r}")
+    for old, new in _CONFIG_V1_KEYS.items():
+        if old not in out:
+            continue
+        if new in out:
+            raise WorkflowSpecError(f"use {new!r} only; {old!r} is its deprecated name")
+        warnings.warn(f"AutoQuantConfig key {old!r} is deprecated; use {new!r}", DeprecationWarning, stacklevel=3)
+        value = out.pop(old)
+        if old == "funnel_order":
+            if not isinstance(value, bool):
+                raise WorkflowSpecError("AutoQuantConfig field 'funnel_order' must be a boolean")
+            value = "scheme" if value else "input"
+        out[new] = value
+    return out
+
+
+def _spec_bool(data: Mapping[str, Any], key: str, default: bool) -> bool:
+    """Read a boolean spec field without coercing strings such as ``"false"`` to ``True``."""
+    value = data.get(key, default)
+    if not isinstance(value, bool):
+        raise WorkflowSpecError(f"AutoQuantConfig field {key!r} must be a boolean, got {type(value).__name__}")
+    return value
+
+
 @dataclass(frozen=True)
-class QuantRunSpec:
+class AutoQuantConfig:
     model: str
     workdir: Path
     revision: str = "main"
     schemes: tuple[str, ...] = ("MXFP8", "W8A16", "W4A16")
-    candidates: tuple[AutoRoundCandidate, ...] = ()
-    protected_layers: tuple[str, ...] = ()
+    candidates: tuple[Candidate, ...] = ()
+    ignore_layers: tuple[str, ...] = ()
     export_format: str = "auto_round"
     benchmark: BenchmarkEvalConfig | None = None
     evaluation_id: str = ""
@@ -571,8 +729,8 @@ class QuantRunSpec:
     selection: str = "accuracy"
     budget: SweepBudget = field(default_factory=SweepBudget)
     checkpoint_retention: str = "best_only"
-    early_stop_on_go: bool = False
-    funnel_order: bool = True
+    stop_on_first_pass: bool = False
+    candidate_order: str = "scheme"
     qda: Any | None = None
     qda_bypass_when_le_top_k: bool = True
     serving: ServingSpec = field(default_factory=ServingSpec)
@@ -582,14 +740,16 @@ class QuantRunSpec:
     retry_failed: bool = True
     advisor: AdvisorProfile | None = None
     repair_budget: RepairBudget | None = None
-    heuristic_self_heal: bool = False
+    heuristic_repair: bool = False
     performance: PerformanceConfig | None = None
-    schema_version: int = 1
+    schema_version: int = CONFIG_SCHEMA_VERSION
 
     def __post_init__(self):
         if not isinstance(self.model, str) or not self.model.strip():
             raise WorkflowSpecError("model is required")
         validate_retention_policy(self.checkpoint_retention)
+        if self.candidate_order not in CANDIDATE_ORDERS:
+            raise WorkflowSpecError(f"candidate_order must be one of {CANDIDATE_ORDERS}, got {self.candidate_order!r}")
         if not self.candidates and not self.schemes:
             raise WorkflowSpecError("either candidates or schemes must be nonempty")
         resolved_eval_id = self.evaluation_id
@@ -615,7 +775,7 @@ class QuantRunSpec:
             "revision": self.revision,
             "schemes": list(self.schemes),
             "candidates": [candidate.to_dict() for candidate in self.candidates],
-            "protected_layers": list(self.protected_layers),
+            "ignore_layers": list(self.ignore_layers),
             "export_format": self.export_format,
             "benchmark": self.benchmark.to_dict() if self.benchmark is not None else None,
             "evaluation_id": self.evaluation_id,
@@ -623,8 +783,8 @@ class QuantRunSpec:
             "selection": self.selection,
             "budget": self.budget.to_dict(),
             "checkpoint_retention": self.checkpoint_retention,
-            "early_stop_on_go": self.early_stop_on_go,
-            "funnel_order": self.funnel_order,
+            "stop_on_first_pass": self.stop_on_first_pass,
+            "candidate_order": self.candidate_order,
             "qda": qda,
             "qda_bypass_when_le_top_k": self.qda_bypass_when_le_top_k,
             "serving": self.serving.to_dict(),
@@ -637,14 +797,18 @@ class QuantRunSpec:
             payload["advisor"] = self.advisor.to_dict()
         if self.repair_budget is not None:
             payload["repair_budget"] = self.repair_budget.to_dict()
-        if self.heuristic_self_heal:
-            payload["heuristic_self_heal"] = True
+        if self.heuristic_repair:
+            payload["heuristic_repair"] = True
         if self.performance is not None:
             payload["performance"] = self.performance.to_dict()
         return payload
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "QuantRunSpec":
+    def from_dict(cls, data: Mapping[str, Any]) -> "AutoQuantConfig":
+        data = _upgrade_config_v1(data)
+        unknown = sorted(set(data) - _RUN_SPEC_FIELDS)
+        if unknown:
+            raise WorkflowSpecError(f"unknown AutoQuantConfig field(s): {', '.join(unknown)}")
         benchmark_raw = data.get("benchmark")
         advisor_raw = data.get("advisor")
         repair_budget_raw = data.get("repair_budget")
@@ -654,8 +818,8 @@ class QuantRunSpec:
             workdir=Path(data["workdir"]),
             revision=str(data.get("revision", "main")),
             schemes=tuple(data.get("schemes", ("MXFP8", "W8A16", "W4A16"))),
-            candidates=tuple(AutoRoundCandidate.from_dict(item) for item in data.get("candidates", ())),
-            protected_layers=tuple(data.get("protected_layers", ())),
+            candidates=tuple(Candidate.from_dict(item) for item in data.get("candidates", ())),
+            ignore_layers=tuple(data.get("ignore_layers", ())),
             export_format=str(data.get("export_format", "auto_round")),
             benchmark=BenchmarkEvalConfig.from_dict(benchmark_raw) if benchmark_raw is not None else None,
             evaluation_id=str(data.get("evaluation_id", "")),
@@ -663,24 +827,24 @@ class QuantRunSpec:
             selection=str(data.get("selection", "accuracy")),
             budget=SweepBudget.from_dict(data.get("budget") or {}),
             checkpoint_retention=str(data.get("checkpoint_retention", "best_only")),
-            early_stop_on_go=bool(data.get("early_stop_on_go", False)),
-            funnel_order=bool(data.get("funnel_order", True)),
+            stop_on_first_pass=_spec_bool(data, "stop_on_first_pass", False),
+            candidate_order=str(data.get("candidate_order", "scheme")),
             qda=copy.deepcopy(data.get("qda")),
-            qda_bypass_when_le_top_k=bool(data.get("qda_bypass_when_le_top_k", True)),
+            qda_bypass_when_le_top_k=_spec_bool(data, "qda_bypass_when_le_top_k", True),
             serving=ServingSpec.from_dict(data.get("serving") or {}),
             permissions=WorkflowPermissions.from_dict(data.get("permissions") or {}),
-            preflight_strict=bool(data.get("preflight_strict", True)),
+            preflight_strict=_spec_bool(data, "preflight_strict", True),
             baseline_cache_dir=Path(data["baseline_cache_dir"]) if data.get("baseline_cache_dir") else None,
-            retry_failed=bool(data.get("retry_failed", True)),
+            retry_failed=_spec_bool(data, "retry_failed", True),
             advisor=AdvisorProfile.from_dict(advisor_raw) if isinstance(advisor_raw, Mapping) else None,
             repair_budget=RepairBudget.from_dict(repair_budget_raw) if isinstance(repair_budget_raw, Mapping) else None,
-            heuristic_self_heal=bool(data.get("heuristic_self_heal", False)),
+            heuristic_repair=_spec_bool(data, "heuristic_repair", False),
             performance=PerformanceConfig.from_dict(performance_raw) if isinstance(performance_raw, Mapping) else None,
-            schema_version=int(data.get("schema_version", 1)),
+            schema_version=CONFIG_SCHEMA_VERSION,
         )
 
     @classmethod
-    def load(cls, path: str | Path) -> "QuantRunSpec":
+    def load(cls, path: str | Path) -> "AutoQuantConfig":
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(payload)
 
@@ -689,7 +853,7 @@ class QuantRunSpec:
 class WorkflowPlan:
     plan_id: str
     execution_id: str
-    spec: QuantRunSpec
+    spec: AutoQuantConfig
     sweep_plan: SweepPlan
     serving_spec: ServingSpec
     preflight: PreflightReport
@@ -717,7 +881,7 @@ class WorkflowPlan:
         return cls(
             plan_id=str(data["plan_id"]),
             execution_id=str(data["execution_id"]),
-            spec=QuantRunSpec.from_dict(data["spec"]),
+            spec=AutoQuantConfig.from_dict(data["spec"]),
             sweep_plan=SweepPlan.from_dict(data["sweep_plan"]),
             serving_spec=ServingSpec.from_dict(data["serving_spec"]),
             preflight=PreflightReport.from_dict(data["preflight"]),
@@ -819,26 +983,37 @@ def _detect_local_model_traits(model: str) -> dict[str, bool]:
     return traits
 
 
-def _funnel_rank(candidate: AutoRoundCandidate, original_index: int) -> tuple[int, int, int, int]:
+#: Candidate order by scheme: higher weight precision first, then, within one bit
+#: width, block-scaled float formats before integer formats. Covers every scheme in
+#: ``capabilities.DECLARED_SCHEMES``; an unknown scheme sorts last.
+_SCHEME_ORDER: dict[str, int] = {
+    **dict.fromkeys(("MXFP8", "MXFP8_RCEIL"), 0),
+    **dict.fromkeys(("FP8", "FP8_BLOCK", "FP8_STATIC"), 1),
+    **dict.fromkeys(("FPW8A16", "W8A16", "W8A16G32", "W8A16G64", "INT8", "INT8_W8A8"), 2),
+    "W7A16": 3,
+    **dict.fromkeys(("MXFP6", "W6A16"), 4),
+    "W5A16": 5,
+    **dict.fromkeys(("MXFP4", "MXFP4_RCEIL"), 6),
+    **dict.fromkeys(("NVFP4", "NVFP4_E5M3", "NVFP4_E5M3_GS"), 7),
+    "MXINT4": 8,
+    **dict.fromkeys(("W4A16", "W4A16G32", "W4A16G64", "INT4"), 9),
+    **dict.fromkeys(("W3A16", "W3A16G32", "W3A16G64"), 10),
+    **dict.fromkeys(("W2A16", "W2A16G32", "W2A16G64"), 11),
+}
+_UNKNOWN_SCHEME_RANK = 12
+
+
+def _funnel_rank(candidate: Candidate, original_index: int) -> tuple[int, int, int, int]:
     cfg = candidate.config
     has_origin = 0 if (candidate.origin is not None or cfg.get("recipe") is not None) else 1
     is_fast = 0 if (bool(cfg.get("model_free", False)) or cfg.get("iters") == 0) else 1
     scheme = str(cfg.get("scheme", "")).upper()
-    scheme_priority = {
-        "MXFP8": 0,
-        "FP8": 1,
-        "FP8_STATIC": 1,
-        "W8A16": 2,
-        "MXFP4": 3,
-        "NVFP4": 4,
-        "W4A16": 5,
-    }.get(scheme, 6)
-    return (scheme_priority, is_fast, has_origin, original_index)
+    return (_SCHEME_ORDER.get(scheme, _UNKNOWN_SCHEME_RANK), is_fast, has_origin, original_index)
 
 
-def _merge_protected_layers(config: Mapping[str, Any], protected_layers: Sequence[str]) -> dict[str, Any]:
+def _merge_ignore_layers(config: Mapping[str, Any], ignore_layers: Sequence[str]) -> dict[str, Any]:
     out = copy.deepcopy(dict(config))
-    protected = [layer.strip() for layer in protected_layers if layer and layer.strip()]
+    protected = [layer.strip() for layer in ignore_layers if layer and layer.strip()]
     if protected:
         existing = [item.strip() for item in str(out.get("ignore_layers") or "").split(",") if item.strip()]
         out["ignore_layers"] = ",".join(dict.fromkeys([*existing, *protected]))
@@ -874,20 +1049,20 @@ def _git_head_sha(repo: Path) -> str:
 
 
 def _build_candidates_for_spec(
-    spec: QuantRunSpec,
+    spec: AutoQuantConfig,
     inspection: Any,
     eval_args: Mapping[str, Any],
     *,
     capability_probe: Any | None = None,
     alignment_ignore_layers: Sequence[str] = (),
-) -> tuple[AutoRoundCandidate, ...]:
+) -> tuple[Candidate, ...]:
     if spec.candidates:
-        prepared: list[AutoRoundCandidate] = []
+        prepared: list[Candidate] = []
         for cand in spec.candidates:
-            cfg = _merge_protected_layers(cand.config, spec.protected_layers)
+            cfg = _merge_ignore_layers(cand.config, spec.ignore_layers)
             merged_eval = {**dict(eval_args), **dict(cand.eval_args)}
             prepared.append(
-                AutoRoundCandidate(
+                Candidate(
                     name=cand.name,
                     config=cfg,
                     rationale=cand.rationale,
@@ -900,17 +1075,17 @@ def _build_candidates_for_spec(
         probe = capability_probe or default_capability_probe()
         requested_lower = {item.lower() for item in spec.schemes}
         exact_policies = [
-            name for name in BUILTIN_SCHEME_POLICIES if name in spec.schemes or name.lower() in requested_lower
+            name for name in BUILTIN_SCHEME_PRESETS if name in spec.schemes or name.lower() in requested_lower
         ]
         fallback_policies = [
             name
-            for name, policy in BUILTIN_SCHEME_POLICIES.items()
+            for name, policy in BUILTIN_SCHEME_PRESETS.items()
             if name not in exact_policies
             and policy.scheme in spec.schemes
-            and policy.scheme.lower() not in {BUILTIN_SCHEME_POLICIES[p].scheme.lower() for p in exact_policies}
+            and policy.scheme.lower() not in {BUILTIN_SCHEME_PRESETS[p].scheme.lower() for p in exact_policies}
         ]
         matched_policies = [*exact_policies, *fallback_policies]
-        built: list[AutoRoundCandidate] = []
+        built: list[Candidate] = []
         if matched_policies:
             schemes = build_scheme_candidates(inspection, policies=matched_policies, probe=probe)
             algorithms = build_algorithm_candidates(probe=probe)
@@ -924,7 +1099,7 @@ def _build_candidates_for_spec(
 
         covered_schemes = {str(cand.config.get("scheme")) for cand in built}
         for scheme_name in spec.schemes:
-            if scheme_name in BUILTIN_SCHEME_POLICIES or scheme_name in covered_schemes:
+            if scheme_name in BUILTIN_SCHEME_PRESETS or scheme_name in covered_schemes:
                 continue
             slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", scheme_name.lower()).strip("-") or "scheme"
             fast_cfg: dict[str, Any] = {
@@ -941,21 +1116,19 @@ def _build_candidates_for_spec(
                 "device_map": "auto",
                 "reloading": False,
             }
-            built.append(AutoRoundCandidate(name=f"{slug}-rtn", config=fast_cfg, rationale=f"Fast RTN {scheme_name}"))
-            built.append(
-                AutoRoundCandidate(name=f"{slug}-tuned", config=tuned_cfg, rationale=f"Calibrated {scheme_name}")
-            )
+            built.append(Candidate(name=f"{slug}-rtn", config=fast_cfg, rationale=f"Fast RTN {scheme_name}"))
+            built.append(Candidate(name=f"{slug}-tuned", config=tuned_cfg, rationale=f"Calibrated {scheme_name}"))
 
         prepared = []
         for cand in built:
             scheme_upper = str(cand.config.get("scheme", "")).upper()
-            extra_prot = [*spec.protected_layers]
+            extra_prot = [*spec.ignore_layers]
             if alignment_ignore_layers and scheme_upper in _BLOCK_SCALED_SCHEMES:
                 extra_prot.extend(alignment_ignore_layers)
             prepared.append(
-                AutoRoundCandidate(
+                Candidate(
                     name=cand.name,
-                    config=_merge_protected_layers(cand.config, extra_prot),
+                    config=_merge_ignore_layers(cand.config, extra_prot),
                     rationale=cand.rationale,
                     eval_args=dict(eval_args),
                     origin=cand.origin,
@@ -966,7 +1139,7 @@ def _build_candidates_for_spec(
     if not prepared:
         raise WorkflowSpecError("no quantization candidates matched the requested specification")
 
-    if spec.funnel_order:
+    if spec.candidate_order == "scheme":
         indexed = list(enumerate(prepared))
         indexed.sort(key=lambda pair: _funnel_rank(pair[1], pair[0]))
         prepared = [pair[1] for pair in indexed]
@@ -974,8 +1147,8 @@ def _build_candidates_for_spec(
 
 
 def _resolve_qda_for_candidates(
-    spec: QuantRunSpec,
-    candidates: Sequence[AutoRoundCandidate],
+    spec: AutoQuantConfig,
+    candidates: Sequence[Candidate],
 ) -> tuple[QdaPolicy | None, str | None]:
     if spec.qda is None:
         return None, None
@@ -1007,7 +1180,424 @@ def _resolve_qda_for_candidates(
     return policy, None
 
 
-class QuantWorkflowEngine:
+class _StageRepairSession:
+    """Stage-repair state for one ``run()``: serving args, candidate overrides, repair budget,
+    approved worktrees and unresolved issues. Called by the sweep as its ``repair_hook``."""
+
+    _BASE_ACTIONS = frozenset(
+        {
+            "adjust_evaluation_resources",
+            "adjust_serving_compat",
+            "adjust_candidate_config",
+            "retry_failed_operation",
+            "request_user_decision",
+            "stop",
+        }
+    )
+
+    def __init__(self, engine: "AutoQuantWorkflow", wf_plan: WorkflowPlan, advisor: Any | None):
+        spec = wf_plan.spec
+        self.engine = engine
+        self.wf_plan = wf_plan
+        self.advisor = advisor
+        self.enabled = advisor is not None or spec.heuristic_repair
+        self.worktrees = engine._materialize_approved_patches(plan_id=wf_plan.plan_id)
+        self.overrides = engine._load_candidate_overrides()
+        self.resolves_candidates = self.enabled or bool(self.overrides)
+        self.unresolved: list[UnresolvedIssue] = []
+        self.budget = spec.repair_budget or RepairBudget(
+            max_code_changes=1 if spec.permissions.approval_policy != "deny" else 0
+        )
+        self.tracker = engine._load_repair_tracker(self.budget)
+        self.serving = wf_plan.serving_spec
+        self.driver = spec.benchmark.driver if spec.benchmark is not None else "lm_eval"
+        self._tensor_names: list[str] | None = None
+
+    # -- candidate overrides -------------------------------------------------------------
+
+    def resolve_candidate(self, planned: Candidate) -> Candidate:
+        override = self.overrides.get(planned.candidate_id)
+        if not override:
+            return planned
+        return Candidate(
+            name=planned.name,
+            config=copy.deepcopy(dict(override.get("config", planned.config))),
+            rationale=planned.rationale,
+            eval_args=copy.deepcopy(dict(override.get("eval_args", planned.eval_args))),
+            origin=planned.origin,
+            proxy_of=planned.proxy_of,
+        )
+
+    def _save_override(self, candidate_id: str, config: Mapping[str, Any], eval_args: Mapping[str, Any]) -> None:
+        self.overrides[candidate_id] = {
+            "config": copy.deepcopy(dict(config)),
+            "eval_args": copy.deepcopy(dict(eval_args)),
+        }
+        self.engine._save_candidate_overrides(self.overrides, plan_id=self.wf_plan.plan_id)
+
+    def _record(self, signature: str, action: RepairAction | None, outcome: RepairOutcomeKind, **flags: bool) -> None:
+        self.tracker.record(signature, action=action, outcome=outcome, **flags)
+        self.engine._save_repair_tracker(self.tracker, plan_id=self.wf_plan.plan_id)
+
+    def _unresolved(self, diagnosis: Any, reason: str) -> None:
+        self.unresolved.append(
+            UnresolvedIssue(signature=diagnosis.signature, category=diagnosis.category, reason=reason, blocking=False)
+        )
+
+    def _ask(self, diagnosis: Any, phase: str, action: RepairAction | None, reason: str) -> StageRepairDirective | None:
+        """Ask a person whether to retry the failed stage (``FailureHandling.ASK``).
+
+        Policy ``gated`` pauses the run; ``auto`` and ``deny`` record the failure as
+        unresolved and continue with the next candidate, since nobody is there to answer.
+        An approved decision retries the stage once; the repair budget still applies.
+        """
+        approval_policy = self.wf_plan.spec.permissions.approval_policy
+        if approval_policy != "gated":
+            self._record(diagnosis.signature, action, RepairOutcomeKind.STOPPED, progressed=False)
+            self._unresolved(diagnosis, reason)
+            return None
+        pending = PendingApproval(
+            plan_id=self.wf_plan.plan_id,
+            kind="user_decision",
+            target=diagnosis.candidate_id or "run",
+            summary=f"{diagnosis.category} failure in {phase}: {reason}. Approve to retry the stage.",
+            details={"signature": diagnosis.signature, "category": diagnosis.category, "phase": phase},
+        )
+        if not self._approved(pending, auto_approve=False, signature=diagnosis.signature, action=action):
+            return None
+        self._record(diagnosis.signature, action, RepairOutcomeKind.USER_APPROVED_RETRY, progressed=True)
+        return StageRepairDirective(
+            mode="retry_stage",
+            action_sha256=action.action_sha256 if action is not None else "",
+            reason=f"user approved retry after {diagnosis.category} failure",
+        )
+
+    def _layers_absent_from_model(self, layers: Sequence[str]) -> list[str]:
+        """Advisor-named layers that match no tensor of the source model.
+
+        Checked only for a local model directory; a hub id cannot be inspected here.
+        """
+        if self._tensor_names is None:
+            names: list[str] = []
+            if Path(self.wf_plan.spec.model).expanduser().is_dir():
+                try:
+                    details = inspect_model_details(self.wf_plan.spec.model, revision=self.wf_plan.spec.revision)
+                    names = [str(name) for name in details.get("tensor_names") or ()]
+                except InspectionError:
+                    names = []
+            self._tensor_names = names
+        if not self._tensor_names:
+            return []
+        return [layer for layer in layers if not any(layer in name for name in self._tensor_names)]
+
+    # -- repair hook ---------------------------------------------------------------------
+
+    def __call__(
+        self,
+        *,
+        phase: str,
+        planned_candidate: Candidate,
+        active_candidate: Candidate,
+        error_message: str,
+        candidate_dir: Path,
+    ) -> StageRepairDirective | None:
+        del candidate_dir
+        diagnosis = classify_failure(error_message, phase=phase, candidate_id=planned_candidate.candidate_id)
+        if not self.tracker.can_attempt(diagnosis.signature):
+            self.unresolved.append(self.tracker.unresolved(diagnosis.signature))
+            return None
+        policy = failure_policy(diagnosis.category)
+        if policy.handling is FailureHandling.FAIL:
+            self._unresolved(diagnosis, f"{diagnosis.category} failures are not repaired automatically")
+            return None
+        request = self._request(diagnosis, policy, active_candidate, error_message)
+        repair_plan = self._propose(request)
+        if repair_plan is None:
+            if policy.handling is FailureHandling.ASK:
+                return self._ask(diagnosis, phase, None, f"no automatic repair for a {diagnosis.category} failure")
+            return None
+        self.engine.store.put_json(
+            f"repairs/plan-{self.tracker.total + 1:03d}.json",
+            repair_plan.to_dict(),
+            inputs={"plan_id": self.wf_plan.plan_id, "request_sha256": request.request_sha256},
+        )
+        action = repair_plan.action
+        reason = "; ".join(repair_plan.unresolved) or action.reason
+        if action.kind == "request_user_decision":
+            return self._ask(diagnosis, phase, action, reason)
+        if action.kind == "stop":
+            self._record(diagnosis.signature, action, RepairOutcomeKind.STOPPED, progressed=False)
+            self._unresolved(diagnosis, reason)
+            return None
+        if action.kind == "retry_failed_operation":
+            self._record(diagnosis.signature, action, RepairOutcomeKind.RETRY_STAGE, progressed=True)
+            return StageRepairDirective(mode="retry_stage", action_sha256=action.action_sha256, reason=action.reason)
+        if action.kind in {"adjust_serving_compat", "adjust_evaluation_resources"}:
+            return self._adjust_serving(diagnosis, action, phase, planned_candidate, active_candidate)
+        if action.kind == "adjust_candidate_config":
+            return self._adjust_candidate(diagnosis, action, planned_candidate, active_candidate)
+        if action.kind == "apply_reviewed_patch":
+            return self._apply_patch(diagnosis, action, phase, planned_candidate)
+        return None
+
+    def _request(
+        self, diagnosis: Any, policy: FailurePolicy, candidate: Candidate, error_message: str
+    ) -> RepairAdviceRequest:
+        allowed = set(self._BASE_ACTIONS)
+        if self.wf_plan.spec.permissions.approval_policy != "deny" and self.tracker.can_attempt(
+            diagnosis.signature, code_change=True
+        ):
+            allowed.add("apply_reviewed_patch")
+        allowed &= policy.repair_actions
+        return RepairAdviceRequest.create(
+            failure=diagnosis,
+            plan_id=self.wf_plan.plan_id,
+            execution_id=self.wf_plan.execution_id,
+            attempt=self.tracker.total + 1,
+            candidate_config=candidate.config,
+            env_lock=self.wf_plan.env_lock.to_dict(),
+            previous_actions=self.tracker.tried_actions,
+            remaining_budget=self.budget,
+            allowed_actions=sorted(allowed),
+            constraints={"serving": self.serving.to_dict(), "error_excerpt": error_message[-8000:]},
+        )
+
+    def _propose(self, request: RepairAdviceRequest) -> RepairPlan | None:
+        """Advisor plan, else the heuristic plan; ``None`` when neither yields a valid plan."""
+        repair_plan = None
+        if self.advisor is not None:
+            try:
+                repair_plan = self.advisor.propose(request)
+            except Exception:
+                repair_plan = None
+        if repair_plan is None and self.enabled:
+            repair_plan = heuristic_repair_plan(request, serving_config=self.serving.to_dict())
+        if repair_plan is None:
+            return None
+        try:
+            validate_repair_plan(request, repair_plan)
+        except RepairError:
+            return None
+        return repair_plan
+
+    def _approved(
+        self,
+        pending: PendingApproval,
+        *,
+        auto_approve: bool,
+        signature: str,
+        action: RepairAction | None,
+        **flags: bool,
+    ) -> bool:
+        """Resolve an approval raised during repair.
+
+        Returns ``False`` when rejected or denied by policy (recorded as unresolved), ``True``
+        when approved (recorded, or auto-approved now), and pauses the run otherwise.
+        """
+        decisions = self.engine._load_approvals()
+        decision = decisions.get(pending.approval_id)
+        if decision == "rejected" or self.wf_plan.spec.permissions.approval_policy == "deny":
+            self.unresolved.append(
+                UnresolvedIssue(
+                    signature=pending.approval_id,
+                    category=FailureKind.APPROVAL_DENIED.value,
+                    reason=pending.summary,
+                    blocking=False,
+                )
+            )
+            return False
+        if decision == "approved":
+            return True
+        if auto_approve:
+            decisions[pending.approval_id] = "approved"
+            self.engine._save_approvals(decisions, plan_id=self.wf_plan.plan_id)
+            return True
+        self._record(signature, action, RepairOutcomeKind.AWAITING_APPROVAL, progressed=True, **flags)
+        raise WorkflowPauseSignal(pending)
+
+    def _adjust_serving(
+        self,
+        diagnosis: Any,
+        action: RepairAction,
+        phase: str,
+        planned: Candidate,
+        active: Candidate,
+    ) -> StageRepairDirective | None:
+        spec = self.wf_plan.spec
+        changes = dict(action.evidence.get("changes") or {})
+        self.serving = self.engine._apply_serving_changes(self.serving, changes)
+        eval_args = {**dict(active.eval_args), **self.serving.to_eval_args(driver=self.driver)}
+        if "batch_size" in changes:
+            eval_args["batch_size"] = str(changes["batch_size"])
+        self._save_override(planned.candidate_id, active.config, eval_args)
+        environment_changed = action.kind == "adjust_evaluation_resources"
+
+        if changes.get("trust_remote_code") is True and not spec.permissions.allow_trust_remote_code:
+            pending = PendingApproval(
+                plan_id=self.wf_plan.plan_id,
+                kind="trust_remote_code",
+                target=spec.model,
+                summary=f"Repair requires trust_remote_code=True: {action.reason}",
+                details={"model": spec.model, "phase": phase, "action_sha256": action.action_sha256},
+            )
+            if not self._approved(
+                pending,
+                auto_approve=spec.permissions.approval_policy == "auto",
+                signature=diagnosis.signature,
+                action=action,
+                environment_changed=environment_changed,
+            ):
+                return None
+
+        self._record(
+            diagnosis.signature,
+            action,
+            RepairOutcomeKind.APPLIED,
+            progressed=True,
+            environment_changed=environment_changed,
+        )
+        return StageRepairDirective(
+            mode="retry_stage",
+            eval_args=eval_args,
+            action_sha256=action.action_sha256,
+            reason=action.reason,
+        )
+
+    def _adjust_candidate(
+        self,
+        diagnosis: Any,
+        action: RepairAction,
+        planned: Candidate,
+        active: Candidate,
+    ) -> StageRepairDirective:
+        changes = dict(action.evidence.get("changes") or {})
+        absent = self._layers_absent_from_model([str(layer) for layer in changes.get("add_ignore_layers") or ()])
+        if absent:
+            # The advice names layers the model does not have: reject it rather than requantize.
+            self._record(diagnosis.signature, action, RepairOutcomeKind.REJECTED_BY_EVIDENCE, progressed=False)
+            self._unresolved(diagnosis, f"repair named layers absent from the model: {', '.join(absent)}")
+            return None
+        repaired = apply_candidate_config_changes(active, changes, ignore_layers=self.wf_plan.spec.ignore_layers)
+        self._save_override(planned.candidate_id, repaired.config, repaired.eval_args)
+        self._record(diagnosis.signature, action, RepairOutcomeKind.REQUANTIZE_CANDIDATE, progressed=True)
+        return StageRepairDirective(
+            mode="requantize_candidate",
+            candidate=repaired,
+            eval_args=dict(repaired.eval_args),
+            action_sha256=action.action_sha256,
+            reason=action.reason,
+        )
+
+    def _apply_patch(
+        self,
+        diagnosis: Any,
+        action: RepairAction,
+        phase: str,
+        planned: Candidate,
+    ) -> StageRepairDirective | None:
+        engine = self.engine
+        permissions = self.wf_plan.spec.permissions
+        repo_path = (
+            Path(str(action.evidence["repo"])).expanduser().resolve()
+            if action.evidence.get("repo")
+            else (engine.repo_root or _discover_git_root(engine.workdir))
+        )
+        base_rev = str(action.evidence.get("base_revision") or _git_head_sha(repo_path))
+        if action.evidence.get("diff"):
+            diff_bytes = str(action.evidence["diff"]).encode("utf-8")
+            if not diff_bytes.endswith(b"\n"):
+                diff_bytes += b"\n"
+        else:
+            diff_bytes = Path(str(action.evidence["patch_path"])).expanduser().resolve().read_bytes()
+        proposal_id = f"patch-{hashlib.sha256(diff_bytes).hexdigest()[:12]}"
+        patch_dir = engine.workdir / "patches" / proposal_id
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        stored_patch = patch_dir / "fix.patch"
+        stored_patch.write_bytes(diff_bytes)
+
+        proposal = load_patch_proposal(
+            stored_patch,
+            proposal_id=proposal_id,
+            base_revision=base_rev,
+            files=tuple(str(f) for f in (action.evidence.get("files") or ())),
+            rationale=action.reason,
+            evidence={"phase": phase, "candidate_id": planned.candidate_id},
+        )
+        test_cmds = [tuple(str(x) for x in cmd) for cmd in (action.evidence.get("test_commands") or ())]
+        verification = engine.patch_executor.verify(proposal, repo=repo_path, test_commands=test_cmds)
+        engine.store.put_json(
+            f"patches/{proposal_id}/verification.json",
+            verification.to_dict(),
+            inputs={"plan_id": self.wf_plan.plan_id, "patch_sha256": proposal.patch_sha256},
+        )
+        if verification.status != "applied":
+            self._record(
+                diagnosis.signature, action, RepairOutcomeKind.PATCH_VERIFY_FAILED, progressed=False, code_changed=False
+            )
+            return None
+
+        pending = PendingApproval(
+            plan_id=self.wf_plan.plan_id,
+            kind="sandbox_patch",
+            target=proposal.proposal_id,
+            summary=f"Reviewed sandbox git worktree patch: {action.reason}",
+            details={
+                "proposal_id": proposal.proposal_id,
+                "patch_path": str(stored_patch),
+                "patch_sha256": proposal.patch_sha256,
+                "action_sha256": proposal.action_sha256,
+                "base_revision": proposal.base_revision,
+                "files": list(proposal.files),
+                "patch_diff_sha256": verification.patch_diff_sha256,
+            },
+        )
+        manifest = engine._load_patch_manifest()
+        manifest["proposals"][proposal.proposal_id] = {
+            "approval_id": pending.approval_id,
+            "repo": str(repo_path),
+            "test_commands": [list(cmd) for cmd in test_cmds],
+            "proposal": proposal.to_dict(),
+        }
+        engine._save_patch_manifest(manifest, plan_id=self.wf_plan.plan_id)
+        if not self._approved(
+            pending,
+            auto_approve=permissions.allow_code_patch and permissions.approval_policy == "auto",
+            signature=diagnosis.signature,
+            action=action,
+            code_changed=True,
+        ):
+            return None
+
+        worktree = patch_dir / "worktree"
+        materialized = engine.patch_executor.materialize(
+            proposal,
+            repo=repo_path,
+            approval=PatchApproval(action_sha256=proposal.action_sha256, approved=True, approved_by="approvals.json"),
+            dest_worktree=worktree,
+            test_commands=test_cmds,
+        )
+        if materialized.status != "applied":
+            return None
+        self.worktrees.append(worktree)
+        package_dir = worktree / "recipes" / "quantization"
+        new_entries = [str(package_dir), str(worktree)] if package_dir.is_dir() else [str(worktree)]
+        current = os.environ.get("PYTHONPATH")
+        os.environ["PYTHONPATH"] = os.pathsep.join([*new_entries, current] if current else new_entries)
+
+        self._record(
+            diagnosis.signature, action, RepairOutcomeKind.PATCH_MATERIALIZED, progressed=True, code_changed=True
+        )
+        return StageRepairDirective(mode="retry_stage", action_sha256=action.action_sha256, reason=action.reason)
+
+
+_RENAMED_ADVISOR_ARGS = {
+    "architecture_advisor": "analysis_advisor",
+    "runtime_eval_advisor": "evaluation_advisor",
+    "self_heal_advisor": "repair_advisor",
+}
+
+
+class AutoQuantWorkflow:
     """Single deterministic control plane for AutoRound sweep, QDA funnel, evaluation, approvals, and GC."""
 
     def __init__(
@@ -1020,13 +1610,25 @@ class QuantWorkflowEngine:
         quantize_executor: QuantizeExecutor | None = None,
         qda_scorer: QdaScorer | None = None,
         advisor_profile: AdvisorProfile | None = None,
-        architecture_advisor: Any | None = None,
-        runtime_eval_advisor: Any | None = None,
-        self_heal_advisor: Any | None = None,
+        analysis_advisor: AnalysisAdvisor | None = None,
+        evaluation_advisor: EvaluationAdvisor | None = None,
+        repair_advisor: RepairAdvisor | None = None,
         patch_executor: PatchExecutor | None = None,
         repo_root: str | Path | None = None,
         performance_probe: PerformanceProbe | None = None,
+        **deprecated: Any,
     ):
+        for old_name, value in deprecated.items():
+            new_name = _RENAMED_ADVISOR_ARGS.get(old_name)
+            if new_name is None:
+                raise TypeError(f"AutoQuantWorkflow() got an unexpected keyword argument {old_name!r}")
+            warnings.warn(f"{old_name}= is deprecated; use {new_name}=", DeprecationWarning, stacklevel=2)
+            if new_name == "analysis_advisor":
+                analysis_advisor = analysis_advisor or value
+            elif new_name == "evaluation_advisor":
+                evaluation_advisor = evaluation_advisor or value
+            else:
+                repair_advisor = repair_advisor or value
         self.workdir = Path(workdir)
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.store = ArtifactStore(self.workdir)
@@ -1036,21 +1638,21 @@ class QuantWorkflowEngine:
         self.quantize_executor = quantize_executor
         self.qda_scorer = qda_scorer
         self.advisor_profile = advisor_profile
-        self.architecture_advisor = architecture_advisor
-        self.runtime_eval_advisor = runtime_eval_advisor
-        self.self_heal_advisor = self_heal_advisor
+        self.analysis_advisor = analysis_advisor
+        self.evaluation_advisor = evaluation_advisor
+        self.repair_advisor = repair_advisor
         self.patch_executor = patch_executor or PatchExecutor()
         self.repo_root = Path(repo_root).resolve() if repo_root is not None else None
         self.performance_probe = performance_probe
 
-    def _resolve_role_advisors(self, spec: QuantRunSpec) -> tuple[Any | None, Any | None, Any | None]:
+    def _resolve_role_advisors(self, spec: AutoQuantConfig) -> tuple[Any | None, Any | None, Any | None]:
         profile = self.advisor_profile or spec.advisor
         built: dict[str, Any] = {}
         if profile is not None:
             built = profile.build_advisors(workspace_root=self.workdir, artifact_store=self.store)
-        arch = self.architecture_advisor if self.architecture_advisor is not None else built.get("analysis")
-        eval_adv = self.runtime_eval_advisor if self.runtime_eval_advisor is not None else built.get("evaluation")
-        heal = self.self_heal_advisor if self.self_heal_advisor is not None else built.get("repair")
+        arch = self.analysis_advisor if self.analysis_advisor is not None else built.get("analysis")
+        eval_adv = self.evaluation_advisor if self.evaluation_advisor is not None else built.get("evaluation")
+        heal = self.repair_advisor if self.repair_advisor is not None else built.get("repair")
         return arch, eval_adv, heal
 
     def _apply_serving_changes(self, serving: ServingSpec, changes: Mapping[str, Any]) -> ServingSpec:
@@ -1101,7 +1703,7 @@ class QuantWorkflowEngine:
             inputs={"plan_id": plan_id},
         )
 
-    def _resolve_serving(self, spec: QuantRunSpec, inspection: Any) -> ServingSpec:
+    def _resolve_serving(self, spec: AutoQuantConfig, inspection: Any) -> ServingSpec:
         serving = spec.serving
         traits = _detect_local_model_traits(spec.model)
         recipe_args: dict[str, Any] = {}
@@ -1130,7 +1732,7 @@ class QuantWorkflowEngine:
             vllm_recipe_path=serving.vllm_recipe_path,
         )
 
-    def plan(self, spec: QuantRunSpec) -> WorkflowPlan:
+    def plan(self, spec: AutoQuantConfig) -> WorkflowPlan:
         if Path(spec.workdir) != self.workdir:
             spec = replace(spec, workdir=self.workdir)
         if self.advisor_profile is not None and spec.advisor is None:
@@ -1146,7 +1748,7 @@ class QuantWorkflowEngine:
 
         constraints = QuantizationConstraints(
             allowed_schemes=tuple(spec.schemes) if spec.schemes else ("W8A16",),
-            protected_layers=spec.protected_layers,
+            protected_layers=spec.ignore_layers,
             evaluation_id=spec.evaluation_id,
             permissions=QuantizationPermissions(allow_code_patch=spec.permissions.allow_code_patch),
         )
@@ -1261,9 +1863,9 @@ class QuantWorkflowEngine:
             resume=False,
             retry_failed=spec.retry_failed,
             checkpoint_retention=spec.checkpoint_retention,
-            early_stop_on_go=spec.early_stop_on_go,
+            stop_on_first_pass=spec.stop_on_first_pass,
         )
-        sweep_plan = plan_autoround_sweep(
+        sweep_plan = plan_sweep(
             spec.model,
             candidates,
             config=sweep_cfg,
@@ -1277,7 +1879,7 @@ class QuantWorkflowEngine:
                 plan_id=sweep_plan.plan_id,
                 kind="environment_change",
                 target=spec.model,
-                summary=f"RuntimeEvalAdvisor requested review: {eval_review.reason}",
+                summary=f"AgentEvaluationAdvisor requested review: {eval_review.reason}",
                 details={"unresolved": list(eval_review.unresolved), "phase": "pre_serve"},
             )
             review_pending = replace(
@@ -1361,7 +1963,7 @@ class QuantWorkflowEngine:
                     unresolved=(
                         UnresolvedIssue(
                             signature=approval.approval_id,
-                            category="approval_rejected",
+                            category=FailureKind.APPROVAL_REJECTED.value,
                             reason=f"approval {approval.approval_id} was rejected: {approval.summary}",
                             blocking=True,
                         ),
@@ -1383,7 +1985,7 @@ class QuantWorkflowEngine:
                     unresolved=(
                         UnresolvedIssue(
                             signature=approval.approval_id,
-                            category="approval_denied",
+                            category=FailureKind.APPROVAL_DENIED.value,
                             reason=f"approval_policy=deny blocked {approval.kind}: {approval.summary}",
                             blocking=True,
                         ),
@@ -1516,17 +2118,18 @@ class QuantWorkflowEngine:
             self._save_patch_manifest(manifest, plan_id=plan_id)
         return worktrees
 
-    def run(self, spec_or_plan: QuantRunSpec | WorkflowPlan | None = None, *, resume: bool = False) -> WorkflowReport:
+    def _load_plan(self, spec_or_plan: "AutoQuantConfig | WorkflowPlan | None") -> WorkflowPlan:
         if spec_or_plan is None:
             if self.store.record("workflow_plan.json") is None:
                 raise WorkflowSpecError(f"no workflow_plan.json found in {self.workdir}")
             payload, _ = self.store.read_json("workflow_plan.json")
-            wf_plan = WorkflowPlan.from_dict(payload)
-        elif isinstance(spec_or_plan, QuantRunSpec):
-            wf_plan = self.plan(spec_or_plan)
-        else:
-            wf_plan = spec_or_plan
+            return WorkflowPlan.from_dict(payload)
+        if isinstance(spec_or_plan, AutoQuantConfig):
+            return self.plan(spec_or_plan)
+        return spec_or_plan
 
+    def _gate_report(self, wf_plan: WorkflowPlan) -> WorkflowReport | None:
+        """Report that stops the run before any work (strict preflight or open approval)."""
         if wf_plan.spec.preflight_strict and wf_plan.preflight.status != "passed":
             failed_checks = [c.name for c in wf_plan.preflight.checks if c.status == "failed"]
             return self._write_report(
@@ -1539,14 +2142,13 @@ class QuantWorkflowEngine:
                     unresolved=(
                         UnresolvedIssue(
                             signature="preflight_failed",
-                            category="preflight",
+                            category=FailureKind.PREFLIGHT.value,
                             reason=f"preflight checks failed: {', '.join(failed_checks)}",
                             blocking=True,
                         ),
                     ),
                 )
             )
-
         for approval in wf_plan.required_approvals:
             gate_report = self.require_approval(
                 plan_id=wf_plan.plan_id,
@@ -1557,426 +2159,144 @@ class QuantWorkflowEngine:
             )
             if gate_report is not None:
                 return gate_report
+        return None
 
+    def _performance_config(self, spec: AutoQuantConfig) -> PerformanceConfig | None:
+        if spec.performance is not None and spec.performance.enabled:
+            return spec.performance
+        if (
+            self.performance_probe is not None
+            and spec.performance is None
+            and spec.selection in {"throughput", "accuracy_then_throughput", "balanced"}
+        ):
+            return PerformanceConfig(enabled=True)
+        return None
+
+    def _evaluation_fn(self, wf_plan: WorkflowPlan, serving: Callable[[], ServingSpec]) -> Callable[..., Any]:
+        """Accuracy evaluator for the run, wrapped with a throughput measurement when enabled.
+
+        ``serving`` is read at call time because stage repair may change serving arguments.
+        """
+        spec = wf_plan.spec
         eval_fn = self.eval_fn
         if eval_fn is None:
-            if wf_plan.spec.benchmark is None:
+            if spec.benchmark is None:
                 raise WorkflowSpecError("benchmark config or custom eval_fn is required to run evaluation")
-            eval_fn = make_benchmark_eval_fn(wf_plan.spec.benchmark, source_model=wf_plan.spec.model)
+            eval_fn = make_benchmark_eval_fn(
+                spec.benchmark,
+                source_model=spec.model,
+                timeout_s=spec.benchmark.timeout_s if spec.benchmark.timeout_s is not None else 3600,
+            )
+        perf_cfg = self._performance_config(spec)
+        if perf_cfg is None:
+            return eval_fn
 
-        effective_perf_cfg: PerformanceConfig | None = None
-        if wf_plan.spec.performance is not None and wf_plan.spec.performance.enabled:
-            effective_perf_cfg = wf_plan.spec.performance
-        elif (
-            self.performance_probe is not None
-            and wf_plan.spec.performance is None
-            and wf_plan.spec.selection in {"throughput", "accuracy_then_throughput", "balanced"}
-        ):
-            effective_perf_cfg = PerformanceConfig(enabled=True)
+        accuracy_fn = eval_fn
+        source = spec.model
+        source_resolved = Path(source).expanduser().resolve() if Path(source).expanduser().exists() else None
+
+        def is_source(model_path: str) -> bool:
+            if str(model_path) == source:
+                return True
+            return (
+                source_resolved is not None
+                and Path(model_path).expanduser().exists()
+                and Path(model_path).expanduser().resolve() == source_resolved
+            )
+
+        def evaluate_with_performance(model_path: str, *, output_dir: Path, eval_args: Mapping[str, Any]):
+            eval_result = accuracy_fn(model_path, output_dir=output_dir, eval_args=eval_args)
+            if is_source(model_path):
+                return eval_result
+            try:
+                pair = measure_pair(
+                    source,
+                    str(model_path),
+                    config=perf_cfg,
+                    serve_args=serving().merged_serve_args(),
+                    baseline_cache_dir=self.workdir / "performance" / "baseline",
+                    output_dir=Path(output_dir).parent / "performance",
+                    probe=self.performance_probe,
+                )
+            except PerformanceError as exc:
+                if spec.selection in {"throughput", "balanced"}:
+                    raise
+                details = copy.deepcopy(dict(eval_result.details))
+                details["performance_error"] = str(exc)
+                return replace(eval_result, details=details)
+            return attach_performance_to_evaluation(eval_result, pair)
+
+        return evaluate_with_performance
+
+    def _completed_report(
+        self,
+        wf_plan: WorkflowPlan,
+        sweep_plan: SweepPlan,
+        sweep_report: SweepReport,
+        unresolved: Sequence[UnresolvedIssue],
+    ) -> WorkflowReport:
+        sweep_dir = Path(sweep_plan.config.output_dir)
+        best_cid = sweep_report.selection.best_candidate
+        best_ckpt: str | None = None
+        if best_cid is not None:
+            cdir = sweep_dir / "candidates" / best_cid
+            missing = checkpoint_missing_shards(cdir / "quantized")
+            if sweep_plan.config.checkpoint_retention != "none" and missing is not None:
+                raise WorkflowError(f"selected best candidate {best_cid!r} is not deliverable: {missing}")
+            # Under retention "none" the weights are reclaimed by design: report the
+            # recipe, but no checkpoint path that would point at an empty directory.
+            if missing is None:
+                best_ckpt = str(cdir / "quantized")
+
+        best_recipe_file = sweep_dir / "best_recipe.json"
+        best_recipe_path = (
+            str(best_recipe_file) if best_cid is not None and _recipe_names(best_recipe_file, best_cid) else None
+        )
+        return self._write_report(
+            WorkflowReport(
+                status="completed",
+                exit_code=EXIT_OK,
+                plan_id=wf_plan.plan_id,
+                execution_id=wf_plan.execution_id,
+                best_candidate=best_cid,
+                best_checkpoint_path=best_ckpt,
+                sweep_report_path=str(sweep_dir / "sweep_report.json"),
+                best_recipe_path=best_recipe_path,
+                pending_approval_path=None,
+                qda_bypassed_reason=wf_plan.qda_bypassed_reason,
+                reclaimed_bytes=total_reclaimed_bytes(sweep_dir),
+                unresolved=tuple(unresolved),
+            )
+        )
+
+    def run(
+        self, spec_or_plan: AutoQuantConfig | WorkflowPlan | None = None, *, resume: bool = False
+    ) -> WorkflowReport:
+        """Execute a plan: gates, baseline, sweep with stage repair, then the run report."""
+        wf_plan = self._load_plan(spec_or_plan)
+        gate_report = self._gate_report(wf_plan)
+        if gate_report is not None:
+            return gate_report
 
         qda_scorer = self.qda_scorer
         if qda_scorer is None and wf_plan.sweep_plan.config.qda is not None:
             qda_scorer = CliQdaScorer()
+        sweep_plan = wf_plan.sweep_plan
+        if resume and not sweep_plan.config.resume:
+            sweep_plan = replace(sweep_plan, config=replace(sweep_plan.config, resume=True))
 
-        active_sweep_plan = wf_plan.sweep_plan
-        if resume and not active_sweep_plan.config.resume:
-            active_sweep_plan = replace(
-                active_sweep_plan,
-                config=replace(active_sweep_plan.config, resume=True),
-            )
-
-        _arch_adv, _eval_adv, heal_adv = self._resolve_role_advisors(wf_plan.spec)
-        self_heal_enabled = heal_adv is not None or wf_plan.spec.heuristic_self_heal
-        approved_worktrees = self._materialize_approved_patches(plan_id=wf_plan.plan_id)
-        overrides = self._load_candidate_overrides()
-        unresolved_issues: list[UnresolvedIssue] = []
-
-        def _resolve_candidate(planned_cand: AutoRoundCandidate) -> AutoRoundCandidate:
-            ov = overrides.get(planned_cand.candidate_id)
-            if not ov:
-                return planned_cand
-            return AutoRoundCandidate(
-                name=planned_cand.name,
-                config=copy.deepcopy(dict(ov.get("config", planned_cand.config))),
-                rationale=planned_cand.rationale,
-                eval_args=copy.deepcopy(dict(ov.get("eval_args", planned_cand.eval_args))),
-                origin=planned_cand.origin,
-                proxy_of=planned_cand.proxy_of,
-            )
-
-        effective_budget = wf_plan.spec.repair_budget or RepairBudget(
-            max_code_changes=1 if wf_plan.spec.permissions.approval_policy != "deny" else 0
-        )
-        budget_tracker = self._load_repair_tracker(effective_budget)
-        active_serving = wf_plan.serving_spec
-        driver = wf_plan.spec.benchmark.driver if wf_plan.spec.benchmark is not None else "lm_eval"
-
-        if effective_perf_cfg is not None:
-            base_eval_fn = eval_fn
-            source_model_str = wf_plan.spec.model
-            source_model_resolved = (
-                Path(source_model_str).expanduser().resolve() if Path(source_model_str).expanduser().exists() else None
-            )
-
-            def _eval_with_perf(model_path: str, *, output_dir: Path, eval_args: Mapping[str, Any]):
-                eval_result = base_eval_fn(model_path, output_dir=output_dir, eval_args=eval_args)
-                is_baseline = str(model_path) == source_model_str
-                if not is_baseline and source_model_resolved is not None and Path(model_path).expanduser().exists():
-                    is_baseline = Path(model_path).expanduser().resolve() == source_model_resolved
-                if is_baseline:
-                    return eval_result
-                try:
-                    pair = measure_pair(
-                        source_model_str,
-                        str(model_path),
-                        config=effective_perf_cfg,
-                        serve_args=active_serving.merged_serve_args(),
-                        baseline_cache_dir=self.workdir / "performance" / "baseline",
-                        output_dir=Path(output_dir).parent / "performance",
-                        probe=self.performance_probe,
-                    )
-                except PerformanceError as exc:
-                    if wf_plan.spec.selection in {"throughput", "balanced"}:
-                        raise
-                    details = copy.deepcopy(dict(eval_result.details))
-                    details["performance_error"] = str(exc)
-                    return replace(eval_result, details=details)
-                return attach_performance_to_evaluation(eval_result, pair)
-
-            eval_fn = _eval_with_perf
-
-        def _repair_hook(
-            *,
-            phase: str,
-            planned_candidate: AutoRoundCandidate,
-            active_candidate: AutoRoundCandidate,
-            error_message: str,
-            candidate_dir: Path,
-        ) -> StageRepairDirective | None:
-            nonlocal active_serving
-            del candidate_dir
-            diagnosis = classify_failure(
-                error_message,
-                phase=phase,
-                candidate_id=planned_candidate.candidate_id,
-            )
-            if not budget_tracker.can_attempt(diagnosis.signature):
-                unresolved_issues.append(budget_tracker.unresolved(diagnosis.signature))
-                return None
-
-            allowed_actions = {
-                "adjust_evaluation_resources",
-                "adjust_serving_compat",
-                "adjust_candidate_config",
-                "retry_failed_operation",
-                "request_user_decision",
-                "stop",
-            }
-            if wf_plan.spec.permissions.approval_policy != "deny" and budget_tracker.can_attempt(
-                diagnosis.signature, code_change=True
-            ):
-                allowed_actions.add("apply_reviewed_patch")
-
-            req = RepairAdviceRequest.create(
-                failure=diagnosis,
-                plan_id=wf_plan.plan_id,
-                execution_id=wf_plan.execution_id,
-                attempt=budget_tracker.total + 1,
-                candidate_config=active_candidate.config,
-                env_lock=wf_plan.env_lock.to_dict(),
-                previous_actions=budget_tracker.tried_actions,
-                remaining_budget=effective_budget,
-                allowed_actions=sorted(allowed_actions),
-                constraints={"serving": active_serving.to_dict(), "error_excerpt": error_message[-8000:]},
-            )
-
-            repair_plan = None
-            if heal_adv is not None:
-                try:
-                    repair_plan = heal_adv.propose(req)
-                except Exception:
-                    repair_plan = None
-            if repair_plan is None and (wf_plan.spec.heuristic_self_heal or heal_adv is not None):
-                repair_plan = heuristic_repair_plan(req, serving_config=active_serving.to_dict())
-            if repair_plan is None:
-                return None
-
-            try:
-                validate_repair_plan(req, repair_plan)
-            except RepairError:
-                return None
-
-            repair_idx = budget_tracker.total + 1
-            self.store.put_json(
-                f"repairs/plan-{repair_idx:03d}.json",
-                repair_plan.to_dict(),
-                inputs={"plan_id": wf_plan.plan_id, "request_sha256": req.request_sha256},
-            )
-            action = repair_plan.action
-
-            if action.kind in {"stop", "request_user_decision"}:
-                budget_tracker.record(diagnosis.signature, progressed=False, action=action, outcome="stopped")
-                self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                unresolved_issues.append(
-                    UnresolvedIssue(
-                        signature=diagnosis.signature,
-                        category=diagnosis.category,
-                        reason="; ".join(repair_plan.unresolved) or action.reason,
-                        blocking=False,
-                    )
-                )
-                return None
-
-            if action.kind == "retry_failed_operation":
-                budget_tracker.record(diagnosis.signature, progressed=True, action=action, outcome="retry_stage")
-                self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                return StageRepairDirective(
-                    mode="retry_stage",
-                    action_sha256=action.action_sha256,
-                    reason=action.reason,
-                )
-
-            if action.kind in {"adjust_serving_compat", "adjust_evaluation_resources"}:
-                changes = dict(action.evidence.get("changes") or {})
-                active_serving = self._apply_serving_changes(active_serving, changes)
-                new_eval_args = {**dict(active_candidate.eval_args), **active_serving.to_eval_args(driver=driver)}
-                if "batch_size" in changes:
-                    new_eval_args["batch_size"] = str(changes["batch_size"])
-                overrides[planned_candidate.candidate_id] = {
-                    "config": copy.deepcopy(active_candidate.config),
-                    "eval_args": copy.deepcopy(new_eval_args),
-                }
-                self._save_candidate_overrides(overrides, plan_id=wf_plan.plan_id)
-
-                if changes.get("trust_remote_code") is True and not wf_plan.spec.permissions.allow_trust_remote_code:
-                    pending = PendingApproval(
-                        plan_id=wf_plan.plan_id,
-                        kind="trust_remote_code",
-                        target=wf_plan.spec.model,
-                        summary=f"Self-heal repair requires trust_remote_code=True: {action.reason}",
-                        details={
-                            "model": wf_plan.spec.model,
-                            "phase": phase,
-                            "action_sha256": action.action_sha256,
-                        },
-                    )
-                    decisions = self._load_approvals()
-                    decision = decisions.get(pending.approval_id)
-                    if decision == "rejected" or wf_plan.spec.permissions.approval_policy == "deny":
-                        unresolved_issues.append(
-                            UnresolvedIssue(
-                                signature=pending.approval_id,
-                                category="approval_denied",
-                                reason=pending.summary,
-                                blocking=False,
-                            )
-                        )
-                        return None
-                    if decision != "approved":
-                        if wf_plan.spec.permissions.approval_policy == "auto":
-                            decisions[pending.approval_id] = "approved"
-                            self._save_approvals(decisions, plan_id=wf_plan.plan_id)
-                        else:
-                            budget_tracker.record(
-                                diagnosis.signature,
-                                progressed=True,
-                                environment_changed=(action.kind == "adjust_evaluation_resources"),
-                                action=action,
-                                outcome="awaiting_approval",
-                            )
-                            self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                            raise WorkflowPauseSignal(pending)
-
-                budget_tracker.record(
-                    diagnosis.signature,
-                    progressed=True,
-                    environment_changed=(action.kind == "adjust_evaluation_resources"),
-                    action=action,
-                    outcome="applied",
-                )
-                self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                return StageRepairDirective(
-                    mode="retry_stage",
-                    eval_args=new_eval_args,
-                    action_sha256=action.action_sha256,
-                    reason=action.reason,
-                )
-
-            if action.kind == "adjust_candidate_config":
-                changes = dict(action.evidence.get("changes") or {})
-                repaired_cand = apply_candidate_config_changes(
-                    active_candidate,
-                    changes,
-                    protected_layers=wf_plan.spec.protected_layers,
-                )
-                overrides[planned_candidate.candidate_id] = {
-                    "config": copy.deepcopy(repaired_cand.config),
-                    "eval_args": copy.deepcopy(repaired_cand.eval_args),
-                }
-                self._save_candidate_overrides(overrides, plan_id=wf_plan.plan_id)
-                budget_tracker.record(
-                    diagnosis.signature,
-                    progressed=True,
-                    action=action,
-                    outcome="requantize_candidate",
-                )
-                self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                return StageRepairDirective(
-                    mode="requantize_candidate",
-                    candidate=repaired_cand,
-                    eval_args=dict(repaired_cand.eval_args),
-                    action_sha256=action.action_sha256,
-                    reason=action.reason,
-                )
-
-            if action.kind == "apply_reviewed_patch":
-                repo_path = (
-                    Path(str(action.evidence["repo"])).expanduser().resolve()
-                    if action.evidence.get("repo")
-                    else (self.repo_root or _discover_git_root(self.workdir))
-                )
-                base_rev = str(action.evidence.get("base_revision") or _git_head_sha(repo_path))
-                if action.evidence.get("diff"):
-                    diff_bytes = str(action.evidence["diff"]).encode("utf-8")
-                    if not diff_bytes.endswith(b"\n"):
-                        diff_bytes += b"\n"
-                else:
-                    src_patch = Path(str(action.evidence["patch_path"])).expanduser().resolve()
-                    diff_bytes = src_patch.read_bytes()
-                patch_sha = hashlib.sha256(diff_bytes).hexdigest()
-                proposal_id = f"patch-{patch_sha[:12]}"
-                patch_dir = self.workdir / "patches" / proposal_id
-                patch_dir.mkdir(parents=True, exist_ok=True)
-                stored_patch = patch_dir / "fix.patch"
-                stored_patch.write_bytes(diff_bytes)
-
-                files = tuple(str(f) for f in (action.evidence.get("files") or ()))
-                proposal = load_patch_proposal(
-                    stored_patch,
-                    proposal_id=proposal_id,
-                    base_revision=base_rev,
-                    files=files,
-                    rationale=action.reason,
-                    evidence={"phase": phase, "candidate_id": planned_candidate.candidate_id},
-                )
-                test_cmds = [tuple(str(x) for x in cmd) for cmd in (action.evidence.get("test_commands") or ())]
-                ver = self.patch_executor.verify(proposal, repo=repo_path, test_commands=test_cmds)
-                self.store.put_json(
-                    f"patches/{proposal_id}/verification.json",
-                    ver.to_dict(),
-                    inputs={"plan_id": wf_plan.plan_id, "patch_sha256": proposal.patch_sha256},
-                )
-                if ver.status != "applied":
-                    budget_tracker.record(
-                        diagnosis.signature,
-                        progressed=False,
-                        code_changed=False,
-                        action=action,
-                        outcome="patch_verify_failed",
-                    )
-                    self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                    return None
-
-                pending = PendingApproval(
-                    plan_id=wf_plan.plan_id,
-                    kind="sandbox_patch",
-                    target=proposal.proposal_id,
-                    summary=f"Reviewed sandbox git worktree patch: {action.reason}",
-                    details={
-                        "proposal_id": proposal.proposal_id,
-                        "patch_path": str(stored_patch),
-                        "patch_sha256": proposal.patch_sha256,
-                        "action_sha256": proposal.action_sha256,
-                        "base_revision": proposal.base_revision,
-                        "files": list(proposal.files),
-                        "patch_diff_sha256": ver.patch_diff_sha256,
-                    },
-                )
-                manifest = self._load_patch_manifest()
-                manifest["proposals"][proposal.proposal_id] = {
-                    "approval_id": pending.approval_id,
-                    "repo": str(repo_path),
-                    "test_commands": [list(cmd) for cmd in test_cmds],
-                    "proposal": proposal.to_dict(),
-                }
-                self._save_patch_manifest(manifest, plan_id=wf_plan.plan_id)
-
-                decisions = self._load_approvals()
-                decision = decisions.get(pending.approval_id)
-                auto_allowed = (
-                    wf_plan.spec.permissions.allow_code_patch and wf_plan.spec.permissions.approval_policy == "auto"
-                )
-                if decision == "rejected" or wf_plan.spec.permissions.approval_policy == "deny":
-                    unresolved_issues.append(
-                        UnresolvedIssue(
-                            signature=pending.approval_id,
-                            category="approval_denied",
-                            reason=pending.summary,
-                            blocking=False,
-                        )
-                    )
-                    return None
-
-                if decision != "approved":
-                    if auto_allowed:
-                        decisions[pending.approval_id] = "approved"
-                        self._save_approvals(decisions, plan_id=wf_plan.plan_id)
-                    else:
-                        budget_tracker.record(
-                            diagnosis.signature,
-                            progressed=True,
-                            code_changed=True,
-                            action=action,
-                            outcome="awaiting_approval",
-                        )
-                        self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                        raise WorkflowPauseSignal(pending)
-
-                dest_wt = patch_dir / "worktree"
-                mat = self.patch_executor.materialize(
-                    proposal,
-                    repo=repo_path,
-                    approval=PatchApproval(
-                        action_sha256=proposal.action_sha256,
-                        approved=True,
-                        approved_by="approvals.json",
-                    ),
-                    dest_worktree=dest_wt,
-                    test_commands=test_cmds,
-                )
-                if mat.status != "applied":
-                    return None
-                approved_worktrees.append(dest_wt)
-                sub_q = dest_wt / "recipes" / "quantization"
-                new_entries = [str(sub_q), str(dest_wt)] if sub_q.is_dir() else [str(dest_wt)]
-                cur_pp = os.environ.get("PYTHONPATH")
-                os.environ["PYTHONPATH"] = os.pathsep.join([*new_entries, cur_pp] if cur_pp else new_entries)
-
-                budget_tracker.record(
-                    diagnosis.signature,
-                    progressed=True,
-                    code_changed=True,
-                    action=action,
-                    outcome="patch_materialized",
-                )
-                self._save_repair_tracker(budget_tracker, plan_id=wf_plan.plan_id)
-                return StageRepairDirective(
-                    mode="retry_stage",
-                    action_sha256=action.action_sha256,
-                    reason=action.reason,
-                )
-
-            return None
-
+        _, _, repair_advisor = self._resolve_role_advisors(wf_plan.spec)
+        session = _StageRepairSession(self, wf_plan, repair_advisor)
+        eval_fn = self._evaluation_fn(wf_plan, lambda: session.serving)
         try:
-            with pythonpath_overlay(approved_worktrees):
+            with pythonpath_overlay(session.worktrees):
                 sweep_report: SweepReport = execute_sweep(
-                    active_sweep_plan,
+                    sweep_plan,
                     eval_fn=eval_fn,
                     quantize_executor=self.quantize_executor,
                     qda_scorer=qda_scorer,
-                    repair_hook=_repair_hook if self_heal_enabled else None,
-                    candidate_resolver=_resolve_candidate if (self_heal_enabled or overrides) else None,
+                    repair_hook=session if session.enabled else None,
+                    candidate_resolver=session.resolve_candidate if session.resolves_candidates else None,
                 )
         except WorkflowPauseSignal as pause_sig:
             gated_perms = replace(wf_plan.spec.permissions, approval_policy="gated")
@@ -1989,35 +2309,7 @@ class QuantWorkflowEngine:
             )
             assert gate_report is not None
             return gate_report
-
-        sweep_dir = Path(active_sweep_plan.config.output_dir)
-        best_cid = sweep_report.selection.best_candidate
-        best_ckpt: str | None = None
-        if best_cid is not None:
-            cdir = sweep_dir / "candidates" / best_cid
-            if active_sweep_plan.config.checkpoint_retention != "none" and not candidate_has_weights(cdir):
-                raise WorkflowError(f"selected best candidate {best_cid!r} is missing quantized weight shards")
-            if (cdir / "quantized").is_dir():
-                best_ckpt = str(cdir / "quantized")
-
-        best_recipe_file = sweep_dir / "best_recipe.json"
-        reclaimed = total_reclaimed_bytes(sweep_dir)
-        return self._write_report(
-            WorkflowReport(
-                status="completed",
-                exit_code=EXIT_OK,
-                plan_id=wf_plan.plan_id,
-                execution_id=wf_plan.execution_id,
-                best_candidate=best_cid,
-                best_checkpoint_path=best_ckpt,
-                sweep_report_path=str(sweep_dir / "sweep_report.json"),
-                best_recipe_path=str(best_recipe_file) if best_recipe_file.is_file() else None,
-                pending_approval_path=None,
-                qda_bypassed_reason=wf_plan.qda_bypassed_reason,
-                reclaimed_bytes=reclaimed,
-                unresolved=tuple(unresolved_issues),
-            )
-        )
+        return self._completed_report(wf_plan, sweep_plan, sweep_report, session.unresolved)
 
     def resume(self, *, approve: str | None = None, reject: str | None = None) -> WorkflowReport:
         if approve and reject:
@@ -2056,7 +2348,7 @@ class QuantWorkflowEngine:
                         unresolved=(
                             UnresolvedIssue(
                                 signature=pending.approval_id,
-                                category="approval_rejected",
+                                category=FailureKind.APPROVAL_REJECTED.value,
                                 reason=f"approval {pending.approval_id} rejected by caller",
                                 blocking=True,
                             ),
@@ -2132,7 +2424,7 @@ class QuantWorkflowEngine:
         sweep_store = ArtifactStore(sweep_dir)
         plan_payload, _ = sweep_store.read_json("plan.json")
         all_ids = [
-            cand["candidate_id"] if "candidate_id" in cand else AutoRoundCandidate.from_dict(cand).candidate_id
+            cand["candidate_id"] if "candidate_id" in cand else Candidate.from_dict(cand).candidate_id
             for cand in plan_payload.get("candidates", ())
         ]
         best_cid: str | None = None
@@ -2182,3 +2474,13 @@ class QuantWorkflowEngine:
             inputs={"plan_id": plan_id_val, "policy": policy},
         )
         return summary
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "QuantWorkflowEngine": "AutoQuantWorkflow",
+        "QuantRunSpec": "AutoQuantConfig",
+    },
+    globals(),
+)

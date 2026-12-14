@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "completed",
   "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
   "coverage": "full",
@@ -52,7 +52,7 @@
           "evaluation_identity_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
         }
       },
-      "gate": "GO",
+      "gate": "PASS",
       "decision": "selected",
       "reason": "highest mean accuracy among comparable candidates",
       "error": null,

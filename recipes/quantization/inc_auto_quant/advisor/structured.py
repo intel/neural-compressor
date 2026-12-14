@@ -13,8 +13,8 @@
 # limitations under the License.
 """Unified dual-transport StructuredAdvisor and 3-role quant advisors.
 
-Supports both ``DirectOpenAIAdvisor`` (HTTP JSON Schema) and CLI agent adapters
-(``CodexCliAdapter``, ``CopilotCliAdapter``, ``KimiCodeCliAdapter``) with:
+Supports both ``OpenAIHttpAgent`` (HTTP JSON Schema) and CLI agent adapters
+(``CodexCliAgent``, ``CopilotCliAgent``, ``KimiCodeCliAgent``) with:
 - Robust JSON extraction from raw text, Markdown fences, and CLI JSONL streams;
 - Bounded self-correction retry when schema/domain validation fails;
 - Automatic fallback to a secondary backend on transport unavailability;
@@ -32,6 +32,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Generic, Mapping, Sequence, TypeVar
 
+from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.advice import (
     AnalysisAdviceRequest,
     validate_analysis_advice,
@@ -66,7 +67,7 @@ from .base import (
     AgentConfig,
     new_invocation_id,
 )
-from .cli import adapter_for
+from .cli import agent_for
 from .endpoint import CliEndpointProfile
 from .environment import IsolatedWorkspaceEnvironment, LocalRestrictedEnvironment
 
@@ -489,8 +490,9 @@ class StructuredAdvisor(Generic[T]):
                 temp_ctx.cleanup()
 
 
-class ArchitectureAdvisor:
-    """Role 1: Resolve novel module families, scheme policies, and alignment risks."""
+class AgentAnalysisAdvisor:
+    """``AnalysisAdvisor`` backed by an agent: maps unknown module families, scheme presets
+    and alignment risks; output is validated against ``analysis_advice.schema.json``."""
 
     def __init__(self, structured: StructuredAdvisor[dict[str, Any]]):
         self.structured = structured
@@ -561,8 +563,9 @@ class ArchitectureAdvisor:
         return value
 
 
-class RuntimeEvalAdvisor:
-    """Role 2: Propose safe vLLM serving & runtime parameters without touching task quality."""
+class AgentEvaluationAdvisor:
+    """``EvaluationAdvisor`` backed by an agent: proposes vLLM serving and runtime arguments
+    without changing the benchmark protocol."""
 
     def __init__(self, structured: StructuredAdvisor[EvaluationAdvice | EvaluationNeedsReview]):
         self.structured = structured
@@ -671,8 +674,9 @@ class RuntimeEvalAdvisor:
         return value
 
 
-class SelfHealAdvisor:
-    """Role 3: 3-way bounded runtime self-heal (ServingCompat / CandidateConfig / SandboxPatch)."""
+class AgentRepairAdvisor:
+    """``RepairAdvisor`` backed by an agent: picks one bounded repair action (serving
+    arguments, candidate config, or a reviewed patch) for a classified failure."""
 
     def __init__(self, structured: StructuredAdvisor[RepairPlan]):
         self.structured = structured
@@ -720,7 +724,7 @@ class SelfHealAdvisor:
             "Hard red lines:\n"
             "1. NEVER modify benchmark tasks, metrics, fewshot, num_runs, temperature, top_p, max_tokens, or gate.\n"
             "2. NEVER repeat dead-end actions listed in `request.previous_actions`.\n"
-            "3. Never change the candidate's target `scheme` or remove `protected_layers`.\n"
+            "3. Never change the candidate's target `scheme` or remove the run's `ignore_layers`.\n"
             "4. Return ONLY valid JSON matching `repair_plan.schema.json`.\n\n"
             f"Context JSON:\n```json\n{json.dumps(prompt_payload, indent=2, sort_keys=True)}\n```"
         )
@@ -899,7 +903,7 @@ class AdvisorProfile:
                 provider_type=self.provider_type,
                 extra_env=dict(self.extra_env),
             )
-        return adapter_for(cfg, endpoint), cfg
+        return agent_for(cfg, endpoint), cfg
 
     def build_advisors(
         self,
@@ -931,11 +935,11 @@ class AdvisorProfile:
 
         built: dict[str, Any] = {}
         if "analysis" in self.roles:
-            built["analysis"] = ArchitectureAdvisor(_make_structured())
+            built["analysis"] = AgentAnalysisAdvisor(_make_structured())
         if "evaluation" in self.roles:
-            built["evaluation"] = RuntimeEvalAdvisor(_make_structured())
+            built["evaluation"] = AgentEvaluationAdvisor(_make_structured())
         if "repair" in self.roles:
-            built["repair"] = SelfHealAdvisor(_make_structured())
+            built["repair"] = AgentRepairAdvisor(_make_structured())
         return built
 
 
@@ -943,3 +947,14 @@ def load_advisor_profile(path: str | Path | None) -> AdvisorProfile | None:
     if path is None:
         return None
     return AdvisorProfile.load(path)
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "ArchitectureAdvisor": "AgentAnalysisAdvisor",
+        "RuntimeEvalAdvisor": "AgentEvaluationAdvisor",
+        "SelfHealAdvisor": "AgentRepairAdvisor",
+    },
+    globals(),
+)

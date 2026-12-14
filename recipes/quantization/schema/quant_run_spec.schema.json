@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "model", "workdir"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "const": 2},
     "model": {"type": "string", "minLength": 1},
     "workdir": {"$ref": "common.schema.json#/$defs/path"},
     "revision": {"type": "string", "minLength": 1, "default": "main"},
@@ -19,7 +19,7 @@
       "type": "array",
       "items": {"$ref": "common.schema.json#/$defs/autoRoundCandidate"}
     },
-    "protected_layers": {
+    "ignore_layers": {
       "type": "array",
       "items": {"type": "string"}
     },
@@ -43,8 +43,8 @@
       "enum": ["best_only", "shortlist_and_best", "none", "all"],
       "default": "best_only"
     },
-    "early_stop_on_go": {"type": "boolean", "default": false},
-    "funnel_order": {"type": "boolean", "default": true},
+    "stop_on_first_pass": {"type": "boolean", "default": false},
+    "candidate_order": {"type": "string", "enum": ["scheme", "input"], "default": "scheme"},
     "qda": {
       "anyOf": [
         {"$ref": "common.schema.json#/$defs/qdaPolicy"},
@@ -136,7 +136,7 @@
         {"type": "null"}
       ]
     },
-    "heuristic_self_heal": {"type": "boolean", "default": false},
+    "heuristic_repair": {"type": "boolean", "default": false},
     "performance": {
       "anyOf": [
         {

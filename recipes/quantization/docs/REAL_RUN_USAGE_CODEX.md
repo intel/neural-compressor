@@ -1,6 +1,6 @@
 # Field Report: 20-Candidate `Qwen4-35B-A3B` Sweep on NVIDIA H200
 
-> **Historical Context & Current CLI Equivalent:** This report preserves the measured results and failure diagnostics from an early 20-candidate `Qwen4-35B-A3B` (`MXFP4` / `MXFP8`) run executed via an external driver script (`run_full.py`) prior to `QuantWorkflowEngine`. All orchestration steps handled manually in that script—streaming checkpoint deletion (`checkpoint_retention="best_only"`), advisor invocation (`--advisor-profile`), post-export repair, and gated runtime patch approval (`exit 20` + `PYTHONPATH` worktree overlay)—are now built directly into `inc-quant run` (see [`USAGE_GUIDE.md`](USAGE_GUIDE.md)).
+> **Historical Context & Current CLI Equivalent:** This report preserves the measured results and failure diagnostics from an early 20-candidate `Qwen4-35B-A3B` (`MXFP4` / `MXFP8`) run executed via an external driver script (`run_full.py`) prior to `AutoQuantWorkflow`. All orchestration steps handled manually in that script—streaming checkpoint deletion (`checkpoint_retention="best_only"`), advisor invocation (`--advisor-profile`), post-export repair, and gated runtime patch approval (`exit 20` + `PYTHONPATH` worktree overlay)—are now built directly into `inc-quant run` (see [`USAGE_GUIDE.md`](USAGE_GUIDE.md)).
 
 Status: completed. Every command, failure, fix, and score below was executed on the hardware described in Section 1. All 20 candidates completed with `state=done` and `gate=GO`, and candidate `#18` was selected as the winner.
 
@@ -42,7 +42,7 @@ wrote /home/kaokaolv/aqa_work/inc_quant_full_20261211/advisor_profile.json
 
 The profile stores `api_key_env` (or `null`), never the key. Codex is
 provisioned into an isolated `$CODEX_HOME` per invocation by
-`CodexCliAdapter`; the command keeps `exec --sandbox read-only`.
+`CodexCliAgent`; the command keeps `exec --sandbox read-only`.
 
 A minimal advisor call was executed before any quantization:
 
@@ -93,7 +93,7 @@ Observed response (excerpt from `advisor_analysis.json`):
     "routed_experts carries 33.0B parameters; MXFP4 base precision is the dominant quality risk across all 20 candidates.",
     "shared_expert MXFP4 variants are higher risk than routed experts because the shared path is always active.",
     "attention MXFP4 variants may compound activation and long-context errors, particularly if the unprotected indexer family is also quantized.",
-    "router is not covered by protected_layers; low-precision router weights can destabilize top-k expert selection.",
+    "router is not covered by ignore_layers; low-precision router weights can destabilize top-k expert selection.",
     "PLE MXFP8 must exclude its I64 tensors from floating-point weight quantization; downcasting them would corrupt integer metadata.",
     "MTP MXFP8 variants may reduce speculative-decoding acceptance versus MTP BF16, and PIQA does not directly measure this."
   ],

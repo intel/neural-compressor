@@ -20,7 +20,7 @@
     "approval_id": {"$ref": "common.schema.json#/$defs/sha256"},
     "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
     "status": {"type": "string", "enum": ["pending", "approved", "rejected"]},
-    "kind": {"type": "string", "enum": ["trust_remote_code", "sandbox_patch", "environment_change"]},
+    "kind": {"type": "string", "enum": ["trust_remote_code", "sandbox_patch", "environment_change", "user_decision"]},
     "target": {"type": "string", "minLength": 1},
     "summary": {"type": "string", "minLength": 1},
     "details": {"type": "object"},

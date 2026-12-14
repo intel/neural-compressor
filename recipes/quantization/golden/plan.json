@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "schema_version": 2,
+  "plan_id": "ff916445c61b30c174b887f200e7d507b75e2d1bd07bda4a5e4f8fd1bbab8d0a",
   "model": "org/example-moe",
   "inspection": {
     "revision": "0123456789abcdef0123456789abcdef01234567",
@@ -50,7 +50,7 @@
     "output_dir": "/work/sweep",
     "evaluation_id": "lm-eval:piqa-hellaswag-mmlu-gsm8k:v1",
     "budget": {
-      "max_candidates": 4,
+      "max_trials": 4,
       "max_hours": 2.0,
       "min_gain": 0.0,
       "no_gain_patience": 2

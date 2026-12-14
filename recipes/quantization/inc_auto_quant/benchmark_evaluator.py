@@ -76,6 +76,9 @@ class BenchmarkEvalConfig:
     gpu_memory_utilization: float | None = None
     generation_config: dict[str, Any] = field(default_factory=dict)
     model_family: str | None = None
+    #: Wall-clock limit for one evaluation run, in seconds; ``None`` keeps the 3600 s default.
+    #: An execution limit, not part of the evaluation protocol identity.
+    timeout_s: float | None = field(default=None, compare=False)
     script_path: Path | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self):
@@ -99,9 +102,17 @@ class BenchmarkEvalConfig:
             raise BenchmarkError("gpu_memory_utilization must be in (0, 1]")
         if not isinstance(self.generation_config, dict):
             raise BenchmarkError("generation_config must be an object")
+        if self.timeout_s is not None and (not _finite(self.timeout_s) or self.timeout_s <= 0):
+            raise BenchmarkError("timeout_s must be a positive number or null")
+
+    def protocol_dict(self) -> dict[str, Any]:
+        """Fields that define what is measured; execution limits such as ``timeout_s`` are excluded."""
+        payload = self.to_dict()
+        payload.pop("timeout_s", None)
+        return payload
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "driver": self.driver,
             "tasks": list(self.tasks),
             "backend": self.backend,
@@ -116,6 +127,9 @@ class BenchmarkEvalConfig:
             "generation_config": copy.deepcopy(self.generation_config),
             "model_family": self.model_family,
         }
+        if self.timeout_s is not None:
+            payload["timeout_s"] = self.timeout_s
+        return payload
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "BenchmarkEvalConfig":
@@ -133,6 +147,7 @@ class BenchmarkEvalConfig:
             gpu_memory_utilization=data.get("gpu_memory_utilization"),
             generation_config=copy.deepcopy(data.get("generation_config", {})),
             model_family=data.get("model_family"),
+            timeout_s=data.get("timeout_s"),
         )
 
 
@@ -261,7 +276,7 @@ class _BaseEvaluator:
         self.runner = runner or ScriptRunner()
         self.environment = _environment_identity()
         self.evaluation_id = config_sha256(
-            {"config": config.to_dict(), "script_sha256": self.script_sha256, "environment": self.environment}
+            {"config": config.protocol_dict(), "script_sha256": self.script_sha256, "environment": self.environment}
         )
 
     def _identity(self, model_path: str, eval_args: Mapping[str, Any]) -> str:

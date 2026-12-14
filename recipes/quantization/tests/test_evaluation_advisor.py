@@ -15,9 +15,9 @@
 from dataclasses import replace
 
 import pytest
-from inc_auto_quant import (
-    AdvisorIdentity,
-    BenchmarkEvalConfig,
+from inc_auto_quant import BenchmarkEvalConfig
+from inc_auto_quant.advice import AdvisorIdentity
+from inc_auto_quant.evaluation_advisor import (
     EvaluationAdvice,
     EvaluationAdviceError,
     EvaluationAdviceRequest,
@@ -107,7 +107,8 @@ def test_advisor_needs_review_and_requires_review_are_rejected_by_validation():
 def test_make_benchmark_eval_fn_uses_validated_advisor(tmp_path):
     import json
 
-    from inc_auto_quant import BenchmarkError, make_benchmark_eval_fn
+    from inc_auto_quant import make_benchmark_eval_fn
+    from inc_auto_quant.benchmark_evaluator import BenchmarkError
 
     script = tmp_path / "lm_eval.sh"
     script.write_text(

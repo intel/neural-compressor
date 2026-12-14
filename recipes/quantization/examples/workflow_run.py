@@ -11,13 +11,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""End-to-end declarative QuantWorkflowEngine template."""
+"""End-to-end declarative AutoQuantWorkflow template."""
 
 from inc_auto_quant import (
     EXIT_PENDING_APPROVAL,
     BenchmarkEvalConfig,
-    QuantRunSpec,
-    QuantWorkflowEngine,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
     ServingSpec,
     SweepBudget,
     WorkflowPermissions,
@@ -25,11 +25,11 @@ from inc_auto_quant import (
 
 
 def main() -> int:
-    spec = QuantRunSpec(
+    spec = AutoQuantConfig(
         model="REPLACE_WITH_MODEL_OR_PATH",
         workdir="runs/quant-001",
         schemes=("MXFP8", "MXFP4"),
-        protected_layers=("mlp.gate", "lm_head", "embed_tokens", "visual"),
+        ignore_layers=("mlp.gate", "lm_head", "embed_tokens", "visual"),
         export_format="llm_compressor",
         benchmark=BenchmarkEvalConfig(
             driver="lm_eval",
@@ -41,15 +41,15 @@ def main() -> int:
         ),
         tolerable_loss=0.02,
         selection="accuracy",
-        budget=SweepBudget(max_candidates=6, max_hours=4.0, no_gain_patience=2),
+        budget=SweepBudget(max_trials=6, max_hours=4.0, no_gain_patience=2),
         checkpoint_retention="best_only",
-        early_stop_on_go=True,
-        funnel_order=True,
+        stop_on_first_pass=True,
+        candidate_order="scheme",
         serving=ServingSpec(max_model_len=8192, gpu_memory_utilization=0.85),
         permissions=WorkflowPermissions(approval_policy="gated"),
     )
 
-    engine = QuantWorkflowEngine(spec.workdir)
+    engine = AutoQuantWorkflow(spec.workdir)
     report = engine.run(spec)
     if report.exit_code == EXIT_PENDING_APPROVAL:
         print(f"Approval required: {report.pending_approval_path}")

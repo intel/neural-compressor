@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
+from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.capabilities import (
     CapabilityDecision,
     CapabilityProbe,
@@ -156,7 +157,7 @@ class CalibrationPolicy:
 
 
 @dataclass(frozen=True)
-class SchemePolicy:
+class SchemePreset:
     name: str
     scheme: str
     layer_schemes: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
@@ -169,7 +170,7 @@ class SchemePolicy:
 
 
 @dataclass(frozen=True)
-class AlgorithmPolicy:
+class AlgorithmPreset:
     name: str
     recipe: str | Mapping[str, Any] | None = None
     alg_configs: tuple[str, ...] = ()
@@ -180,7 +181,7 @@ class AlgorithmPolicy:
 
 
 @dataclass(frozen=True)
-class AutoRoundCandidate:
+class Candidate:
     name: str
     config: dict[str, Any]
     rationale: str = ""
@@ -212,7 +213,7 @@ class AutoRoundCandidate:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "AutoRoundCandidate":
+    def from_dict(cls, data: Mapping[str, Any]) -> "Candidate":
         return cls(
             name=data["name"],
             config=copy.deepcopy(data["config"]),
@@ -231,11 +232,11 @@ class CandidateBuildReport:
         self.skipped.append({"kind": kind, "name": name, "reason": reason})
 
 
-def _policy(name: str, scheme: str, **kwargs: Any) -> SchemePolicy:
-    return SchemePolicy(name=name, scheme=scheme, **kwargs)
+def _policy(name: str, scheme: str, **kwargs: Any) -> SchemePreset:
+    return SchemePreset(name=name, scheme=scheme, **kwargs)
 
 
-BUILTIN_SCHEME_POLICIES: dict[str, SchemePolicy] = {
+BUILTIN_SCHEME_PRESETS: dict[str, SchemePreset] = {
     "conservative": _policy(
         "conservative",
         "W8A16",
@@ -285,43 +286,43 @@ BUILTIN_SCHEME_POLICIES: dict[str, SchemePolicy] = {
     ),
 }
 
-BUILTIN_ALGORITHM_POLICIES: dict[str, AlgorithmPolicy] = {
-    "rtn": AlgorithmPolicy("rtn", recipe="rtn", calibration={"nsamples": 1}, description="Plain round-to-nearest."),
-    "opt-rtn": AlgorithmPolicy("opt-rtn", recipe="opt-rtn", description="Optimized round-to-nearest."),
-    "awq-rtn": AlgorithmPolicy(
+BUILTIN_ALGORITHM_PRESETS: dict[str, AlgorithmPreset] = {
+    "rtn": AlgorithmPreset("rtn", recipe="rtn", calibration={"nsamples": 1}, description="Plain round-to-nearest."),
+    "opt-rtn": AlgorithmPreset("opt-rtn", recipe="opt-rtn", description="Optimized round-to-nearest."),
+    "awq-rtn": AlgorithmPreset(
         "awq-rtn", alg_configs=("awq", "rtn"), description="AWQ smoothing followed by plain RTN."
     ),
-    "hmt-awq-rtn": AlgorithmPolicy(
+    "hmt-awq-rtn": AlgorithmPreset(
         "hmt-awq-rtn",
         alg_configs=("hadamard", "awq", "rtn"),
         description="Hadamard rotation, AWQ smoothing, plain RTN.",
     ),
-    "hmt-awq-opt-rtn": AlgorithmPolicy(
+    "hmt-awq-opt-rtn": AlgorithmPreset(
         "hmt-awq-opt-rtn",
         alg_configs=("hadamard", "awq", "opt-rtn"),
         description="Hadamard rotation, AWQ smoothing, optimized RTN.",
     ),
-    "auto-round-light": AlgorithmPolicy(
+    "auto-round-light": AlgorithmPreset(
         "auto-round-light", recipe="auto-round-light", description="Lower-cost SignRound tuning."
     ),
-    "auto-round": AlgorithmPolicy("auto-round", recipe="auto-round", description="SignRound tuning."),
-    "auto-round-v2": AlgorithmPolicy(
+    "auto-round": AlgorithmPreset("auto-round", recipe="auto-round", description="SignRound tuning."),
+    "auto-round-v2": AlgorithmPreset(
         "auto-round-v2",
         alg_configs=("auto_round_v2",),
         iters=200,
         description="SignRound v2 tuning.",
     ),
-    "hmt-awq-ar2": AlgorithmPolicy(
+    "hmt-awq-ar2": AlgorithmPreset(
         "hmt-awq-ar2",
         alg_configs=("hadamard", "awq", "auto_round_v2"),
         iters=200,
         description="Hadamard rotation, AWQ smoothing, SignRound v2 tuning.",
     ),
-    "quarot-rtn": AlgorithmPolicy(
+    "quarot-rtn": AlgorithmPreset(
         "quarot-rtn", alg_configs=("quarot", "rtn"), description="QuaRot fixed rotation followed by plain RTN."
     ),
 }
-DEFAULT_SCHEME_POLICIES = (
+DEFAULT_SCHEME_PRESETS = (
     "conservative",
     "aggressive",
     "mxfp8",
@@ -336,7 +337,7 @@ DEFAULT_SCHEME_POLICIES = (
     "autoscheme-4bit",
     "autoscheme-3bit",
 )
-DEFAULT_ALGORITHM_POLICIES = (
+DEFAULT_ALGORITHM_PRESETS = (
     "rtn",
     "opt-rtn",
     "awq-rtn",
@@ -349,10 +350,10 @@ DEFAULT_ALGORITHM_POLICIES = (
 )
 
 
-def _resolve_policies(policies: Sequence[str | SchemePolicy | AlgorithmPolicy], builtin: Mapping[str, Any]):
+def _resolve_policies(policies: Sequence[str | SchemePreset | AlgorithmPreset], builtin: Mapping[str, Any]):
     result = []
     for policy in policies:
-        if isinstance(policy, (SchemePolicy, AlgorithmPolicy)):
+        if isinstance(policy, (SchemePreset, AlgorithmPreset)):
             result.append(policy)
         elif isinstance(policy, str):
             if policy not in builtin:
@@ -431,7 +432,7 @@ def _extract_advisor_family_patterns(analysis: Any) -> dict[str, list[str]]:
 
 
 def _scheme_ignore_patterns(
-    policy: SchemePolicy,
+    policy: SchemePreset,
     present: set[str],
     advisor_patterns: Mapping[str, Sequence[str]] | None = None,
 ) -> list[str]:
@@ -446,7 +447,7 @@ def _scheme_ignore_patterns(
 
 
 def _scheme_layer_config(
-    policy: SchemePolicy,
+    policy: SchemePreset,
     present: set[str],
     advisor_patterns: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
@@ -507,17 +508,17 @@ def build_scheme_candidates(
     analysis: Any,
     base_config: Mapping[str, Any] | None = None,
     *,
-    policies: Sequence[str | SchemePolicy] = DEFAULT_SCHEME_POLICIES,
+    policies: Sequence[str | SchemePreset] = DEFAULT_SCHEME_PRESETS,
     probe: CapabilityProbe | None = None,
     report: CandidateBuildReport | None = None,
-) -> list[AutoRoundCandidate]:
+) -> list[Candidate]:
     families = _family_set(analysis)
     advisor_patterns = _extract_advisor_family_patterns(analysis)
     probe = probe or default_capability_probe()
     report = report or CandidateBuildReport()
     base = dict(base_config or {})
     candidates = []
-    for policy in _resolve_policies(policies, BUILTIN_SCHEME_POLICIES):
+    for policy in _resolve_policies(policies, BUILTIN_SCHEME_PRESETS):
         unknown = set(policy.layer_schemes) - set(FAMILY_QUANT_PATTERNS)
         if unknown:
             raise CandidateError(f"scheme policy {policy.name!r} has unknown layer families: {sorted(unknown)}")
@@ -552,7 +553,7 @@ def build_scheme_candidates(
         elif "quant_lm_head" in base:
             config["quant_lm_head"] = copy.deepcopy(base["quant_lm_head"])
         candidates.append(
-            AutoRoundCandidate(
+            Candidate(
                 name=policy.name,
                 config=config,
                 rationale=policy.description,
@@ -562,7 +563,7 @@ def build_scheme_candidates(
     return candidates
 
 
-def _algorithm_config(policy: AlgorithmPolicy, calibration: CalibrationPolicy) -> dict[str, Any]:
+def _algorithm_config(policy: AlgorithmPreset, calibration: CalibrationPolicy) -> dict[str, Any]:
     if policy.recipe is None and not policy.alg_configs:
         raise CandidateError(f"algorithm policy {policy.name!r} has no recipe or alg_configs")
     if policy.recipe is not None and policy.alg_configs:
@@ -583,17 +584,17 @@ def _algorithm_config(policy: AlgorithmPolicy, calibration: CalibrationPolicy) -
 def build_algorithm_candidates(
     base_config: Mapping[str, Any] | None = None,
     *,
-    recipes: Sequence[str | AlgorithmPolicy] = DEFAULT_ALGORITHM_POLICIES,
+    recipes: Sequence[str | AlgorithmPreset] = DEFAULT_ALGORITHM_PRESETS,
     calibration: CalibrationPolicy | None = None,
     probe: CapabilityProbe | None = None,
     report: CandidateBuildReport | None = None,
-) -> list[AutoRoundCandidate]:
+) -> list[Candidate]:
     del base_config
     probe = probe or default_capability_probe()
     report = report or CandidateBuildReport()
     calibration = calibration or CalibrationPolicy()
     candidates = []
-    for policy in _resolve_policies(recipes, BUILTIN_ALGORITHM_POLICIES):
+    for policy in _resolve_policies(recipes, BUILTIN_ALGORITHM_PRESETS):
         decision: CapabilityDecision
         if isinstance(policy.recipe, str):
             decision = probe.recipe(policy.recipe)
@@ -611,7 +612,7 @@ def build_algorithm_candidates(
             report.skip("algorithm", policy.name, "calibration requires a positive nsamples")
             continue
         candidates.append(
-            AutoRoundCandidate(
+            Candidate(
                 name=policy.name,
                 config=config,
                 rationale=policy.description,
@@ -621,7 +622,7 @@ def build_algorithm_candidates(
     return candidates
 
 
-def _merge_eval_args(scheme: AutoRoundCandidate, algorithm: AutoRoundCandidate) -> dict[str, Any]:
+def _merge_eval_args(scheme: Candidate, algorithm: Candidate) -> dict[str, Any]:
     merged = copy.deepcopy(dict(scheme.eval_args))
     for key, value in algorithm.eval_args.items():
         if key in merged and merged[key] != value:
@@ -630,7 +631,7 @@ def _merge_eval_args(scheme: AutoRoundCandidate, algorithm: AutoRoundCandidate) 
     return merged
 
 
-def _model_free_decision(probe: CapabilityProbe, scheme: str, algorithm: AutoRoundCandidate) -> CapabilityDecision:
+def _model_free_decision(probe: CapabilityProbe, scheme: str, algorithm: Candidate) -> CapabilityDecision:
     if algorithm.config.get("alg_configs"):
         decision, facts = probe.pipeline(algorithm.config["alg_configs"])
     elif isinstance(algorithm.config.get("recipe"), str):
@@ -648,15 +649,15 @@ def _model_free_decision(probe: CapabilityProbe, scheme: str, algorithm: AutoRou
 
 
 def compose_candidates(
-    scheme_candidates: Sequence[AutoRoundCandidate],
-    algorithm_candidates: Sequence[AutoRoundCandidate],
+    scheme_candidates: Sequence[Candidate],
+    algorithm_candidates: Sequence[Candidate],
     *,
     runtime_config: Mapping[str, Any],
     mode: str = "product",
     max_candidates: int | None = None,
     probe: CapabilityProbe | None = None,
     report: CandidateBuildReport | None = None,
-) -> list[AutoRoundCandidate]:
+) -> list[Candidate]:
     if mode not in {"product", "zip"}:
         raise CandidateError(f"unsupported composition mode: {mode!r}")
     if not scheme_candidates or not algorithm_candidates:
@@ -704,7 +705,7 @@ def compose_candidates(
         origin = scheme.origin or algorithm.origin
         if scheme.origin and algorithm.origin and scheme.origin != algorithm.origin:
             raise CandidateConflictError("scheme and algorithm candidates have different origins")
-        candidate = AutoRoundCandidate(
+        candidate = Candidate(
             name=f"{scheme.name}--{algorithm.name}",
             config=config,
             rationale="; ".join(part for part in (scheme.rationale, algorithm.rationale) if part),
@@ -726,5 +727,20 @@ def compose_candidates(
     return candidates
 
 
-def candidates_to_dicts(candidates: Sequence[AutoRoundCandidate]) -> list[dict[str, Any]]:
+def candidates_to_dicts(candidates: Sequence[Candidate]) -> list[dict[str, Any]]:
     return [candidate.to_dict() for candidate in candidates]
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "AutoRoundCandidate": "Candidate",
+        "SchemePolicy": "SchemePreset",
+        "AlgorithmPolicy": "AlgorithmPreset",
+        "BUILTIN_SCHEME_POLICIES": "BUILTIN_SCHEME_PRESETS",
+        "BUILTIN_ALGORITHM_POLICIES": "BUILTIN_ALGORITHM_PRESETS",
+        "DEFAULT_SCHEME_POLICIES": "DEFAULT_SCHEME_PRESETS",
+        "DEFAULT_ALGORITHM_POLICIES": "DEFAULT_ALGORITHM_PRESETS",
+    },
+    globals(),
+)

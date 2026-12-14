@@ -29,6 +29,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from inc_auto_quant._compat import renamed_attributes
 from .base import AdvisorError, AdvisorRequest, AdvisorResult, AgentConfig, AgentPreflight
 from .endpoint import CliEndpointProfile
 from .trajectory import HttpTrajectoryAdapter, TrajectoryWriter
@@ -52,8 +53,8 @@ def _default_http_transport(
     return parsed
 
 
-class DirectOpenAIAdvisor:
-    """OpenAI-compatible ``/chat/completions`` structured advisor backend."""
+class OpenAIHttpAgent:
+    """``AdvisorAgent`` that calls an OpenAI-compatible ``/chat/completions`` endpoint."""
 
     backend = "openai_http"
 
@@ -81,7 +82,7 @@ class DirectOpenAIAdvisor:
         env_url = self._raw_environ().get("OPENAI_BASE_URL")
         if env_url and env_url.startswith(("http://", "https://")):
             return env_url.rstrip("/")
-        raise AdvisorError("DirectOpenAIAdvisor requires an http(s) base_url via CliEndpointProfile or AgentConfig")
+        raise AdvisorError("OpenAIHttpAgent requires an http(s) base_url via CliEndpointProfile or AgentConfig")
 
     def _model(self, request: AdvisorRequest | None = None) -> str:
         if request is not None and request.model:
@@ -90,7 +91,7 @@ class DirectOpenAIAdvisor:
             return self.endpoint.model
         if self.config.model:
             return self.config.model
-        raise AdvisorError("DirectOpenAIAdvisor requires a model name")
+        raise AdvisorError("OpenAIHttpAgent requires a model name")
 
     def _raw_environ(self) -> dict[str, str]:
         return {**os.environ, **self.config.env}
@@ -218,3 +219,12 @@ class DirectOpenAIAdvisor:
             trajectory_sha256=trajectory_sha,
             usage=normalized_usage if isinstance(normalized_usage, dict) else None,
         )
+
+
+__getattr__ = renamed_attributes(
+    __name__,
+    {
+        "DirectOpenAIAdvisor": "OpenAIHttpAgent",
+    },
+    globals(),
+)

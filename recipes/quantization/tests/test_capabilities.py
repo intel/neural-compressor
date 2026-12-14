@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from inc_auto_quant import DeclaredCapabilityProbe
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
 
 
 def test_declared_probe_accepts_known_schemes_recipes_and_pipelines():

@@ -1,90 +1,96 @@
-# Automated Post-Training Quantization Recipes (`inc_auto_quant`)
+# inc_auto_quant: AutoRound quantization sweeps for Neural Compressor
 
-`inc_auto_quant` provides a deterministic post-training quantization (PTQ) sweep engine and command-line interface (`inc-quant`) for Intel Neural Compressor and AutoRound. It automates header-only model inspection, mixed-precision candidate composition, checkpoint export repair and scale-tensor sanity auditing, optional QDA KL-divergence proxy pruning, formal accuracy evaluation (including Thinking dual-mode models), paired offline vLLM throughput probing, streaming checkpoint garbage collection, and optional LLM-assisted self-healing.
+`inc_auto_quant` and its command-line tool `inc-quant` quantize a model with
+AutoRound under several candidate configurations, evaluate each candidate
+against the unquantized model on a fixed benchmark, and select the checkpoint
+that stays within an accuracy tolerance. Every step writes a JSON artifact with
+a SHA-256 record, so an interrupted run can be resumed and a finished run can be
+audited.
 
-The control plane (`inc_auto_quant`) uses only the Python standard library at import time (`inc_core_required_at_import = false`), while interoperating bidirectionally with `neural_compressor.torch.quantization.AutoRoundConfig`.
+The package imports with the Python standard library only. GPU dependencies
+(`torch`, `auto-round`, `vllm`, `lm_eval` or `evalscope`) are needed only for
+the stages that use them. A selected candidate converts to and from
+`neural_compressor.torch.quantization.AutoRoundConfig`.
 
----
+## Documentation
 
-## Documentation Map
-
-| Document | Scope |
+| Document | Contents |
 |---|---|
-| [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | 10-minute end-to-end walkthrough from installation to selecting a winning checkpoint. |
-| [`docs/USAGE_GUIDE.md`](docs/USAGE_GUIDE.md) | Complete step-by-step manual: CLI commands, `QuantRunSpec` reference, Thinking dual-mode, throughput probing, QDA pruning, Outer-Agent playbook (`inc-quant`), LLM endpoint configuration (`codex`, `copilot_cli`, `kimi_code`, `openai_http`), Python APIs, and troubleshooting. |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Four-plane system architecture, candidate state machine, 3-tier self-healing loop, SHA-256 identity contracts, and INC core integration boundary. |
-| [`docs/REAL_RUN_USAGE_CODEX.md`](docs/REAL_RUN_USAGE_CODEX.md) | Field report from a 20-candidate `Qwen4-35B-A3B` (`MXFP4` / `MXFP8`) run on NVIDIA H200 with vLLM and Codex advisor. |
-| [`docs/RELEASE_REPORT.md`](docs/RELEASE_REPORT.md) | Verification matrix, test coverage, fault-handling guarantees, and known boundaries. |
-| [`examples/`](examples/README.md) | Ready-to-adapt templates for declarative (`QuantWorkflowEngine`) and composable (`execute_sweep`) Python usage. |
+| [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | Install, write a run specification, run one sweep, read the result |
+| [`docs/USAGE_GUIDE.md`](docs/USAGE_GUIDE.md) | CLI reference, `AutoQuantConfig` fields, thinking modes, throughput, KL proxy pruning, advisors, Python API, troubleshooting |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, run sequence, accuracy gate, selection, identities, workdir layout |
+| [`docs/REAL_RUN_USAGE_CODEX.md`](docs/REAL_RUN_USAGE_CODEX.md) | Report of a 20-candidate `Qwen4-35B-A3B` MXFP4/MXFP8 run on H200 |
+| [`docs/RELEASE_REPORT.md`](docs/RELEASE_REPORT.md) | Test coverage and known limitations |
+| [`examples/`](examples/README.md) | Python examples for `AutoQuantWorkflow` and `execute_sweep` |
 
----
+## What a run does
 
-## Key Capabilities
+| Step | Module | Notes |
+|---|---|---|
+| Inspect the model | `inspection` | Reads `config.json`, the safetensors index and headers (HTTP range requests for Hub models), never the weights. Groups tensors into module families (attention, routed/shared experts, dense MLP, router, embedding, `lm_head`, vision, MTP, …) and flags dimensions below 128 that break microscaling block sizes. |
+| Build candidates | `candidates`, `recipe_catalog` | Explicit candidates, or presets: scheme policies (`mxfp8`, `fp8-block`, `w8a16`, `mxfp4`, `w4a16`, `nvfp4`, mixed expert/attention, AutoScheme) combined with algorithm policies (`rtn`, `opt-rtn`, `awq-rtn`, `auto-round-light`, `auto-round`, `auto-round-v2`, …). |
+| Quantize | `backends.autoround` | AutoRound per candidate; the effective arguments are recorded in `quantization_run.json`. |
+| Repair and audit the export | `export_check`, `inspection` | Restores dropped `config.json` keys, fixes the index `total_size`, copies `chat_template.jinja`; checks shard coverage, fused-projection scheme consistency and scale tensors for NaN/Inf/zero. |
+| KL proxy (optional) | `qda`, `prune` | `observe` records a KL score; `prune` evaluates only a shortlist. |
+| Evaluate and gate | `benchmark_evaluator`, `thinking`, `sweep` | `lm_eval` or `evalscope` on vLLM. Relative loss against the cached baseline, checked separately for each thinking mode. |
+| Throughput (optional) | `performance` | Paired offline vLLM generation for baseline and candidate. |
+| Select | `sweep` | `accuracy`, `accuracy_then_throughput`, `throughput` or `balanced`. |
+| Retain checkpoints | `gc` | `best_only` (default), `shortlist_and_best`, `all` or `none`; JSON evidence is always kept. |
 
-- **Header-Only Model Inspection (`inc_auto_quant.inspection`):** Classifies local directories or remote Hugging Face repositories (via HTTP `Range` requests on safetensors headers, zero weight downloads) into module families (`attention`, `routed_experts`, `shared_expert`, `dense_mlp`, `router`, `embedding`, `lm_head`, `vision`, `mtp`, `ple`, `hyper_connection`, `indexer`, `norms`) and flags `< 128` microscaling alignment risks.
-- **Funnel Candidate Composition (`inc_auto_quant.candidates`):** Composes scheme policies (`MXFP8`, `FP8-block`, `W8A16`, `W4A16`, `NVFP4`, `MXFP4`, mixed expert/attention policies, AutoScheme) with algorithm recipes (`rtn`, `opt-rtn`, `awq-rtn`, `hmt-awq-rtn`, `auto-round-light`, `auto-round`, `auto-round-v2`), ordered from mildest precision to most aggressive compression.
-- **Deterministic Post-Export Repair & Sanity Audit (`inc_auto_quant.export_check`, `inspection`):** Automatically restores stripped multimodal/nested `config.json` fields, fills missing `gate_up_proj` `extra_config` entries, reconciles `model.safetensors.index.json` `total_size`, propagates `chat_template.jinja`, and scans exported checkpoints for zero quantized layers, fused-projection (`qkv_proj`, `gate_up_proj`) scheme mismatches, and `NaN`/`Inf`/all-zero scale tensors before serving.
-- **Formal Benchmark & Thinking Dual-Mode Evaluation (`inc_auto_quant.benchmark_evaluator`, `thinking`):** Evaluates checkpoints via `lm_eval` or `evalscope` (reusing a single vLLM OpenAI server across `thinking=on` and `thinking=off` passes) and gates each mode independently against `tolerable_loss` so single-mode regressions are never masked by composite averages.
-- **Paired Offline vLLM Throughput Probing (`inc_auto_quant.performance`):** Runs isolated child-process `vllm.LLM.generate` probes with calibrated prompt/decode token counts, baseline caching, `speedup`, `compression_ratio`, and Pareto-safe `"balanced"` selection.
-- **Validated QDA KL-Divergence Pruning (`inc_auto_quant.qda`, `prune`):** Supports `off`, `observe`, and fail-closed `prune` modes via external `qda-kl`, with automatic fallback to `full_eval`.
-- **Streaming Checkpoint Garbage Collection (`inc_auto_quant.gc`):** Deletes dominated or `NO-GO` weight shards immediately during the sweep (`best_only` by default) while preserving JSON audit/evaluation evidence and `gc_receipt.json`.
-- **Outer Approval Boundary & Optional Inner Advisors (`inc_auto_quant.engine`, `advisor`):** Pauses privileged actions (`trust_remote_code`, advisor escalations, `git worktree` patches) with exit code `20` and `pending_approval.json`. Supports optional schema-bound `ArchitectureAdvisor`, `RuntimeEvalAdvisor`, and `SelfHealAdvisor` over OpenAI-compatible HTTP (`DirectOpenAIAdvisor`) or isolated CLI agents (`codex`, `copilot_cli`, `kimi_code`).
+Runs are unattended by default. An action that needs a permission
+(`trust_remote_code`, a code patch) pauses with exit code 20 under
+`approval_policy: gated`, ends the run under `deny`, or proceeds under `auto`.
+Optional LLM advisors (OpenAI-compatible HTTP, or the `codex`, `copilot_cli`,
+`kimi_code` CLIs) can help classify new architectures and propose repairs. They
+are disabled by default and cannot change the benchmark or the gate.
 
----
-
-## Repository Layout
-
-```text
-recipes/quantization/
-├── inc_auto_quant/           # Core Python package and `inc-quant` CLI implementation
-│   └── advisor/              # HTTP & CLI advisor transports, endpoint profiles, ATIF v1.6, Harbor adapter
-├── schema/                   # JSON Schema Draft 2020-12 contracts (schema_version = 1)
-├── golden/                   # Contract fixture payloads validated against `schema/`
-├── skills/                   # Read-only agent skills (`autoround-sweep`, `benchmark-evaluate`, `advisor-*`)
-├── scripts/                  # `configure_advisor_endpoint.py` and `sync_skills.py`
-├── examples/                 # Declarative workflow and low-level sweep templates
-├── docs/                     # Quickstart, step-by-step usage guide, architecture, and release report
-├── tests/                    # Contract, unit, and integration test suite
-├── capability_matrix.json    # Supported schemes, algorithms, backends, and release contract flags
-└── artifact_manifest.json    # Canonical SHA-256 and byte-size ledger for package artifacts
-```
-
----
-
-## Quick CLI Overview
-
-Install the package and inspect `inc-quant` commands:
+## Install
 
 ```bash
 cd recipes/quantization
-python -m pip install -e ".[test]"
+python -m pip install -e ".[test]"       # inc-quant and the test dependencies
+inc-quant --version
 ```
+
+The GPU stages also need `auto-round`, `vllm` and `lm_eval` (or `evalscope`)
+in the same environment. `inc-quant plan` records in `preflight.json` whether
+`auto-round` and `vllm` are installed. It does not check `lm_eval` or
+`evalscope`.
+
+## Commands
 
 ```bash
-# 1. Inspect model structure and alignment risks without loading weights
-inc-quant inspect --model /models/Qwen3-8B --details --output inspection.json
+# Model structure and alignment risks, without downloading weights
+inc-quant inspect --model Qwen/Qwen3-8B --details --output inspection.json
 
-# 2. Validate QuantRunSpec, run preflight checks, and freeze workflow_plan.json
+# Validate the spec, run preflight, freeze <workdir>/workflow_plan.json
 CUDA_VISIBLE_DEVICES=0 inc-quant plan --spec quant_run_spec.json
 
-# 3. Execute quantization, export repair, audit, evaluation, and streaming GC
-CUDA_VISIBLE_DEVICES=0 inc-quant run --spec quant_run_spec.json
+# Execute a planned workdir (or pass --spec to plan and run in one step)
+CUDA_VISIBLE_DEVICES=0 inc-quant run --workdir runs/qwen3-8b
 
-# 4. If exit code is 20 (pending_approval.json), approve and resume
+# Exit code 20: read <workdir>/pending_approval.json, then approve or reject
 CUDA_VISIBLE_DEVICES=0 inc-quant resume --workdir runs/qwen3-8b --approve <approval_id>
 
-# 5. Inspect status or reclaim remaining checkpoint shards
+# Progress, retention, and a standalone checkpoint check
 inc-quant status --workdir runs/qwen3-8b
 inc-quant gc --workdir runs/qwen3-8b --policy best_only
+inc-quant audit --checkpoint runs/qwen3-8b/sweep/candidates/<id>/quantized
 ```
 
-For complete `quant_run_spec.json` and `advisor_profile.json` templates, step-by-step workflows, and Python API examples, see [`docs/QUICKSTART.md`](docs/QUICKSTART.md) and [`docs/USAGE_GUIDE.md`](docs/USAGE_GUIDE.md).
+| Exit code | Meaning |
+|---|---|
+| 0 | completed (`audit`: checkpoint passed) |
+| 1 | `audit` only: checkpoint failed the audit |
+| 2 | error, or run blocked (preflight failed, permission denied) |
+| 20 | waiting for approval |
 
----
+The result is in `<workdir>/workflow_report.json` (status and best candidate),
+`<workdir>/sweep/sweep_report.json` (every candidate) and
+`<workdir>/sweep/best_recipe.json`. The selected checkpoint is
+`<workdir>/sweep/candidates/<id>/quantized/`.
 
-## Neural Compressor `AutoRoundConfig` Interoperability
-
-Winning recipes produced by `inc-quant` translate directly to and from `neural_compressor.torch.quantization.AutoRoundConfig`:
+## Using a result with Neural Compressor
 
 ```python
 from neural_compressor.torch.quantization import convert, prepare
@@ -108,15 +114,30 @@ exported_dir = convert(model)
 roundtrip_dict = from_inc_autoround_config(quant_config)
 ```
 
----
+## Layout
 
-## Validation
+```text
+recipes/quantization/
+├── inc_auto_quant/         package and CLI; advisor/ holds the advisor transports
+├── schema/                 JSON Schema (draft 2020-12) for every artifact, schema_version 1
+├── golden/                 example artifacts validated against schema/
+├── skills/                 instructions for coding agents that drive inc-quant
+├── scripts/                configure_advisor_endpoint.py, sync_skills.py
+├── examples/               Python examples
+├── docs/
+├── tests/
+├── capability_matrix.json  supported schemes, algorithms, export formats
+└── artifact_manifest.json  SHA-256 and size of every file in this directory
+```
 
-Run the CPU contract, unit, and integration suite (no GPU or network access required):
+## Tests
 
 ```bash
 cd recipes/quantization
 pytest -p no:cacheprovider
 ```
 
-The test suite validates every JSON Schema and golden payload, recomputes `candidate_id` / `plan_id` / `execution_id`, verifies SHA-256 digests in `artifact_manifest.json`, and exercises candidate generation, post-export repair, scale-tensor decoding, Thinking dual-mode gating, throughput selection, streaming GC, and 3-tier self-healing.
+The suite needs no GPU and no network. It validates the schemas and golden
+files, recomputes the identities, checks `artifact_manifest.json`, and covers
+candidate composition, export repair, scale decoding, per-mode gating,
+throughput selection, retention and the repair paths.

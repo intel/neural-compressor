@@ -18,15 +18,15 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant.backends.autoround import (
     AutoRoundAdapter,
     AutoRoundCapabilityError,
     build_autoround_init_kwargs,
-    config_sha256,
     layer_config_from_local,
     resolve_export_dir,
 )
-from inc_auto_quant.autoround_adapter import public_config
+from inc_auto_quant.contracts import config_sha256
+from inc_auto_quant.backends.autoround import public_config
 
 
 class Params:
@@ -243,7 +243,7 @@ def test_executor_uses_the_same_config_for_constructor_and_result(tmp_path):
 
 
 def test_extra_args_is_popped_and_multiple_outputs_do_not_collide(tmp_path):
-    from inc_auto_quant import build_autoround_init_kwargs
+    from inc_auto_quant.backends.autoround import build_autoround_init_kwargs
 
     kwargs = build_autoround_init_kwargs(
         {"scheme": "W4A16", "model_free": True, "extra_args": ["--low_gpu_mem_usage"]},

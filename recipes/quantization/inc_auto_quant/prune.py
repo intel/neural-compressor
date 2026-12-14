@@ -50,6 +50,7 @@ from inc_auto_quant.sweep import (
     SweepResumeError,
     _attempt_reference,
     _BaselineCache,
+    evaluator_protocol_id,
     _BudgetTracker,
     _evaluate_prepared,
     _finalize_retention,
@@ -159,6 +160,9 @@ def _report(
     payload = best_recipe_payload(report, validation=validation, require_validation=require_validation)
     if payload is not None:
         store.put_json("best_recipe.json", payload, inputs={"plan_id": plan.plan_id})
+    else:
+        # A recipe left by an earlier run in this directory is not this run's result.
+        store.delete("best_recipe.json")
     return report
 
 
@@ -235,6 +239,7 @@ def execute_prune(
     baseline = _BaselineCache(
         Path(plan.config.baseline_cache_dir) if plan.config.baseline_cache_dir is not None else root / "baselines",
         plan,
+        evaluator_protocol_id(eval_fn),
     )
     cost = _QdaCostAccumulator()
     if qda_scorer is None:
@@ -376,10 +381,13 @@ def execute_prune(
             plan_id=plan.plan_id,
         )
 
+    # max_trials was spent on preparation; max_hours and no-gain patience still
+    # apply, measured from the start of the sweep, not from the end of preparation.
     eval_budget = _BudgetTracker(
-        replace(plan.config.budget, max_candidates=None),
+        replace(plan.config.budget, max_trials=None),
         clock,
     )
+    eval_budget.start = tracker.start
     final: list[CandidateResult] = []
     for candidate in plan.candidates:
         result = results[candidate.candidate_id]
@@ -397,7 +405,7 @@ def execute_prune(
                 reason="QDA fallback=fail, candidate not evaluated",
             )
         elif entry.full_eval_required:
-            if eval_budget.stop:
+            if not eval_budget.before():
                 result = replace(
                     result,
                     state="skipped_budget",

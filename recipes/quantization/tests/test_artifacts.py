@@ -15,7 +15,9 @@
 import json
 
 import pytest
-from inc_auto_quant import ArtifactIntegrityError, ArtifactStore, config_sha256
+from inc_auto_quant import ArtifactStore
+from inc_auto_quant.artifacts import ArtifactIntegrityError
+from inc_auto_quant.contracts import config_sha256
 
 
 def make_store(tmp_path):

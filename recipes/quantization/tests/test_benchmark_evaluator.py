@@ -15,13 +15,12 @@
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant import BenchmarkEvalConfig, make_benchmark_eval_fn
+from inc_auto_quant.benchmark_evaluator import (
     BenchmarkError,
-    BenchmarkEvalConfig,
     EvalscopeScriptEvaluator,
     LmEvalScriptEvaluator,
     ScriptRunner,
-    make_benchmark_eval_fn,
 )
 
 
@@ -179,7 +178,7 @@ def test_direct_lm_eval_and_port_collision_retry(tmp_path):
     import json
     import sys
 
-    from inc_auto_quant import DirectLmEvalEvaluator
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
 
     fake_pkg = tmp_path / "fake_site" / "lm_eval"
     fake_pkg.mkdir(parents=True)

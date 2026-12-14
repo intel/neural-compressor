@@ -13,22 +13,21 @@
 # limitations under the License.
 
 import pytest
-from inc_auto_quant import (
-    AutoRoundCandidate,
+from inc_auto_quant import Candidate
+from inc_auto_quant.candidates import (
+    build_algorithm_candidates,
+    build_scheme_candidates,
     CalibrationPolicy,
     CandidateBudgetError,
     CandidateBuildReport,
     CandidateConflictError,
     CandidateError,
-    DeclaredCapabilityProbe,
-    ModelInspection,
-    ModuleFamily,
-    SchemePolicy,
-    build_algorithm_candidates,
-    build_scheme_candidates,
     compose_candidates,
-    config_sha256,
+    SchemePreset,
 )
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.contracts import config_sha256
+from inc_auto_quant.inspection import ModelInspection, ModuleFamily
 
 FAMILIES = (
     "routed_experts",
@@ -115,13 +114,13 @@ def test_unknown_family_names_are_rejected():
     with pytest.raises(CandidateError, match="unknown layer families"):
         build_scheme_candidates(
             analysis(),
-            policies=[SchemePolicy("bad", "W4A16", layer_schemes={"not_a_family": {"bits": 4}})],
+            policies=[SchemePreset("bad", "W4A16", layer_schemes={"not_a_family": {"bits": 4}})],
             probe=probe(),
         )
     with pytest.raises(CandidateError, match="unknown protected families"):
         build_scheme_candidates(
             analysis(),
-            policies=[SchemePolicy("bad", "W4A16", protect_families=("not_a_family",))],
+            policies=[SchemePreset("bad", "W4A16", protect_families=("not_a_family",))],
             probe=probe(),
         )
 
@@ -160,8 +159,8 @@ def test_unsupported_policies_are_reported_not_silently_dropped():
 
 
 def test_composition_rebuilds_from_runtime_and_clears_stale_fields():
-    scheme = AutoRoundCandidate("w4a16", {"scheme": "W4A16", "ignore_layers": "lm_head"})
-    algorithm = AutoRoundCandidate("rtn", {"recipe": "rtn", "nsamples": 1})
+    scheme = Candidate("w4a16", {"scheme": "W4A16", "ignore_layers": "lm_head"})
+    algorithm = Candidate("rtn", {"recipe": "rtn", "nsamples": 1})
     runtime = {
         "device_map": "auto",
         "model_free": False,
@@ -191,20 +190,20 @@ def test_composition_rebuilds_from_runtime_and_clears_stale_fields():
 
 def test_composition_product_and_zip():
     schemes = [
-        AutoRoundCandidate("a", {"scheme": "W4A16"}),
-        AutoRoundCandidate("b", {"scheme": "W8A16"}),
+        Candidate("a", {"scheme": "W4A16"}),
+        Candidate("b", {"scheme": "W8A16"}),
     ]
-    algorithms = [AutoRoundCandidate("rtn", {"recipe": "rtn"})]
+    algorithms = [Candidate("rtn", {"recipe": "rtn"})]
     assert len(compose_candidates(schemes, algorithms, runtime_config={}, probe=probe())) == 2
     assert len(compose_candidates(schemes, algorithms, runtime_config={}, mode="zip", probe=probe())) == 1
 
 
 def test_composition_deduplicates_configs_and_rejects_name_conflicts():
     schemes = [
-        AutoRoundCandidate("a", {"scheme": "W4A16"}),
-        AutoRoundCandidate("b", {"scheme": "W4A16"}),
+        Candidate("a", {"scheme": "W4A16"}),
+        Candidate("b", {"scheme": "W4A16"}),
     ]
-    algorithms = [AutoRoundCandidate("rtn", {"recipe": "rtn"})]
+    algorithms = [Candidate("rtn", {"recipe": "rtn"})]
     report = CandidateBuildReport()
     candidates = compose_candidates(
         schemes, algorithms, runtime_config={"device_map": "auto"}, probe=probe(), report=report
@@ -215,31 +214,31 @@ def test_composition_deduplicates_configs_and_rejects_name_conflicts():
     with pytest.raises(CandidateConflictError, match="maps to different configs"):
         compose_candidates(
             [
-                AutoRoundCandidate("same", {"scheme": "W4A16"}),
-                AutoRoundCandidate("same", {"scheme": "W8A16"}),
+                Candidate("same", {"scheme": "W4A16"}),
+                Candidate("same", {"scheme": "W8A16"}),
             ],
-            [AutoRoundCandidate("one", {"recipe": "rtn"})],
+            [Candidate("one", {"recipe": "rtn"})],
             runtime_config={},
             probe=probe(),
         )
 
 
 def test_composition_budget_and_eval_args_conflict():
-    schemes = [AutoRoundCandidate(f"s{i}", {"scheme": "W4A16"}) for i in range(3)]
-    algorithms = [AutoRoundCandidate("rtn", {"recipe": "rtn"})]
+    schemes = [Candidate(f"s{i}", {"scheme": "W4A16"}) for i in range(3)]
+    algorithms = [Candidate("rtn", {"recipe": "rtn"})]
     with pytest.raises(CandidateBudgetError, match="limit"):
         compose_candidates(schemes, algorithms, runtime_config={}, max_candidates=2, probe=probe())
-    left = AutoRoundCandidate("s", {"scheme": "W4A16"}, eval_args={"batch_size": 1})
-    right = AutoRoundCandidate("a", {"recipe": "rtn"}, eval_args={"batch_size": 2})
+    left = Candidate("s", {"scheme": "W4A16"}, eval_args={"batch_size": 1})
+    right = Candidate("a", {"recipe": "rtn"}, eval_args={"batch_size": 2})
     with pytest.raises(CandidateConflictError, match="eval_args"):
         compose_candidates([left], [right], runtime_config={}, probe=probe())
 
 
 def test_model_free_composition_filters_non_rtn_pipelines():
-    schemes = [AutoRoundCandidate("w4a16", {"scheme": "W4A16"})]
+    schemes = [Candidate("w4a16", {"scheme": "W4A16"})]
     algorithms = [
-        AutoRoundCandidate("rtn", {"recipe": "rtn", "nsamples": 1}),
-        AutoRoundCandidate("awq", {"alg_configs": ["awq", "rtn"]}),
+        Candidate("rtn", {"recipe": "rtn", "nsamples": 1}),
+        Candidate("awq", {"alg_configs": ["awq", "rtn"]}),
     ]
     report = CandidateBuildReport()
     candidates = compose_candidates(
@@ -254,10 +253,10 @@ def test_model_free_composition_filters_non_rtn_pipelines():
 
 
 def test_candidate_identity_is_config_bound():
-    first = AutoRoundCandidate("same", {"scheme": "W4A16"})
-    second = AutoRoundCandidate("same", {"scheme": "W8A16"})
+    first = Candidate("same", {"scheme": "W4A16"})
+    second = Candidate("same", {"scheme": "W8A16"})
     assert first.requested_config_sha256 == config_sha256({"scheme": "W4A16"})
     assert first.candidate_id != second.candidate_id
     assert first.candidate_id.startswith("same--")
     with pytest.raises(CandidateError, match="requested_config_sha256"):
-        AutoRoundCandidate("same", {"scheme": "W4A16"}, requested_config_sha256="0" * 64)
+        Candidate("same", {"scheme": "W4A16"}, requested_config_sha256="0" * 64)

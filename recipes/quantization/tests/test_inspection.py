@@ -20,13 +20,12 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from inc_auto_quant import (
+from inc_auto_quant import audit_autoround_export, inspect_autoround_model
+from inc_auto_quant.inspection import (
     AnalysisContribution,
+    classify_tensor,
     InspectionError,
     ModuleFamily,
-    audit_autoround_export,
-    classify_tensor,
-    inspect_autoround_model,
     read_safetensors_header,
     source_identity,
 )

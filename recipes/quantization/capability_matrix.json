@@ -72,10 +72,11 @@
     "baseline_cache": [
       "model_identity",
       "evaluation_id",
-      "eval_args"
+      "eval_args",
+      "protocol_id"
     ],
     "budget": [
-      "max_candidates",
+      "max_trials",
       "max_hours",
       "min_gain",
       "no_gain_patience"

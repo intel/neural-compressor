@@ -20,14 +20,10 @@ from pathlib import Path
 import inc_auto_quant
 import inc_auto_quant.advisor as advisor_pkg
 import pytest
-from inc_auto_quant import (
-    HarborSandboxEnvironment,
-    HarborUnavailable,
-    RecipeError,
-    RepairBudget,
-    RepairBudgetTracker,
-    VllmVersionPin,
-)
+from inc_auto_quant import RepairBudget
+from inc_auto_quant.harbor import HarborSandboxEnvironment, HarborUnavailable
+from inc_auto_quant.repair import RepairBudgetTracker
+from inc_auto_quant.vllm_recipe import RecipeError, VllmVersionPin
 
 ROOT = Path(__file__).resolve().parents[1]
 

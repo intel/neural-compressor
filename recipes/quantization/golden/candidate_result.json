@@ -46,7 +46,7 @@
       "evaluation_identity_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
     }
   },
-  "gate": "GO",
+  "gate": "PASS",
   "decision": "selected",
   "reason": "highest mean accuracy among comparable candidates",
   "error": null,

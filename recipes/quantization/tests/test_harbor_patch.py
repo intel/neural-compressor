@@ -18,16 +18,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from inc_auto_quant import (
-    AdvisorRequest,
-    HarborAgentAdapter,
-    HarborSandboxEnvironment,
-    HarborUnavailable,
-    PatchApproval,
-    PatchExecutor,
-    WarmSandboxPool,
-    load_patch_proposal,
-)
+from inc_auto_quant.advisor import AdvisorRequest
+from inc_auto_quant.harbor import HarborAgentAdapter, HarborSandboxEnvironment, HarborUnavailable, WarmSandboxPool
+from inc_auto_quant.patch import load_patch_proposal, PatchApproval, PatchExecutor
 from inc_auto_quant.patch import PatchError
 
 
