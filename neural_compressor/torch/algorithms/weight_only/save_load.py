@@ -36,6 +36,7 @@ from neural_compressor.torch.utils import (
     SaveLoadFormat,
     get_accelerator,
     get_enum_from_format,
+    is_transformers_imported,
     logger,
     set_module,
 )
@@ -51,6 +52,25 @@ device_woqlinear_mapping = {"cpu": INCWeightOnlyLinear, "hpu": HPUWeightOnlyLine
 
 MAX_FILE_SIZE = 5  # GB
 cur_accelerator = get_accelerator()
+
+
+def _is_woq_supported_layer(module):
+    """Check whether the module is a layer type that weight-only quantization may have packed."""
+    if isinstance(module, torch.nn.Linear):
+        return True
+    if is_transformers_imported():
+        import transformers
+
+        return isinstance(module, transformers.Conv1D)
+    return False
+
+
+def _get_layer_in_out_features(module):
+    """Get (in_features, out_features) of a torch.nn.Linear or transformers.Conv1D module."""
+    if isinstance(module, torch.nn.Linear):
+        return module.in_features, module.out_features
+    # transformers.Conv1D stores its weight as [in_features, out_features]
+    return module.weight.shape[0], module.weight.shape[1]
 
 
 def save(model, output_dir="./saved_results", format=SaveLoadFormat.DEFAULT, **kwargs):
@@ -425,8 +445,9 @@ class WOQModelLoader:
         self._update_format_woqlinear_mapping()
 
         for name, module in self.original_model.named_modules():
-            # replace `torch.nn.Linear` to `WeightOnlyLinear` in self.original_model and load its quantized data
-            if isinstance(module, torch.nn.Linear):
+            # replace `torch.nn.Linear` / `transformers.Conv1D` to `WeightOnlyLinear` in self.original_model
+            # and load its quantized data
+            if _is_woq_supported_layer(module):
                 # module without qweight means it is not quantized, then skip it
                 if (
                     name + ".qweight" not in self.loaded_state_dict_keys
@@ -476,8 +497,9 @@ class WOQModelLoader:
     def _replace_woqlinear_modules(self, name, linear_module, module_quantization_config, _is_autoround):
         """Replace torch.nn.Linear modules with WeightOnlyLinear and load its quantized data."""
         # insert MulLinear module for AWQ/TEQ algorithm
+        in_features, out_features = _get_layer_in_out_features(linear_module)
         if name + ".linear.qweight" in self.loaded_state_dict_keys:
-            new_module = MulLinear(linear_module)
+            new_module = MulLinear(linear_module, input_scale=torch.empty(in_features))
             set_module(self.original_model, name, new_module)
             name += ".linear"
 
@@ -488,8 +510,8 @@ class WOQModelLoader:
         module_kwargs = {}
 
         # base initialization kwargs
-        module_kwargs["in_features"] = linear_module.in_features
-        module_kwargs["out_features"] = linear_module.out_features
+        module_kwargs["in_features"] = in_features
+        module_kwargs["out_features"] = out_features
         module_kwargs["dtype"] = module_quantization_config.get("dtype", "int")
         module_kwargs["bits"] = module_quantization_config.get("bits", 4)
         module_kwargs["group_size"] = module_quantization_config.get("group_size", 32)

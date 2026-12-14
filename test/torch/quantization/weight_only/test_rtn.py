@@ -111,6 +111,24 @@ def get_woq_linear_num(model, woq_module_type_name):
     return woq_linear_num
 
 
+@pytest.mark.skipif(is_hpu_available(), reason="These tests are not supported on HPU for now.")
+def test_conv1d_save_and_load(tmp_path):
+    from neural_compressor.torch.quantization import load
+
+    fp32_model = ModelConv1d().to(device)
+    example_inputs = torch.randn(1, 32).to(device)
+    q_model = convert(prepare(copy.deepcopy(fp32_model), RTNConfig(bits=4, group_size=32)))
+    assert get_woq_linear_num(q_model, "INCWeightOnlyLinear") == 3
+    q_model.save(str(tmp_path))
+
+    loaded_model = load(str(tmp_path), copy.deepcopy(fp32_model), device=device)
+    # the transformers.Conv1D layer must be rebuilt from its packed weight, not left in full precision
+    assert get_woq_linear_num(loaded_model, "INCWeightOnlyLinear") == 3
+    assert not isinstance(loaded_model.fc1, transformers.Conv1D)
+    with torch.no_grad():
+        assert torch.allclose(q_model(example_inputs), loaded_model(example_inputs))
+
+
 class TestRTNQuant:
     def setup_class(self):
         self.tiny_gptj = transformers.AutoModelForCausalLM.from_pretrained(
