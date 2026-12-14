@@ -41,7 +41,10 @@ from neural_compressor.torch.algorithms.fake_quant import (
     load_quantizer_state,
 )
 from neural_compressor.torch.algorithms.fake_quant import match_quant_config_from_info as compile_plan_from_info
-from neural_compressor.torch.algorithms.fake_quant import merge_lora_into_quant_linear, save_quantizer_state
+from neural_compressor.torch.algorithms.fake_quant import (
+    merge_lora_into_quant_linear,
+    save_quantizer_state,
+)
 from neural_compressor.torch.utils import logger
 
 from .compressed_tensors import (
