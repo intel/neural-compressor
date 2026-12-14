@@ -205,6 +205,65 @@ def apply_amax_map_to_module_config(
                 break
 
 
+def load_lwc_map_from_state(state_or_path: Union[Mapping[str, Any], str, Path]) -> dict[str, float]:
+    """Load learned ``lwc_alpha`` values from a quantizer state mapping or JSON file."""
+    raw: Any = json.loads(Path(state_or_path).read_text()) if isinstance(state_or_path, (str, Path)) else state_or_path
+    if isinstance(raw, Mapping) and isinstance(raw.get("quantizers"), Mapping):
+        raw = raw["quantizers"]
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"Expected quantizer state mapping, got {type(raw).__name__}")
+    resolved: dict[str, float] = {}
+    for key, val in raw.items():
+        if not isinstance(val, Mapping):
+            continue
+        if val.get("lwc_alpha_hex") is not None:
+            lwc_val = float.fromhex(str(val["lwc_alpha_hex"]))
+        elif val.get("lwc_alpha") is not None:
+            lwc_val = float(val["lwc_alpha"])
+        else:
+            continue
+        norm_key = _normalize_quantizer_key(str(key))
+        canon_key = canonicalize_quantizer_key(str(key))
+        resolved[norm_key] = lwc_val
+        resolved.setdefault(canon_key, lwc_val)
+    return resolved
+
+
+def apply_lwc_map_to_module_config(
+    module_name: str,
+    module_cfg: "ModuleQuantConfig",
+    lwc_map: Mapping[str, float],
+) -> None:
+    """Populate learned ``lwc_init`` / ``lwc=True`` fields on ``module_cfg`` from a state map."""
+    canonical = canonicalize_module_name(module_name)
+    prefixes = (module_name,) if canonical == module_name else (module_name, canonical)
+    slot_candidates = (
+        (
+            module_cfg.weights,
+            ("weight_quantizer", "weight", "weights", "gate_up_weight_quantizer", "down_weight_quantizer"),
+        ),
+        (
+            module_cfg.input_activations,
+            ("input_quantizer", "input", "input_activations", "gate_up_input_quantizer", "down_input_quantizer"),
+        ),
+        (module_cfg.output_activations, ("output_quantizer", "output", "output_activations")),
+    )
+    for q_cfg, suffixes in slot_candidates:
+        if q_cfg.is_noop:
+            continue
+        found = False
+        for prefix in prefixes:
+            for suffix in suffixes:
+                candidate = f"{prefix}.{suffix}"
+                if candidate in lwc_map:
+                    q_cfg.lwc = True
+                    q_cfg.lwc_init = float(lwc_map[candidate])
+                    found = True
+                    break
+            if found:
+                break
+
+
 def load_quantizer_state_dict(
     model: nn.Module,
     state: Mapping[str, Any],
@@ -237,8 +296,9 @@ def load_quantizer_state_dict(
             continue
         has_amax = not isinstance(entry, Mapping) or entry.get("amax") is not None or entry.get("amax_hex") is not None
         if has_amax:
-            q.set_amax(_parse_state_entry(entry))
+            q._calib_running_amax = None
             q.disable_calib()
+            q.set_amax(_parse_state_entry(entry))
         if isinstance(entry, Mapping) and (
             entry.get("lwc_alpha_hex") is not None or entry.get("lwc_alpha") is not None
         ):
@@ -293,10 +353,12 @@ def load_quantizer_state(
 
 __all__ = [
     "apply_amax_map_to_module_config",
+    "apply_lwc_map_to_module_config",
     "canonicalize_module_name",
     "canonicalize_quantizer_key",
     "get_quantizer_state_dict",
     "load_amax_map_from_state",
+    "load_lwc_map_from_state",
     "load_quantizer_state",
     "load_quantizer_state_dict",
     "save_quantizer_state",

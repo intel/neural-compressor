@@ -28,18 +28,20 @@ import torch.nn as nn
 from neural_compressor.torch.algorithms.fake_quant import (
     QUANTIZER_BUFFER_MARKERS,
     FakeQuantConfig,
+    QuantFusedMoEExperts,
     QuantLinear,
+    QuantLoraLinear,
     TensorQuantizer,
     apply_amax_map_to_module_config,
+    apply_lwc_map_to_module_config,
+    canonicalize_module_name,
     canonicalize_quantizer_key,
     load_amax_map_from_state,
+    load_lwc_map_from_state,
     load_quantizer_state,
 )
 from neural_compressor.torch.algorithms.fake_quant import match_quant_config_from_info as compile_plan_from_info
-from neural_compressor.torch.algorithms.fake_quant import (
-    merge_lora_into_quant_linear,
-    save_quantizer_state,
-)
+from neural_compressor.torch.algorithms.fake_quant import merge_lora_into_quant_linear, save_quantizer_state
 from neural_compressor.torch.utils import logger
 
 from .compressed_tensors import (
@@ -88,7 +90,7 @@ def _merge_any_lora(model: nn.Module) -> nn.Module:
     return model
 
 
-def _gather_dense_state_dict(model: nn.Module, dtype: torch.dtype) -> dict[str, torch.Tensor]:
+def _gather_dense_state_dict(model: nn.Module, dtype: Optional[torch.dtype] = None) -> dict[str, torch.Tensor]:
     try:
         from torch.distributed.checkpoint.state_dict import StateDictOptions, get_model_state_dict
 
@@ -103,13 +105,93 @@ def _gather_dense_state_dict(model: nn.Module, dtype: torch.dtype) -> dict[str, 
         if any(m in f".{k}" for m in QUANTIZER_BUFFER_MARKERS):
             continue
         t = v.detach()
-        if t.is_floating_point():
+        if dtype is not None and t.is_floating_point():
             t = t.to(dtype=dtype)
         clean[k] = t.cpu().contiguous()
     return clean
 
 
-def _load_peft_lora_deltas(adapter_dir: Path) -> tuple[dict[str, tuple[torch.Tensor, torch.Tensor, float]], Path]:
+def _clean_checkpoint_wrapper_key(name: str) -> str:
+    out = name.replace("._checkpoint_wrapped_module.", ".")
+    while out.startswith("_checkpoint_wrapped_module."):
+        out = out[len("_checkpoint_wrapped_module.") :]
+    return out
+
+
+def _merge_gathered_lora_in_state_dict(
+    model: nn.Module,
+    raw_state: dict[str, torch.Tensor],
+    *,
+    dtype: torch.dtype,
+) -> dict[str, torch.Tensor]:
+    """Merge 2D PEFT/QuantLoraLinear and 3D QuantFusedMoEExperts LoRA adapters in a gathered CPU state dict."""
+    state = {_clean_checkpoint_wrapper_key(k): v for k, v in raw_state.items()}
+    lora_wrapper_prefixes: set[str] = set()
+
+    for raw_mod_name, mod in model.named_modules():
+        if hasattr(mod, "_checkpoint_wrapped_module"):
+            continue
+        mod_name = _clean_checkpoint_wrapper_key(raw_mod_name)
+        is_2d_lora = isinstance(mod, QuantLoraLinear) or (
+            hasattr(mod, "base_layer")
+            and isinstance(getattr(mod, "base_layer", None), nn.Linear)
+            and hasattr(mod, "lora_A")
+            and hasattr(mod, "lora_B")
+        )
+        if is_2d_lora:
+            lora_wrapper_prefixes.add(mod_name)
+            w_key = f"{mod_name}.base_layer.weight"
+            b_key = f"{mod_name}.base_layer.bias"
+            if w_key in state:
+                weight = state.pop(w_key).detach().to(device="cpu")
+                active = getattr(mod, "active_adapters", list(mod.lora_A.keys()))
+                for adp in active:
+                    a_key = f"{mod_name}.lora_A.{adp}.weight"
+                    lb_key = f"{mod_name}.lora_B.{adp}.weight"
+                    if a_key in state and lb_key in state:
+                        la = state.pop(a_key).to(device="cpu", dtype=torch.float32)
+                        lb = state.pop(lb_key).to(device="cpu", dtype=torch.float32)
+                        weight = weight + ((float(mod.scaling[adp]) * lb) @ la).to(dtype=weight.dtype)
+                for adp in list(mod.lora_A.keys()):
+                    state.pop(f"{mod_name}.lora_A.{adp}.weight", None)
+                    state.pop(f"{mod_name}.lora_B.{adp}.weight", None)
+                state[f"{mod_name}.weight"] = weight.to(dtype=dtype).cpu().contiguous()
+            if b_key in state:
+                state[f"{mod_name}.bias"] = state.pop(b_key).to(dtype=dtype).cpu().contiguous()
+        elif isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            up_key = f"{mod_name}.gate_up_proj" if mod.has_gate else f"{mod_name}.up_proj"
+            dn_key = f"{mod_name}.down_proj"
+            gua_k, gub_k = f"{mod_name}.lora_gate_up_A", f"{mod_name}.lora_gate_up_B"
+            dna_k, dnb_k = f"{mod_name}.lora_down_A", f"{mod_name}.lora_down_B"
+            if up_key in state and gua_k in state and gub_k in state:
+                gu_a = state.pop(gua_k).to(device="cpu", dtype=torch.float32)
+                gu_b = state.pop(gub_k).to(device="cpu", dtype=torch.float32)
+                gu_delta = torch.bmm(float(mod.lora_scaling) * gu_b, gu_a)
+                if mod.is_transposed:
+                    gu_delta = gu_delta.transpose(1, 2)
+                base_gu = state[up_key].to(device="cpu")
+                state[up_key] = (base_gu + gu_delta.to(dtype=base_gu.dtype)).to(dtype=dtype).cpu().contiguous()
+            if dn_key in state and dna_k in state and dnb_k in state:
+                dn_a = state.pop(dna_k).to(device="cpu", dtype=torch.float32)
+                dn_b = state.pop(dnb_k).to(device="cpu", dtype=torch.float32)
+                dn_delta = torch.bmm(float(mod.lora_scaling) * dn_b, dn_a)
+                if mod.is_transposed:
+                    dn_delta = dn_delta.transpose(1, 2)
+                base_dn = state[dn_key].to(device="cpu")
+                state[dn_key] = (base_dn + dn_delta.to(dtype=base_dn.dtype)).to(dtype=dtype).cpu().contiguous()
+
+    merged: dict[str, torch.Tensor] = {}
+    for k, v in state.items():
+        if ".lora_" in f".{k}":
+            continue
+        t = v.to(dtype=dtype) if v.is_floating_point() else v
+        merged[k] = t.cpu().contiguous()
+    return merged
+
+
+def _load_peft_lora_deltas(
+    adapter_dir: Path,
+) -> tuple[dict[str, tuple[torch.Tensor, torch.Tensor, float]], Path, float]:
     """Load PEFT ``(lora_A, lora_B, scaling)`` keyed by canonical CausalLM module path."""
     from safetensors import safe_open
 
@@ -130,10 +212,7 @@ def _load_peft_lora_deltas(adapter_dir: Path) -> tuple[dict[str, tuple[torch.Ten
     lora_b: dict[str, torch.Tensor] = {}
     with safe_open(str(weights_path), framework="pt", device="cpu") as handle:
         for key in handle.keys():
-            norm = key
-            for pfx in ("base_model.model.",):
-                if norm.startswith(pfx):
-                    norm = norm[len(pfx) :]
+            norm = canonicalize_module_name(key)
             if norm.endswith(".lora_A.weight"):
                 mod = norm[: -len(".lora_A.weight")]
                 lora_a[mod] = handle.get_tensor(key)
@@ -151,18 +230,69 @@ def _load_peft_lora_deltas(adapter_dir: Path) -> tuple[dict[str, tuple[torch.Ten
     for mod, mat_a in lora_a.items():
         if mod in lora_b:
             deltas[mod] = (mat_a, lora_b[mod], scaling)
-    return deltas, adapter_cfg_path
+    return deltas, adapter_cfg_path, scaling
+
+
+def _load_moe_expert_lora_deltas(
+    adapter_dir: Path,
+    default_scaling: float,
+) -> dict[str, dict[str, tuple[torch.Tensor, torch.Tensor, float]]]:
+    """Load 3D ``QuantFusedMoEExperts`` LoRA tensors saved in ``moe_expert_lora.safetensors``."""
+    moe_path = adapter_dir / "moe_expert_lora.safetensors"
+    if not moe_path.is_file():
+        return {}
+    from safetensors import safe_open
+
+    gu_a: dict[str, torch.Tensor] = {}
+    gu_b: dict[str, torch.Tensor] = {}
+    dn_a: dict[str, torch.Tensor] = {}
+    dn_b: dict[str, torch.Tensor] = {}
+    scalings_map: dict[str, float] = {}
+    with safe_open(str(moe_path), framework="pt", device="cpu") as handle:
+        meta = handle.metadata() or {}
+        if "moe_scalings" in meta:
+            try:
+                scalings_map = {
+                    canonicalize_module_name(k): float(v) for k, v in json.loads(meta["moe_scalings"]).items()
+                }
+            except Exception:
+                scalings_map = {}
+        for key in handle.keys():
+            norm = canonicalize_module_name(key)
+            if norm.endswith(".lora_gate_up_A"):
+                gu_a[norm[: -len(".lora_gate_up_A")]] = handle.get_tensor(key)
+            elif norm.endswith(".lora_gate_up_B"):
+                gu_b[norm[: -len(".lora_gate_up_B")]] = handle.get_tensor(key)
+            elif norm.endswith(".lora_down_A"):
+                dn_a[norm[: -len(".lora_down_A")]] = handle.get_tensor(key)
+            elif norm.endswith(".lora_down_B"):
+                dn_b[norm[: -len(".lora_down_B")]] = handle.get_tensor(key)
+
+    out: dict[str, dict[str, tuple[torch.Tensor, torch.Tensor, float]]] = {}
+    all_mods = set(gu_a) | set(dn_a)
+    for mod in all_mods:
+        sc = float(scalings_map.get(mod, default_scaling))
+        entry: dict[str, tuple[torch.Tensor, torch.Tensor, float]] = {}
+        if mod in gu_a and mod in gu_b:
+            entry["gate_up"] = (gu_a[mod], gu_b[mod], sc)
+        if mod in dn_a and mod in dn_b:
+            entry["down"] = (dn_a[mod], dn_b[mod], sc)
+        if entry:
+            out[mod] = entry
+    return out
 
 
 def _discover_quant_config_and_amax(
     ckpt_dir: Path,
     quant_config: Optional[FakeQuantConfig],
     quant_state_path: Optional[Union[str, Path]],
-) -> tuple[Optional[FakeQuantConfig], dict[str, float]]:
+) -> tuple[Optional[FakeQuantConfig], dict[str, float], dict[str, float]]:
     state_map: dict[str, float] = {}
+    lwc_map: dict[str, float] = {}
     qstate_candidate = Path(quant_state_path) if quant_state_path is not None else (ckpt_dir / "quantizer_state.json")
     if qstate_candidate.is_file():
         state_map.update(load_amax_map_from_state(qstate_candidate))
+        lwc_map.update(load_lwc_map_from_state(qstate_candidate))
 
     qcfg_json = ckpt_dir / "quant_config.json"
     if quant_config is None and qcfg_json.is_file():
@@ -182,13 +312,22 @@ def _discover_quant_config_and_amax(
             canon_k = canonicalize_quantizer_key(str(k))
             state_map.setdefault(str(k), val)
             state_map.setdefault(canon_k, val)
+        lwc_hex_map = meta.get("lwc_alpha_hex", {})
+        for k, v in meta.get("lwc_alpha", {}).items():
+            val = float.fromhex(lwc_hex_map[k]) if k in lwc_hex_map else float(v)
+            canon_k = canonicalize_quantizer_key(str(k))
+            lwc_map.setdefault(str(k), val)
+            lwc_map.setdefault(canon_k, val)
 
-    if quant_config is not None and quant_config.quantizer_state_path is not None and not state_map:
+    if quant_config is not None and quant_config.quantizer_state_path is not None:
         p = Path(quant_config.quantizer_state_path)
         if p.is_file():
-            state_map.update(load_amax_map_from_state(p))
+            if not state_map:
+                state_map.update(load_amax_map_from_state(p))
+            if not lwc_map:
+                lwc_map.update(load_lwc_map_from_state(p))
 
-    return quant_config, state_map
+    return quant_config, state_map, lwc_map
 
 
 def _scan_text_linear_modules_from_shards(
@@ -196,13 +335,15 @@ def _scan_text_linear_modules_from_shards(
     *,
     source_is_vlm: bool,
     vlm_target_prefix: str,
-) -> tuple[list[tuple[str, str]], set[str]]:
-    """Inspect safetensors headers in <5ms (zero tensor reads) to list text Linear modules."""
+) -> tuple[list[tuple[str, str]], set[str], dict[str, dict[str, Any]]]:
+    """Inspect safetensors headers in <5ms (zero tensor reads) to list 2D Linear and 3D MoE expert modules."""
     from safetensors import safe_open
 
     linear_infos: list[tuple[str, str]] = []
     bias_modules: set[str] = set()
     seen: set[str] = set()
+    moe_shapes: dict[str, dict[str, tuple[int, ...]]] = {}
+    moe_bias_flags: dict[str, set[str]] = {}
 
     for shard in iter_safetensor_shards(source_dir):
         with safe_open(str(shard), framework="pt", device="cpu") as handle:
@@ -210,9 +351,19 @@ def _scan_text_linear_modules_from_shards(
                 text_key = remap_vlm_key_to_text(key, vlm_target_prefix) if source_is_vlm else key
                 if text_key is None:
                     continue
+                for b_suf in (".gate_up_proj_bias", ".up_proj_bias", ".down_proj_bias"):
+                    if text_key.endswith(b_suf):
+                        moe_bias_flags.setdefault(text_key[: -len(b_suf)], set()).add(b_suf[1:])
+                        break
                 if text_key.endswith(".bias"):
                     bias_modules.add(text_key[: -len(".bias")])
                     continue
+                for m_suf in (".gate_up_proj", ".up_proj", ".down_proj"):
+                    if text_key.endswith(m_suf):
+                        shape3 = tuple(handle.get_slice(key).get_shape())
+                        if len(shape3) == 3:
+                            moe_shapes.setdefault(text_key[: -len(m_suf)], {})[m_suf[1:]] = shape3
+                        break
                 if not text_key.endswith(".weight"):
                     continue
                 mod_name = text_key[: -len(".weight")]
@@ -222,7 +373,38 @@ def _scan_text_linear_modules_from_shards(
                 if len(shape) == 2:
                     seen.add(mod_name)
                     linear_infos.append((mod_name, "Linear"))
-    return linear_infos, bias_modules
+
+    moe_3d_specs: dict[str, dict[str, Any]] = {}
+    for exp_mod, shapes in sorted(moe_shapes.items()):
+        if "down_proj" not in shapes or ("gate_up_proj" not in shapes and "up_proj" not in shapes):
+            continue
+        has_gate = "gate_up_proj" in shapes
+        up_sh = shapes["gate_up_proj" if has_gate else "up_proj"]
+        dn_sh = shapes["down_proj"]
+        num_experts = int(dn_sh[0])
+        # Standard [E, out, in]: gu_sh=[E, (2*)I, H], dn_sh=[E, H, I] => gu_sh[2] == dn_sh[1]
+        # Transposed [E, in, out]: gu_sh=[E, H, (2*)I], dn_sh=[E, I, H] => gu_sh[1] == dn_sh[2]
+        factor = 2 if has_gate else 1
+        is_transposed = bool(
+            up_sh[1] == dn_sh[2]
+            and up_sh[2] == factor * dn_sh[1]
+            and not (up_sh[2] == dn_sh[1] and up_sh[1] == factor * dn_sh[2])
+        )
+        moe_3d_specs[exp_mod] = {
+            "num_experts": num_experts,
+            "has_gate": has_gate,
+            "is_transposed": is_transposed,
+            "biases": moe_bias_flags.get(exp_mod, set()),
+        }
+        proj_names = ("gate_proj", "up_proj", "down_proj") if has_gate else ("up_proj", "down_proj")
+        for e_idx in range(num_experts):
+            for p_name in proj_names:
+                sub_mod = f"{exp_mod}.{e_idx}.{p_name}"
+                if sub_mod not in seen:
+                    seen.add(sub_mod)
+                    linear_infos.append((sub_mod, "Linear"))
+
+    return linear_infos, bias_modules, moe_3d_specs
 
 
 def _write_final_config_json(
@@ -349,10 +531,10 @@ def export_hf_checkpoint(
             extra_ignore = dyn_ignore or None
 
         if export_format == "compressed_tensors":
-            if not any(isinstance(m, QuantLinear) for m in model.modules()):
+            if not any(isinstance(m, (QuantLinear, QuantLoraLinear, QuantFusedMoEExperts)) for m in model.modules()):
                 if quant_config is None:
                     raise ValueError(
-                        "Model has no QuantLinear modules; pass a fake-quantized model or provide quant_config."
+                        "Model has no fake-quantized modules; pass a fake-quantized model or provide quant_config."
                     )
                 from neural_compressor.torch.quantization.quantize import prepare_qat
 
@@ -369,7 +551,12 @@ def export_hf_checkpoint(
             if is_rank0:
                 writer.add_tensors(packed_state)
         else:
-            dense_state = _gather_dense_state_dict(model, dtype=dtype)
+            raw_dense = _gather_dense_state_dict(model, dtype=None if has_dtensor else dtype)
+            dense_state = (
+                _merge_gathered_lora_in_state_dict(model, raw_dense, dtype=dtype)
+                if (has_dtensor and is_rank0)
+                else raw_dense
+            )
             q_state_dense = (
                 get_quantizer_state_dict(model)
                 if any(isinstance(m, TensorQuantizer) for m in model.modules())
@@ -438,20 +625,23 @@ def export_hf_checkpoint(
         raise ValueError(f"PEFT adapter directory {ckpt_dir} requires base_model_path to merge base weights.")
 
     lora_deltas: dict[str, tuple[torch.Tensor, torch.Tensor, float]] = {}
+    moe_lora_deltas: dict[str, dict[str, tuple[torch.Tensor, torch.Tensor, float]]] = {}
     if is_adapter:
-        lora_deltas, _ = _load_peft_lora_deltas(ckpt_dir)
+        lora_deltas, _, default_lora_scaling = _load_peft_lora_deltas(ckpt_dir)
+        moe_lora_deltas = _load_moe_expert_lora_deltas(ckpt_dir, default_lora_scaling)
         weight_source_dir = base_path
         assert weight_source_dir is not None
         source_is_vlm = is_vlm_checkpoint(weight_source_dir, vlm_target_prefix=vlm_target_prefix)
     else:
+        moe_lora_deltas = _load_moe_expert_lora_deltas(ckpt_dir, 1.0)
         weight_source_dir = ckpt_path if ckpt_path.is_file() else ckpt_dir
         source_is_vlm = is_vlm_checkpoint(ckpt_dir, vlm_target_prefix=vlm_target_prefix)
 
-    quant_config, state_map = _discover_quant_config_and_amax(ckpt_dir, quant_config, quant_state_path)
+    quant_config, state_map, lwc_map = _discover_quant_config_and_amax(ckpt_dir, quant_config, quant_state_path)
 
     plan_dir = base_path if is_adapter else ckpt_dir
     assert plan_dir is not None
-    linear_infos, bias_modules = _scan_text_linear_modules_from_shards(
+    linear_infos, bias_modules, moe_3d_specs = _scan_text_linear_modules_from_shards(
         weight_source_dir,
         source_is_vlm=source_is_vlm,
         vlm_target_prefix=vlm_target_prefix,
@@ -471,17 +661,35 @@ def export_hf_checkpoint(
         for mod_name, mod_cfg in report.plan.items():
             if state_map:
                 apply_amax_map_to_module_config(mod_name, mod_cfg, state_map)
+            if lwc_map:
+                apply_lwc_map_to_module_config(mod_name, mod_cfg, lwc_map)
         resolved_plan = report.plan
 
-    # Pre-collect lightweight 1D biases for quantized linear layers so weight+bias pack together cleanly
+    quantized_moe_mods = {
+        exp_mod
+        for exp_mod in moe_3d_specs
+        if any(f"{exp_mod}.0.{p}" in resolved_plan for p in ("gate_proj", "up_proj", "down_proj"))
+    }
+
+    # Pre-collect lightweight biases for quantized 2D linear and 3D MoE expert layers
     pending_biases: dict[str, torch.Tensor] = {}
-    if export_format == "compressed_tensors" and bias_modules:
+    pending_moe_biases: dict[tuple[str, str], torch.Tensor] = {}
+    if export_format == "compressed_tensors" and (bias_modules or any(s["biases"] for s in moe_3d_specs.values())):
         for raw_key, tensor in iter_safetensors_tensors(weight_source_dir):
             text_key = remap_vlm_key_to_text(raw_key, vlm_target_prefix) if source_is_vlm else raw_key
-            if text_key is not None and text_key.endswith(".bias"):
+            if text_key is None:
+                continue
+            if text_key.endswith(".bias"):
                 mod_name = text_key[: -len(".bias")]
                 if mod_name in resolved_plan:
                     pending_biases[mod_name] = tensor
+            else:
+                for b_suf in (".gate_up_proj_bias", ".up_proj_bias", ".down_proj_bias"):
+                    if text_key.endswith(b_suf):
+                        exp_mod = text_key[: -len(b_suf)]
+                        if exp_mod in quantized_moe_mods:
+                            pending_moe_biases[(exp_mod, b_suf[1:])] = tensor
+                        break
 
     layer_schemes: dict[str, LayerSchemeSpec] = {}
     ignore_targets: list[str] = []
@@ -499,18 +707,91 @@ def export_hf_checkpoint(
         assert text_key is not None
         out_key = remap_text_key_to_vlm(text_key, vlm_target_prefix) if keep_vlm else text_key
 
-        # Skip biases already bundled into quantized linear packing
-        if export_format == "compressed_tensors" and text_key.endswith(".bias"):
-            mod_name = text_key[: -len(".bias")]
-            if mod_name in resolved_plan:
+        # Skip biases already bundled into quantized linear / 3D MoE packing
+        if export_format == "compressed_tensors":
+            if text_key.endswith(".bias") and text_key[: -len(".bias")] in resolved_plan:
+                continue
+            if any(
+                text_key.endswith(b_suf) and text_key[: -len(b_suf)] in quantized_moe_mods
+                for b_suf in (".gate_up_proj_bias", ".up_proj_bias", ".down_proj_bias")
+            ):
+                continue
+
+        moe_hit: Optional[tuple[str, str]] = None
+        if tensor.ndim == 3:
+            for m_suf in (".gate_up_proj", ".up_proj", ".down_proj"):
+                if text_key.endswith(m_suf):
+                    moe_hit = (text_key[: -len(m_suf)], m_suf[1:])
+                    break
+
+        if moe_hit is not None:
+            exp_mod, m_kind = moe_hit
+            lora_slot = "down" if m_kind == "down_proj" else "gate_up"
+            if exp_mod in moe_lora_deltas and lora_slot in moe_lora_deltas[exp_mod]:
+                la, lb, sc = moe_lora_deltas[exp_mod][lora_slot]
+                raw_delta = torch.bmm(
+                    sc * lb.to(device=tensor.device, dtype=torch.float32),
+                    la.to(device=tensor.device, dtype=torch.float32),
+                )
+                if tensor.shape[1:] != raw_delta.shape[1:] and tensor.shape[1:] == (
+                    raw_delta.size(2),
+                    raw_delta.size(1),
+                ):
+                    raw_delta = raw_delta.transpose(1, 2)
+                target_dtype = tensor.dtype if tensor.is_floating_point() else dtype
+                tensor = tensor.to(dtype=target_dtype) + raw_delta.to(dtype=target_dtype)
+
+            if export_format == "compressed_tensors" and exp_mod in quantized_moe_mods:
+                spec_info = moe_3d_specs[exp_mod]
+                w_3d = tensor.transpose(1, 2).contiguous() if spec_info["is_transposed"] else tensor.contiguous()
+                mapped_exp = remap_text_key_to_vlm(exp_mod, vlm_target_prefix) if keep_vlm else exp_mod
+                if m_kind == "gate_up_proj":
+                    g_3d, u_3d = w_3d.chunk(2, dim=1)
+                    gu_b = pending_moe_biases.pop((exp_mod, "gate_up_proj_bias"), None)
+                    gb, ub = gu_b.chunk(2, dim=-1) if gu_b is not None else (None, None)
+                    sub_items = [("gate_proj", g_3d.contiguous(), gb), ("up_proj", u_3d.contiguous(), ub)]
+                elif m_kind == "up_proj":
+                    ub = pending_moe_biases.pop((exp_mod, "up_proj_bias"), None)
+                    sub_items = [("up_proj", w_3d, ub)]
+                else:
+                    db = pending_moe_biases.pop((exp_mod, "down_proj_bias"), None)
+                    sub_items = [("down_proj", w_3d, db)]
+                for p_suf, p_3d, p_b2d in sub_items:
+                    for e_idx in range(int(spec_info["num_experts"])):
+                        sub_mod = f"{exp_mod}.{e_idx}.{p_suf}"
+                        mapped_sub = f"{mapped_exp}.{e_idx}.{p_suf}"
+                        if sub_mod in resolved_plan:
+                            mod_cfg = resolved_plan[sub_mod]
+                            wq = TensorQuantizer(mod_cfg.weights)
+                            iq = TensorQuantizer(mod_cfg.input_activations)
+                            pk_t, pk_spec = pack_linear_tensors(
+                                sub_mod,
+                                p_3d[e_idx],
+                                p_b2d[e_idx] if p_b2d is not None else None,
+                                wq,
+                                iq,
+                                tensor_prefix=mapped_sub,
+                                dtype=dtype,
+                                promote_to_cuda=True,
+                            )
+                            writer.add_tensors(pk_t)
+                            if pk_spec is not None:
+                                layer_schemes[mapped_sub] = pk_spec
+                            else:
+                                ignore_targets.append(mapped_sub)
+                        else:
+                            writer.add_tensor(f"{mapped_sub}.weight", p_3d[e_idx].to(dtype=dtype).cpu().contiguous())
+                            if p_b2d is not None:
+                                writer.add_tensor(f"{mapped_sub}.bias", p_b2d[e_idx].to(dtype=dtype).cpu().contiguous())
+                            ignore_targets.append(mapped_sub)
                 continue
 
         if text_key.endswith(".weight"):
             mod_name = text_key[: -len(".weight")]
             if mod_name in lora_deltas:
                 mat_a, mat_b, scaling = lora_deltas[mod_name]
-                mat_b_dev = mat_b.to(device=tensor.device)
-                mat_a_dev = mat_a.to(device=tensor.device, dtype=mat_b_dev.dtype)
+                mat_b_dev = mat_b.to(device=tensor.device, dtype=torch.float32)
+                mat_a_dev = mat_a.to(device=tensor.device, dtype=torch.float32)
                 delta = (scaling * mat_b_dev) @ mat_a_dev
                 target_dtype = tensor.dtype if tensor.is_floating_point() else dtype
                 tensor = tensor.to(dtype=target_dtype) + delta.to(dtype=target_dtype)
@@ -556,10 +837,21 @@ def export_hf_checkpoint(
         if extra_ignore:
             ignore_targets.extend(extra_ignore)
         quant_cfg_dict = build_compressed_tensors_config(layer_schemes, ignore_targets=ignore_targets)
-    elif state_map:
+    elif state_map or lwc_map:
+        all_q_keys = sorted(set(state_map) | set(lwc_map))
+        q_entries: dict[str, dict[str, Any]] = {}
+        for k in all_q_keys:
+            entry_k: dict[str, Any] = {}
+            if k in state_map:
+                entry_k["amax"] = state_map[k]
+                entry_k["amax_hex"] = float(state_map[k]).hex()
+            if k in lwc_map:
+                entry_k["lwc_alpha"] = lwc_map[k]
+                entry_k["lwc_alpha_hex"] = float(lwc_map[k]).hex()
+            q_entries[k] = entry_k
         payload = {
             "schema": "neural_compressor.quantizer_state/v1",
-            "quantizers": {k: {"amax": v, "amax_hex": float(v).hex()} for k, v in sorted(state_map.items())},
+            "quantizers": q_entries,
         }
         (out / "quantizer_state.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 

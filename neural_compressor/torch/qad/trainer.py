@@ -123,6 +123,7 @@ def prepare_qad_model(
 
     if mtp_config is not None and mtp_config.enabled:
         configure_mtp_trainable_parameters(model, mtp_config)
+    model.quant_config = quant_config  # type: ignore[attr-defined]
     return model
 
 
@@ -157,6 +158,8 @@ class QADTrainer(KDTrainer, QATTrainer):
         if distill_config is None:
             raise ValueError("QADTrainer requires `distill_config` or `QADTrainingArguments`.")
 
+        if quant_config is None and isinstance(model, nn.Module):
+            quant_config = getattr(model, "quant_config", None) or getattr(unwrap_model(model), "quant_config", None)
         if quant_config is None and isinstance(args, QADTrainingArguments):
             quant_config = args.build_quant_config()
         if mtp_config is None and isinstance(args, QADTrainingArguments):

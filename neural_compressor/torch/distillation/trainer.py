@@ -407,7 +407,12 @@ class KDTrainer(Trainer):
 
         teacher_hidden: Optional[torch.Tensor] = None
         extra_student_kwargs = self._extract_extra_model_kwargs(inputs, input_ids.device)
-        if need_kd and not has_offline_topk:
+        need_teacher_hidden = (
+            need_kd
+            or bool(getattr(self, "_retain_hidden_for_aux", False))
+            or bool(getattr(self, "_force_teacher_forward", False))
+        ) and not has_offline_topk
+        if need_teacher_hidden:
             if self.self_teacher:
                 with _self_teacher_context(model):
                     teacher_hidden = self._extract_last_hidden_state(

@@ -152,6 +152,31 @@ def _render_procedural_chart_image(idx: int, size: int = 128) -> tuple[Image.Ima
     return img, question, answer
 
 
+def _find_vision_span_end(item: dict[str, torch.Tensor], processor: Any) -> int:
+    """Return 1-past-the-end token index of the visual placeholder span (including vision_end if present)."""
+    vis_end = 0
+    input_ids = item["input_ids"]
+    if "mm_token_type_ids" in item:
+        nz = (item["mm_token_type_ids"] != 0).nonzero(as_tuple=False)
+        if nz.numel() > 0:
+            vis_end = max(vis_end, int(nz[-1].item()) + 1)
+    tok = getattr(processor, "tokenizer", None)
+    for obj in (processor, tok):
+        if obj is None:
+            continue
+        for attr in ("image_token_id", "vision_end_token_id"):
+            tid = getattr(obj, attr, None)
+            if isinstance(tid, int) and tid >= 0:
+                hits = (input_ids == tid).nonzero(as_tuple=False)
+                if hits.numel() > 0:
+                    vis_end = max(vis_end, int(hits[-1].item()) + 1)
+    if vis_end < input_ids.shape[0] and tok is not None:
+        ve_id = getattr(tok, "vision_end_token_id", None) or getattr(processor, "vision_end_token_id", None)
+        if isinstance(ve_id, int) and int(input_ids[vis_end].item()) == ve_id:
+            vis_end += 1
+    return vis_end
+
+
 class ProceduralVLMDataset(Dataset):
     """Deterministic pre-tokenized image+text VQA dataset exercising ViT + Merger + LLM."""
 
@@ -186,7 +211,12 @@ class ProceduralVLMDataset(Dataset):
             if "mm_token_type_ids" in encoded:
                 item["mm_token_type_ids"] = encoded["mm_token_type_ids"][0]
             if item["input_ids"].shape[0] > max_text_tokens:
-                # Truncate only trailing text tokens, never cutting inside vision placeholder span
+                vis_end = _find_vision_span_end(item, processor)
+                if max_text_tokens <= vis_end:
+                    raise ValueError(
+                        f"max_text_tokens={max_text_tokens} cuts into or leaves zero text tokens after the "
+                        f"visual placeholder span (vis_end={vis_end}); increase --seq_length or reduce --image_size."
+                    )
                 item["input_ids"] = item["input_ids"][:max_text_tokens]
                 item["attention_mask"] = item["attention_mask"][:max_text_tokens]
                 if "mm_token_type_ids" in item:
@@ -238,11 +268,25 @@ class JsonlVLMDataset(Dataset):
         return out
 
 
+def _resolve_vlm_checkpoint_dir(path: str) -> Path:
+    local = Path(path)
+    if local.exists():
+        return local
+    from huggingface_hub import snapshot_download
+
+    snap = snapshot_download(
+        repo_id=path,
+        allow_patterns=["*.json", "*.safetensors", "*.model", "*.txt", "*.jinja", "chat_template*"],
+    )
+    return Path(snap)
+
+
 def load_qwen_vlm(path: str, *, dtype: torch.dtype = torch.bfloat16) -> nn.Module:
     """Memory-bounded shard-by-shard VLM loader supporting Dense Qwen3.5/3.8 and 3D MoE Qwen3.6."""
     from safetensors import safe_open
 
-    cfg = AutoConfig.from_pretrained(path)
+    root = _resolve_vlm_checkpoint_dir(path)
+    cfg = AutoConfig.from_pretrained(str(root))
     text_cfg = getattr(cfg, "text_config", cfg)
     model_type = str(getattr(cfg, "model_type", ""))
     is_moe = "moe" in model_type or int(getattr(text_cfg, "num_experts", 0) or 0) > 0
@@ -258,7 +302,6 @@ def load_qwen_vlm(path: str, *, dtype: torch.dtype = torch.bfloat16) -> nn.Modul
         model = VLMCls(cfg)
     model = model.to_empty(device="cpu")
 
-    root = Path(path)
     index_file = root / "model.safetensors.index.json"
     if index_file.is_file():
         weight_map = json.loads(index_file.read_text(encoding="utf-8"))["weight_map"]
@@ -273,6 +316,8 @@ def load_qwen_vlm(path: str, *, dtype: torch.dtype = torch.bfloat16) -> nn.Modul
         )
     else:
         shards = sorted(root.glob("*.safetensors"))
+    if not shards:
+        raise FileNotFoundError(f"No .safetensors shards found under {root} (resolved from {path!r}).")
 
     loaded_keys: set[str] = set()
     for shard in shards:
@@ -343,6 +388,30 @@ def run_vlm_training(argv: Optional[list[str]] = None) -> VLMQADTrainer:
     mtp_cfg = training_args.build_mtp_config()
     distill_cfg = training_args.build_distill_config()
 
+    need_online_teacher = (
+        (distill_cfg.loss != "ce" and distill_cfg.kd_weight > 0.0)
+        or bool(mtp_cfg and mtp_cfg.enabled)
+        or (vlm_cfg.mode == "joint_vit_llm" and vlm_cfg.vision_align_weight > 0.0)
+    )
+    use_self_teacher = bool(
+        vlm_args.use_lora
+        and (
+            distill_cfg.teacher == "self"
+            or (training_args.teacher_model_name_or_path in (None, "self") and distill_cfg.teacher_device == "self")
+        )
+    )
+    if not need_online_teacher:
+        teacher_model: Any = None
+    elif use_self_teacher:
+        teacher_model = "self"
+    else:
+        teacher_path = (
+            training_args.teacher_model_name_or_path
+            if training_args.teacher_model_name_or_path not in (None, "", "self")
+            else vlm_args.model_name_or_path
+        )
+        teacher_model = load_qwen_vlm(teacher_path, dtype=dtype)
+
     lora_cfg = (
         {
             "r": vlm_args.lora_r,
@@ -354,6 +423,7 @@ def run_vlm_training(argv: Optional[list[str]] = None) -> VLMQADTrainer:
         else None
     )
 
+    resolved_base_dir = _resolve_vlm_checkpoint_dir(vlm_args.model_name_or_path)
     hadamard_bs = int(training_args.hadamard_block_size) if int(training_args.hadamard_block_size) > 0 else None
     student = prepare_vlm_qad_model(
         student,
@@ -363,15 +433,15 @@ def run_vlm_training(argv: Optional[list[str]] = None) -> VLMQADTrainer:
         fused_lora_qdq=training_args.fused_lora_qdq,
         use_loftq=training_args.use_loftq,
         loftq_mode=training_args.loftq_mode,
-        self_teacher=(training_args.teacher_model_name_or_path in (None, "self")),
+        self_teacher=use_self_teacher,
         mtp_config=mtp_cfg,
-        checkpoint_path=vlm_args.model_name_or_path,
+        checkpoint_path=resolved_base_dir,
         lwc=training_args.lwc,
         learnable_amax=training_args.learnable_amax,
         hadamard_block_size=hadamard_bs,
     )
 
-    processor = AutoProcessor.from_pretrained(vlm_args.model_name_or_path)
+    processor = AutoProcessor.from_pretrained(str(resolved_base_dir))
     if vlm_args.jsonl_data_path:
         dataset: Dataset = JsonlVLMDataset(vlm_args.jsonl_data_path, processor)
     else:
@@ -393,7 +463,7 @@ def run_vlm_training(argv: Optional[list[str]] = None) -> VLMQADTrainer:
         model=student,
         args=training_args,
         vlm_config=vlm_cfg,
-        teacher_model="self" if vlm_args.use_lora else None,
+        teacher_model=teacher_model,
         distill_config=distill_cfg,
         mtp_config=mtp_cfg,
         train_dataset=dataset,
@@ -410,7 +480,7 @@ def run_vlm_training(argv: Optional[list[str]] = None) -> VLMQADTrainer:
             export_dir,
             export_format=export_fmt,  # type: ignore[arg-type]
             quant_config=trainer.quant_config,
-            base_model_path=vlm_args.model_name_or_path,
+            base_model_path=resolved_base_dir,
             keep_vision=True,
         )
         if dist.is_available() and dist.is_initialized():

@@ -360,3 +360,86 @@ def test_vlm_mode_b_joint_vit_fp8_moe_qad_with_visual_alignment_and_mtp(tmp_path
         # LLM & MTP 3D MoE experts exploded to per-expert MXFP4 packed weights
         assert "model.language_model.layers.0.mlp.experts.0.gate_proj.weight_packed" in keys
         assert "mtp.layers.0.mlp.experts.0.gate_proj.weight_packed" in keys
+
+
+def test_vlm_collator_unpadded_attention_mask_and_quant_config_propagation(tmp_path: Path) -> None:
+    # 1) VLMQADCollator must pad missing attention_mask with 0 for shorter sequences
+    collator = VLMQADCollator(pad_token_id=0)
+    batch = collator(
+        [
+            {"input_ids": torch.tensor([11, 12, 13, 14, 15])},
+            {"input_ids": torch.tensor([21, 22])},
+        ]
+    )
+    assert torch.equal(batch["attention_mask"][0], torch.tensor([1, 1, 1, 1, 1]))
+    assert torch.equal(batch["attention_mask"][1], torch.tensor([1, 1, 0, 0, 0]))
+    assert torch.equal(batch["input_ids"][1], torch.tensor([21, 22, 0, 0, 0]))
+
+    # 2) prepare_qad_model attaches quant_config on PEFT-wrapped model and VLMQADTrainer preserves it
+    from neural_compressor.torch.algorithms.fake_quant import FakeQuantConfig
+    from neural_compressor.torch.qad import prepare_qad_model
+
+    student = _build_tiny_dense_vlm()
+    custom_qcfg = FakeQuantConfig.vlm_mxfp4_fp8_hybrid(quantize_vision=False, lwc=True)
+    wrapped = prepare_qad_model(
+        student,
+        custom_qcfg,
+        lora_config={"r": 4, "lora_alpha": 8, "target_modules": ["q_proj", "v_proj"], "bias": "none"},
+    )
+    assert getattr(wrapped, "quant_config", None) is custom_qcfg
+    args = QADTrainingArguments(
+        output_dir=str(tmp_path / "vlm_qcfg_prop"),
+        max_steps=1,
+        per_device_train_batch_size=1,
+        save_strategy="no",
+        report_to=[],
+        remove_unused_columns=False,
+    )
+    trainer = VLMQADTrainer(
+        model=wrapped,
+        args=args,
+        vlm_config=VLMQADConfig(mode="joint_vit_llm"),  # Different mode, must NOT overwrite wrapped.quant_config
+        teacher_model="self",
+        distill_config=DistillationConfig(teacher="self"),
+        train_dataset=_SyntheticMultimodalDataset(n=2),
+        data_collator=collator,
+    )
+    assert trainer.quant_config is custom_qcfg
+
+    # 3) train_vlm_qad.ProceduralVLMDataset must raise ValueError if max_text_tokens cuts into vision span
+    import importlib.util
+    import sys
+
+    vlm_script = Path(__file__).resolve().parents[3] / "examples/pytorch/vlm/qad/train_vlm_qad.py"
+    spec = importlib.util.spec_from_file_location("train_vlm_qad", vlm_script)
+    assert spec is not None and spec.loader is not None
+    vlm_mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = vlm_mod
+    try:
+        spec.loader.exec_module(vlm_mod)
+    finally:
+        sys.modules.pop(spec.name, None)
+
+    class _MockProc:
+        image_token_id = 240
+        vision_end_token_id = 241
+
+        def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=False):
+            return "mock"
+
+        def __call__(self, text, images, return_tensors="pt"):
+            # 2 prefix + 4 vision + 1 vision_end + 5 text = 12 tokens; vis_end = 7
+            ids = torch.tensor([[10, 11, 240, 240, 240, 240, 241, 30, 31, 32, 33, 34]], dtype=torch.long)
+            mm = torch.tensor([[0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]], dtype=torch.long)
+            return {
+                "input_ids": ids,
+                "attention_mask": torch.ones_like(ids),
+                "mm_token_type_ids": mm,
+                "pixel_values": torch.randn(4, 16),
+                "image_grid_thw": torch.tensor([[1, 2, 2]], dtype=torch.long),
+            }
+
+    with pytest.raises(ValueError, match="visual placeholder span"):
+        vlm_mod.ProceduralVLMDataset(_MockProc(), num_samples=1, image_size=64, max_text_tokens=6)
+    ok_ds = vlm_mod.ProceduralVLMDataset(_MockProc(), num_samples=1, image_size=64, max_text_tokens=10)
+    assert ok_ds[0]["input_ids"].shape[0] == 10

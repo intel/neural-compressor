@@ -334,7 +334,12 @@ class VLMQADCollator:
                 batch[key] = _pad_1d_or_2d(vals, pad_val)
 
         if "attention_mask" not in batch and "input_ids" in batch:
-            batch["attention_mask"] = torch.ones_like(batch["input_ids"], dtype=torch.long)
+            raw_id_seqs = [
+                f["input_ids"] if isinstance(f["input_ids"], torch.Tensor) else torch.tensor(f["input_ids"])
+                for f in features
+            ]
+            attn_vals = [torch.ones_like(seq, dtype=torch.long) for seq in raw_id_seqs]
+            batch["attention_mask"] = _pad_1d_or_2d(attn_vals, 0)
 
         for cat_key, reshape_3 in (
             ("pixel_values", False),
@@ -369,6 +374,8 @@ class VLMQADTrainer(QADTrainer):
         **kwargs,
     ) -> None:
         self.vlm_config: VLMQADConfig = vlm_config or VLMQADConfig()
+        if quant_config is None and isinstance(model, nn.Module):
+            quant_config = getattr(model, "quant_config", None) or getattr(_unwrap_model(model), "quant_config", None)
         if quant_config is None and model is not None:
             quant_config = build_vlm_quant_config(
                 self.vlm_config,
@@ -473,9 +480,12 @@ class VLMQADTrainer(QADTrainer):
             handles.append(teacher_hook_target.register_forward_hook(_t_hook))
             handles.append(student_hook_target.register_forward_hook(_s_hook))
 
+        prev_force = bool(getattr(self, "_force_teacher_forward", False))
+        self._force_teacher_forward = True
         try:
             base_out = super().compute_loss(model, local_inputs, return_outputs=return_outputs, **kwargs)
         finally:
+            self._force_teacher_forward = prev_force
             for h in handles:
                 h.remove()
 

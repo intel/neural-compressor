@@ -240,7 +240,7 @@ def _prediction_alignment_loss(
     huber_delta: float = 0.1,
 ) -> torch.Tensor:
     s_f32 = student_pred.float()
-    t_f32 = target_pred.float()
+    t_f32 = target_pred.to(device=s_f32.device, dtype=torch.float32)
     if loss_type == "mse":
         return F.mse_loss(s_f32, t_f32)
     if loss_type == "huber":
@@ -486,14 +486,23 @@ class DiffusionQADTrainer(QATTrainer):
                     t_out = model(**fwd_kwargs)
                     teacher_pred = _extract_prediction_tensor(t_out).detach()
             elif self.teacher is not None:
+                t_param = next(self.teacher.parameters(), None)
+                t_dev = (
+                    torch.device("cpu")
+                    if self.diffusion_config.teacher_device == "cpu"
+                    else (t_param.device if t_param is not None else self.args.device)
+                )
+                t_fwd_kwargs = {
+                    k: (v.to(device=t_dev) if isinstance(v, torch.Tensor) else v) for k, v in fwd_kwargs.items()
+                }
                 with ExitStack() as stack:
                     stack.enter_context(torch.no_grad())
                     if need_feat:
                         teacher_feats = stack.enter_context(
                             _capture_block_features(self.teacher, block_indices, detach=True)
                         )
-                    t_out = self.teacher(**fwd_kwargs)
-                    teacher_pred = _extract_prediction_tensor(t_out).detach()
+                    t_out = self.teacher(**t_fwd_kwargs)
+                    teacher_pred = _extract_prediction_tensor(t_out).detach().to(device=self.args.device)
             else:
                 raise ValueError(
                     "DiffusionQADTrainer requires `teacher_model='self'` or an `nn.Module` teacher when kd_weight > 0."
@@ -535,7 +544,7 @@ class DiffusionQADTrainer(QATTrainer):
             feat_terms = []
             for s_f, t_f in zip(student_feats, teacher_feats):
                 s_32 = s_f.float()
-                t_32 = t_f.float()
+                t_32 = t_f.to(device=s_32.device, dtype=torch.float32)
                 denom = t_32.pow(2).mean().clamp_min(1e-6)
                 feat_terms.append(F.mse_loss(s_32, t_32) / denom)
             feat_loss = torch.stack(feat_terms).mean()

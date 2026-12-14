@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 
+import pytest
 import torch
 import torch.nn as nn
 from torch.utils.data import Dataset
@@ -264,6 +265,48 @@ def test_diffusion_qad_trainer_external_teacher_cosine_mse(tmp_path):
         quant_config=qcfg,
         train_dataset=_LatentDataset(),
     )
+    res = trainer.train()
+    assert res.global_step == 2
+    assert torch.isfinite(torch.tensor(res.training_loss))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for GPU-student + CPU-teacher offload test")
+def test_diffusion_qad_gpu_student_cpu_teacher_offload(tmp_path):
+    torch.manual_seed(29)
+    teacher = DummyWanDiT()
+    student = copy.deepcopy(teacher)
+    qcfg = FakeQuantConfig.diffusion_mxfp4_fp8_hybrid(backend="pytorch")
+    prepare_qat(student, qcfg)
+
+    args = DiffusionQADTrainingArguments(
+        output_dir=str(tmp_path / "diff_cpu_offload"),
+        max_steps=2,
+        per_device_train_batch_size=2,
+        learning_rate=1e-3,
+        logging_steps=1,
+        save_strategy="no",
+        report_to=[],
+        calib_batches=1,
+        remove_unused_columns=False,
+    )
+    dcfg = DiffusionQADConfig(
+        teacher=teacher,
+        teacher_device="cpu",
+        loss_type="cosine_mse",
+        kd_weight=1.0,
+        feature_kd_weight=0.2,
+        feature_block_indices=[0, 1],
+        prediction_type="flow_matching",
+    )
+    trainer = DiffusionQADTrainer(
+        model=student,
+        args=args,
+        teacher_model=teacher,
+        diffusion_config=dcfg,
+        quant_config=qcfg,
+        train_dataset=_LatentDataset(n=4),
+    )
+    assert next(trainer.teacher.parameters()).device.type == "cpu"
     res = trainer.train()
     assert res.global_step == 2
     assert torch.isfinite(torch.tensor(res.training_loss))

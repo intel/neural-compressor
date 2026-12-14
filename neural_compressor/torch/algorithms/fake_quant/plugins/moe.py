@@ -235,7 +235,12 @@ class QuantFusedMoEExperts(nn.Module):
         up_param: torch.Tensor = mod.gate_up_proj if has_gate else mod.up_proj
         down_param: torch.Tensor = mod.down_proj
         is_transposed = bool(getattr(mod, "is_transposed", False))
-        has_bias = bool(getattr(mod, "has_bias", False))
+        has_bias = bool(
+            getattr(mod, "has_bias", False)
+            or isinstance(getattr(mod, "gate_up_proj_bias", None), torch.Tensor)
+            or isinstance(getattr(mod, "up_proj_bias", None), torch.Tensor)
+            or isinstance(getattr(mod, "down_proj_bias", None), torch.Tensor)
+        )
 
         num_experts = int(getattr(mod, "num_experts", down_param.size(0)))
         if is_transposed:

@@ -745,11 +745,16 @@ class FakeQuantConfig(BaseConfig):
                 "vlm_mxfp4_fp8_hybrid",
             ):
                 kwargs["fp8_router"] = bool(config_dict["fp8_router"])
-            for opt_key in ("quantize_mtp", "lwc", "learnable_amax", "hadamard_block_size", "quantize_vision"):
+            for opt_key in (
+                "quantize_mtp",
+                "lwc",
+                "learnable_amax",
+                "hadamard_block_size",
+                "quantize_vision",
+                "keep_merger_bf16",
+            ):
                 if opt_key in config_dict:
-                    if opt_key == "quantize_vision" and preset != "vlm_mxfp4_fp8_hybrid":
-                        continue
-                    if opt_key == "hadamard_block_size" and preset == "vlm_mxfp4_fp8_hybrid":
+                    if opt_key in ("quantize_vision", "keep_merger_bf16") and preset != "vlm_mxfp4_fp8_hybrid":
                         continue
                     if preset in ("qwen3_5_mxfp4_hybrid", "mxfp4_fp8_hybrid", "vlm_mxfp4_fp8_hybrid"):
                         kwargs[opt_key] = config_dict[opt_key]

@@ -171,6 +171,20 @@ def pack_linear_tensors(
             out[f"{prefix}.bias"] = bias.detach().to(dtype=dtype).cpu().contiguous()
         return out, None
 
+    w_had = int(weight_quantizer.hadamard_block_size or 0)
+    i_had = (
+        int(input_quantizer.hadamard_block_size or 0)
+        if (input_quantizer is not None and input_quantizer.is_enabled)
+        else 0
+    )
+    if w_had > 1 or i_had > 1:
+        raise NotImplementedError(
+            f"compressed_tensors export for {module_name!r} is not supported when hadamard_block_size > 1 "
+            f"(got weight={w_had}, input={i_had}): compressed-tensors does not emit runtime activation "
+            "Hadamard transforms, so rotating weights alone would violate x @ W^T = (x R) @ (W R)^T. "
+            "Export with export_format='bf16' or train without hadamard_block_size for compressed_tensors."
+        )
+
     fmt = weight_quantizer.format.name
     w_amax = _extract_amax_tensor(weight_quantizer, role="weight", module_name=module_name)
     in_enabled = input_quantizer is not None and input_quantizer.is_enabled and input_quantizer.format.name != "bf16"
@@ -597,17 +611,37 @@ def pack_model_to_compressed_tensors(
             mapped_mod = _map_module_name(mod_name)
             w_key = f"{mod_name}.base_layer.weight"
             b_key = f"{mod_name}.base_layer.bias"
-            weight = raw_state.pop(w_key).detach().to(device=compute_dev)
+            w_raw = raw_state.pop(w_key).detach().to(device="cpu")
             for adp in mod.active_adapters:
                 a_key = f"{mod_name}.lora_A.{adp}.weight"
                 lb_key = f"{mod_name}.lora_B.{adp}.weight"
                 if a_key in raw_state and lb_key in raw_state:
-                    la = raw_state.pop(a_key).to(device=compute_dev, dtype=torch.float32)
-                    lb = raw_state.pop(lb_key).to(device=compute_dev, dtype=torch.float32)
-                    weight = weight + (float(mod.scaling[adp]) * (lb @ la)).to(dtype=weight.dtype)
+                    la = raw_state.pop(a_key).to(device="cpu", dtype=torch.float32)
+                    lb = raw_state.pop(lb_key).to(device="cpu", dtype=torch.float32)
+                    w_raw = w_raw + ((float(mod.scaling[adp]) * lb) @ la).to(dtype=w_raw.dtype)
+            weight = w_raw.to(device=compute_dev)
+            del w_raw
             bias = raw_state.pop(b_key, None) if mod.base_layer.bias is not None else None
-            wq = _cpu_quantizer_for_export(mod.weight_quantizer, raw_state, f"{mod_name}.base_layer.weight_quantizer")
-            iq = _cpu_quantizer_for_export(mod.input_quantizer, raw_state, f"{mod_name}.base_layer.input_quantizer")
+            wq_pfx = (
+                f"{mod_name}.weight_quantizer"
+                if (
+                    f"{mod_name}.weight_quantizer.amax" in raw_state
+                    or f"{mod_name}.weight_quantizer.lwc_alpha" in raw_state
+                    or f"{mod_name}.base_layer.weight_quantizer.amax" not in raw_state
+                )
+                else f"{mod_name}.base_layer.weight_quantizer"
+            )
+            iq_pfx = (
+                f"{mod_name}.input_quantizer"
+                if (
+                    f"{mod_name}.input_quantizer.amax" in raw_state
+                    or f"{mod_name}.input_quantizer.lwc_alpha" in raw_state
+                    or f"{mod_name}.base_layer.input_quantizer.amax" not in raw_state
+                )
+                else f"{mod_name}.base_layer.input_quantizer"
+            )
+            wq = _cpu_quantizer_for_export(mod.weight_quantizer, raw_state, wq_pfx)
+            iq = _cpu_quantizer_for_export(mod.input_quantizer, raw_state, iq_pfx)
             assert wq is not None
             tensors, spec = pack_linear_tensors(
                 _strip_peft_prefix(mod_name),
@@ -640,14 +674,16 @@ def pack_model_to_compressed_tensors(
             mapped_mod = _map_module_name(mod_name)
             w_key = f"{mod_name}.base_layer.weight"
             b_key = f"{mod_name}.base_layer.bias"
-            weight = raw_state.pop(w_key).detach().to(device=compute_dev)
+            w_raw = raw_state.pop(w_key).detach().to(device="cpu")
             for adp in getattr(mod, "active_adapters", list(mod.lora_A.keys())):
                 a_key = f"{mod_name}.lora_A.{adp}.weight"
                 lb_key = f"{mod_name}.lora_B.{adp}.weight"
                 if a_key in raw_state and lb_key in raw_state:
-                    la = raw_state.pop(a_key).to(device=compute_dev, dtype=torch.float32)
-                    lb = raw_state.pop(lb_key).to(device=compute_dev, dtype=torch.float32)
-                    weight = weight + (float(mod.scaling[adp]) * (lb @ la)).to(dtype=weight.dtype)
+                    la = raw_state.pop(a_key).to(device="cpu", dtype=torch.float32)
+                    lb = raw_state.pop(lb_key).to(device="cpu", dtype=torch.float32)
+                    w_raw = w_raw + ((float(mod.scaling[adp]) * lb) @ la).to(dtype=w_raw.dtype)
+            weight = w_raw.to(device=compute_dev)
+            del w_raw
             packed_state[f"{mapped_mod}.weight"] = weight.to(dtype=dtype).cpu().contiguous()
             del weight
             if mod.base_layer.bias is not None and b_key in raw_state:
@@ -697,35 +733,30 @@ def pack_model_to_compressed_tensors(
             mapped_mod = _map_module_name(mod_name)
             up_key = f"{mod_name}.gate_up_proj" if mod.has_gate else f"{mod_name}.up_proj"
             dn_key = f"{mod_name}.down_proj"
-            gu_w = (
-                raw_state.pop(up_key).detach().to(device=compute_dev)
-                if up_key in raw_state
-                else mod.effective_gate_up_weight().detach().to(device=compute_dev)
-            )
-            dn_w = (
-                raw_state.pop(dn_key).detach().to(device=compute_dev)
-                if dn_key in raw_state
-                else mod.effective_down_weight().detach().to(device=compute_dev)
-            )
-            if has_dtensor and mod.has_lora:
+            gu_raw = raw_state.pop(up_key).detach() if up_key in raw_state else mod.effective_gate_up_weight().detach()
+            dn_raw = raw_state.pop(dn_key).detach() if dn_key in raw_state else mod.effective_down_weight().detach()
+            if mod.has_lora:
                 gua_k, gub_k = f"{mod_name}.lora_gate_up_A", f"{mod_name}.lora_gate_up_B"
                 dna_k, dnb_k = f"{mod_name}.lora_down_A", f"{mod_name}.lora_down_B"
                 if gua_k in raw_state and gub_k in raw_state:
-                    gu_a = raw_state.pop(gua_k).to(device=compute_dev, dtype=torch.float32)
-                    gu_b = raw_state.pop(gub_k).to(device=compute_dev, dtype=torch.float32)
+                    gu_a = raw_state.pop(gua_k).to(device="cpu", dtype=torch.float32)
+                    gu_b = raw_state.pop(gub_k).to(device="cpu", dtype=torch.float32)
                     gu_delta = torch.bmm(float(mod.lora_scaling) * gu_b, gu_a)
                     if mod.is_transposed:
                         gu_delta = gu_delta.transpose(1, 2)
-                    gu_w = gu_w + gu_delta.to(dtype=gu_w.dtype)
+                    gu_raw = gu_raw.to(device="cpu") + gu_delta.to(dtype=gu_raw.dtype)
                     del gu_a, gu_b, gu_delta
                 if dna_k in raw_state and dnb_k in raw_state:
-                    dn_a = raw_state.pop(dna_k).to(device=compute_dev, dtype=torch.float32)
-                    dn_b = raw_state.pop(dnb_k).to(device=compute_dev, dtype=torch.float32)
+                    dn_a = raw_state.pop(dna_k).to(device="cpu", dtype=torch.float32)
+                    dn_b = raw_state.pop(dnb_k).to(device="cpu", dtype=torch.float32)
                     dn_delta = torch.bmm(float(mod.lora_scaling) * dn_b, dn_a)
                     if mod.is_transposed:
                         dn_delta = dn_delta.transpose(1, 2)
-                    dn_w = dn_w + dn_delta.to(dtype=dn_w.dtype)
+                    dn_raw = dn_raw.to(device="cpu") + dn_delta.to(dtype=dn_raw.dtype)
                     del dn_a, dn_b, dn_delta
+            gu_w = gu_raw.to(device=compute_dev)
+            dn_w = dn_raw.to(device=compute_dev)
+            del gu_raw, dn_raw
             gu_wq = (
                 _cpu_quantizer_for_export(
                     mod.gate_up_weight_quantizer, raw_state, f"{mod_name}.gate_up_weight_quantizer"
@@ -754,14 +785,32 @@ def pack_model_to_compressed_tensors(
                 gu_w = gu_w.transpose(1, 2).contiguous()
                 dn_w = dn_w.transpose(1, 2).contiguous()
 
+            up_b_key = f"{mod_name}.gate_up_proj_bias" if mod.has_gate else f"{mod_name}.up_proj_bias"
+            dn_b_key = f"{mod_name}.down_proj_bias"
+            gu_bias_raw: Optional[torch.Tensor] = None
+            dn_bias_raw: Optional[torch.Tensor] = None
+            if mod.has_bias:
+                gu_bias_attr = getattr(mod, "gate_up_proj_bias" if mod.has_gate else "up_proj_bias", None)
+                dn_bias_attr = getattr(mod, "down_proj_bias", None)
+                gu_bias_raw = raw_state.pop(up_b_key, gu_bias_attr)
+                dn_bias_raw = raw_state.pop(dn_b_key, dn_bias_attr)
+
             def _batch_pack_moe_3d(
                 w_3d: torch.Tensor,
+                b_2d: Optional[torch.Tensor],
                 proj_suffix: str,
                 wq_i: TensorQuantizer,
                 iq_i: Optional[TensorQuantizer],
             ) -> bool:
                 if not wq_i.is_enabled or wq_i.format.name not in ("mxfp4", "mxfp8"):
                     return False
+                w_had_i = int(wq_i.hadamard_block_size or 0)
+                i_had_i = int(iq_i.hadamard_block_size or 0) if (iq_i is not None and iq_i.is_enabled) else 0
+                if w_had_i > 1 or i_had_i > 1:
+                    raise NotImplementedError(
+                        f"compressed_tensors export for {mod_name!r} is not supported when hadamard_block_size > 1 "
+                        f"(got weight={w_had_i}, input={i_had_i})."
+                    )
                 fmt_i = wq_i.format.name
                 pk_3d = pack_weight(wq_i.preprocess_weight_for_export(w_3d), fmt_i)
                 assert pk_3d.scale is not None
@@ -790,6 +839,8 @@ def pack_model_to_compressed_tensors(
                     proj_mod = f"{mapped_mod}.{e_idx}.{proj_suffix}"
                     packed_state[f"{proj_mod}.{data_suffix}"] = data_cpu[e_idx].contiguous()
                     packed_state[f"{proj_mod}.weight_scale"] = scale_cpu[e_idx].contiguous()
+                    if b_2d is not None:
+                        packed_state[f"{proj_mod}.bias"] = b_2d[e_idx].detach().to(dtype=dtype).cpu().contiguous()
                     for extra_k, extra_v in extra_suffixes.items():
                         packed_state[f"{proj_mod}.{extra_k}"] = extra_v.clone()
                     layer_schemes[proj_mod] = ref_spec
@@ -797,18 +848,25 @@ def pack_model_to_compressed_tensors(
 
             if mod.has_gate:
                 gate_3d, up_3d = gu_w.chunk(2, dim=1)
-                up_3d_list = [("gate_proj", gate_3d.contiguous()), ("up_proj", up_3d.contiguous())]
+                if gu_bias_raw is not None:
+                    gate_b, up_b = gu_bias_raw.detach().chunk(2, dim=-1)
+                else:
+                    gate_b, up_b = None, None
+                up_3d_list: list[tuple[str, torch.Tensor, Optional[torch.Tensor]]] = [
+                    ("gate_proj", gate_3d.contiguous(), gate_b),
+                    ("up_proj", up_3d.contiguous(), up_b),
+                ]
             else:
-                up_3d_list = [("up_proj", gu_w)]
+                up_3d_list = [("up_proj", gu_w, gu_bias_raw.detach() if gu_bias_raw is not None else None)]
 
-            for proj_suffix, proj_3d in up_3d_list:
-                if not _batch_pack_moe_3d(proj_3d, proj_suffix, gu_wq, gu_iq):
+            for proj_suffix, proj_3d, proj_b in up_3d_list:
+                if not _batch_pack_moe_3d(proj_3d, proj_b, proj_suffix, gu_wq, gu_iq):
                     for e_idx in range(mod.num_experts):
                         proj_mod = f"{mapped_mod}.{e_idx}.{proj_suffix}"
                         tensors, spec = pack_linear_tensors(
                             f"{_strip_peft_prefix(mod_name)}.{e_idx}.{proj_suffix}",
                             proj_3d[e_idx],
-                            None,
+                            proj_b[e_idx] if proj_b is not None else None,
                             gu_wq,
                             gu_iq,
                             tensor_prefix=proj_mod,
@@ -821,13 +879,14 @@ def pack_model_to_compressed_tensors(
                         else:
                             ignore_targets.append(proj_mod)
 
-            if not _batch_pack_moe_3d(dn_w, "down_proj", dn_wq, dn_iq):
+            dn_b_2d = dn_bias_raw.detach() if dn_bias_raw is not None else None
+            if not _batch_pack_moe_3d(dn_w, dn_b_2d, "down_proj", dn_wq, dn_iq):
                 for e_idx in range(mod.num_experts):
                     dn_mod = f"{mapped_mod}.{e_idx}.down_proj"
                     tensors_dn, spec_dn = pack_linear_tensors(
                         f"{_strip_peft_prefix(mod_name)}.{e_idx}.down_proj",
                         dn_w[e_idx],
-                        None,
+                        dn_b_2d[e_idx] if dn_b_2d is not None else None,
                         dn_wq,
                         dn_iq,
                         tensor_prefix=dn_mod,

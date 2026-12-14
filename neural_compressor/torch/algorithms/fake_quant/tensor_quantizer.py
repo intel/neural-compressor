@@ -176,6 +176,10 @@ class TensorQuantizer(nn.Module):
                 self.amax = nn.Parameter(val_t, requires_grad=True)
         else:
             self.amax = val_t
+        if self._calibrating:
+            self._calib_running_amax = val_t.detach().reshape(()).clone()
+        else:
+            self._calib_running_amax = None
         self._amax_calibrated = True
 
     @property
@@ -204,18 +208,24 @@ class TensorQuantizer(nn.Module):
     # ------------------------------------------------------------------
 
     def _apply(self, fn):
-        orig_amax = self.amax
-        orig_lwc = self.lwc_alpha
+        amax_fp32_snap = (
+            self.amax.detach().clone() if (self.amax is not None and not hasattr(self.amax, "full_tensor")) else None
+        )
+        lwc_fp32_snap = (
+            self.lwc_alpha.detach().clone()
+            if (self.lwc_alpha is not None and not hasattr(self.lwc_alpha, "full_tensor"))
+            else None
+        )
         super()._apply(fn)
-        if orig_amax is not None and self.amax is not None:
+        if amax_fp32_snap is not None and self.amax is not None:
             if isinstance(self.amax, nn.Parameter):
                 if self.amax.dtype != torch.float32 and not hasattr(self.amax, "full_tensor"):
-                    self.amax.data = orig_amax.detach().to(device=self.amax.device, dtype=torch.float32)
+                    self.amax.data = amax_fp32_snap.to(device=self.amax.device, dtype=torch.float32)
             else:
-                self.amax = orig_amax.to(device=self.amax.device, dtype=torch.float32)
-        if orig_lwc is not None and self.lwc_alpha is not None:
+                self.amax = amax_fp32_snap.to(device=self.amax.device, dtype=torch.float32)
+        if lwc_fp32_snap is not None and self.lwc_alpha is not None:
             if self.lwc_alpha.dtype != torch.float32 and not hasattr(self.lwc_alpha, "full_tensor"):
-                self.lwc_alpha.data = orig_lwc.detach().to(device=self.lwc_alpha.device, dtype=torch.float32)
+                self.lwc_alpha.data = lwc_fp32_snap.to(device=self.lwc_alpha.device, dtype=torch.float32)
         return self
 
     def _load_from_state_dict(

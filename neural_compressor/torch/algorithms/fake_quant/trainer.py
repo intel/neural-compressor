@@ -149,8 +149,50 @@ def save_fsdp2_peft_adapter(model: nn.Module, out_dir: Union[str, Path], *, shou
             if (".lora_gate_up_" in key or ".lora_down_" in key)
         }
         if moe_lora:
-            save_file(moe_lora, str(out / "moe_expert_lora.safetensors"), metadata={"format": "pt"})
+            moe_scalings = _collect_moe_lora_scalings(model)
+            meta = {"format": "pt"}
+            if moe_scalings:
+                meta["moe_scalings"] = json.dumps(moe_scalings, sort_keys=True)
+            save_file(moe_lora, str(out / "moe_expert_lora.safetensors"), metadata=meta)
     return True
+
+
+def _collect_moe_lora_scalings(model: nn.Module) -> dict[str, float]:
+    from .plugins.moe import QuantFusedMoEExperts
+    from .save_load import canonicalize_module_name
+
+    scalings: dict[str, float] = {}
+    for mod_name, mod in unwrap_model(model).named_modules():
+        if isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            clean_name = mod_name.replace("._checkpoint_wrapped_module.", ".")
+            scalings[canonicalize_module_name(clean_name)] = float(mod.lora_scaling)
+    return scalings
+
+
+def _save_moe_expert_lora_non_fsdp(model: nn.Module, out_dir: Union[str, Path]) -> None:
+    """Persist 3D ``QuantFusedMoEExperts`` LoRA weights when PEFT ``save_pretrained`` omits non-PEFT adapters."""
+    from .plugins.moe import QuantFusedMoEExperts
+
+    base = unwrap_model(model)
+    moe_lora: dict[str, torch.Tensor] = {}
+    for mod_name, mod in base.named_modules():
+        if isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            clean_prefix = mod_name.replace("._checkpoint_wrapped_module.", ".")
+            for attr in ("lora_gate_up_A", "lora_gate_up_B", "lora_down_A", "lora_down_B"):
+                t = getattr(mod, attr, None)
+                if isinstance(t, torch.Tensor):
+                    moe_lora[f"{clean_prefix}.{attr}"] = t.detach().cpu().contiguous()
+    if not moe_lora:
+        return
+    from safetensors.torch import save_file
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    moe_scalings = _collect_moe_lora_scalings(base)
+    meta = {"format": "pt"}
+    if moe_scalings:
+        meta["moe_scalings"] = json.dumps(moe_scalings, sort_keys=True)
+    save_file(moe_lora, str(out / "moe_expert_lora.safetensors"), metadata=meta)
 
 
 def save_fsdp2_full_model(
@@ -244,7 +286,9 @@ class QATTrainer(Trainer):
 
         resolved_quant_cfg = quant_config
         if resolved_quant_cfg is None and isinstance(model, nn.Module):
-            resolved_quant_cfg = getattr(model, "quant_config", None)
+            resolved_quant_cfg = getattr(model, "quant_config", None) or getattr(
+                unwrap_model(model), "quant_config", None
+            )
 
         super().__init__(model=model, args=args, *pos_args, **kwargs)
         self.quant_config: Optional[FakeQuantConfig] = resolved_quant_cfg
@@ -392,6 +436,8 @@ class QATTrainer(Trainer):
                 return
 
         super().save_model(output_dir, _internal_call)
+        if self.args.should_save and is_peft_model(self.model):
+            _save_moe_expert_lora_non_fsdp(self.model, out)
         self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
 
 

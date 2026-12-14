@@ -245,12 +245,57 @@ class Qwen35NativeMTPModule(nn.Module):
         return self.norm(out)
 
 
+def _looks_like_hf_repo_id(path_or_repo: Union[str, Path]) -> bool:
+    if not isinstance(path_or_repo, str):
+        return False
+    s = path_or_repo.strip()
+    if not s or s.startswith(("/", "./", "../", "~")) or s.endswith(".safetensors"):
+        return False
+    parts = s.split("/")
+    return len(parts) == 2 and all(bool(p) for p in parts)
+
+
+def _resolve_mtp_checkpoint_root(checkpoint_path: Optional[Union[str, Path]]) -> Optional[Path]:
+    """Resolve a local path or HuggingFace Hub repo ID containing ``mtp.*`` weights."""
+    if checkpoint_path is None:
+        return None
+    local = Path(checkpoint_path)
+    if local.exists():
+        return local
+    if not _looks_like_hf_repo_id(checkpoint_path):
+        return None
+    repo_id = str(checkpoint_path).strip()
+    try:
+        from huggingface_hub import hf_hub_download, snapshot_download
+
+        try:
+            idx_local = Path(hf_hub_download(repo_id=repo_id, filename="model.safetensors.index.json"))
+            wmap = json.loads(idx_local.read_text(encoding="utf-8")).get("weight_map", {})
+            mtp_shard_names = sorted({s for k, s in wmap.items() if k.startswith("mtp.")})
+            if not mtp_shard_names:
+                return idx_local.parent
+            snap_dir = snapshot_download(
+                repo_id=repo_id,
+                allow_patterns=["model.safetensors.index.json", *mtp_shard_names],
+            )
+            return Path(snap_dir)
+        except Exception:
+            snap_dir = snapshot_download(
+                repo_id=repo_id,
+                allow_patterns=["model.safetensors.index.json", "*.safetensors"],
+            )
+            return Path(snap_dir)
+    except Exception as exc:
+        logger.warning(f"[MTP] Could not resolve Hub checkpoint {repo_id!r} for MTP weights: {exc}")
+        return None
+
+
 def has_mtp_weights_in_checkpoint(checkpoint_path: Union[str, Path]) -> bool:
-    """Return True if ``checkpoint_path`` contains ``mtp.*`` safetensors keys."""
+    """Return True if ``checkpoint_path`` (local path or HF Hub repo ID) contains ``mtp.*`` keys."""
     from safetensors import safe_open
 
-    root = Path(checkpoint_path)
-    if not root.exists():
+    root = _resolve_mtp_checkpoint_root(checkpoint_path)
+    if root is None or not root.exists():
         return False
     idx_file = root / "model.safetensors.index.json"
     if idx_file.is_file():
@@ -285,7 +330,7 @@ def attach_native_mtp(
         sample_param.device if (sample_param is not None and not sample_param.is_meta) else torch.device("cpu")
     )
 
-    ckpt_root = Path(checkpoint_path) if checkpoint_path is not None else None
+    ckpt_root = _resolve_mtp_checkpoint_root(checkpoint_path)
     has_ckpt_mtp = ckpt_root is not None and has_mtp_weights_in_checkpoint(ckpt_root)
 
     if has_ckpt_mtp:
@@ -454,13 +499,18 @@ def run_mtp_step(
         inner.forward = orig_forward  # type: ignore[method-assign]
 
 
-def _slice_positions_for_length(position_ids: Optional[torch.Tensor], length: int) -> Optional[torch.Tensor]:
+def _slice_positions_for_length(
+    position_ids: Optional[torch.Tensor],
+    length: int,
+    *,
+    offset: int = 0,
+) -> Optional[torch.Tensor]:
     if position_ids is None:
         return None
     if position_ids.ndim == 2:
-        return position_ids[:, :length]
+        return position_ids[:, offset : offset + length]
     if position_ids.ndim == 3:
-        return position_ids[:, :, :length]
+        return position_ids[:, :, offset : offset + length]
     return None
 
 
@@ -524,8 +574,22 @@ def compute_mtp_qad_loss(
                 h_in = rolled
 
         next_ids = input_ids[:, 1 + ttt_step : 1 + ttt_step + valid_len]
-        attn_slice = attention_mask[:, 1 + ttt_step : 1 + ttt_step + valid_len] if attention_mask is not None else None
-        pos_slice = _slice_positions_for_length(position_ids, valid_len)
+        if attention_mask is not None:
+            attn_h = attention_mask[:, ttt_step : ttt_step + valid_len]
+            attn_next = attention_mask[:, 1 + ttt_step : 1 + ttt_step + valid_len]
+            attn_slice = attn_h * attn_next
+        else:
+            attn_slice = None
+        if position_ids is not None:
+            pos_slice = _slice_positions_for_length(position_ids, valid_len, offset=ttt_step)
+        elif ttt_step > 0:
+            pos_slice = (
+                torch.arange(ttt_step, ttt_step + valid_len, device=input_ids.device, dtype=torch.long)
+                .unsqueeze(0)
+                .expand(input_ids.shape[0], valid_len)
+            )
+        else:
+            pos_slice = None
         target_mask = loss_mask[:, 1 + ttt_step : 1 + ttt_step + valid_len]
 
         mtp_hidden = run_mtp_step(

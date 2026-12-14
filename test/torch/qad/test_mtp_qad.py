@@ -382,3 +382,109 @@ def test_attach_native_mtp_initializes_rope_and_moe_experts(tmp_path: Path):
     out = mtp_loaded(h, e)
     assert torch.isfinite(out).all()
     assert torch.isfinite(mtp_loaded.rotary_emb.inv_freq).all()
+
+
+def test_mtp_multistep_position_offset_ce_only_online_and_hub_resolve(tmp_path: Path, monkeypatch):
+    import copy
+
+    from neural_compressor.torch.qad.mtp import _resolve_mtp_checkpoint_root, compute_mtp_qad_loss
+
+    # 1) Online MTP with loss="ce" and kd_weight=0.0 must still run teacher forward and compute mtp_loss
+    use_cuda = torch.cuda.is_available()
+    ce_student = _tiny_dense_model(dtype=torch.float32)
+    mtp_mod = attach_native_mtp(ce_student)
+    if use_cuda:
+        ce_student = ce_student.cuda()
+    ce_args = QADTrainingArguments(
+        output_dir=str(tmp_path / "mtp_ce_only"),
+        max_steps=1,
+        per_device_train_batch_size=2,
+        learning_rate=1e-3,
+        use_cpu=not use_cuda,
+        save_strategy="no",
+        report_to=[],
+        remove_unused_columns=False,
+        calib_batches=0,
+        seq_length=8,
+    )
+    ce_trainer = QADTrainer(
+        model=ce_student,
+        args=ce_args,
+        teacher_model=copy.deepcopy(ce_student),
+        distill_config=DistillationConfig(loss="ce", kd_weight=0.0, ce_weight=1.0),
+        mtp_config=MTPQADConfig(enabled=True, mode="online", mtp_loss_weight=0.3, quantize_mtp_layers=False),
+        train_dataset=_TinySeqDataset(n=4, seq_len=8, vocab_size=96),
+    )
+    ce_trainer.train()
+    assert "mtp_loss" in ce_trainer._last_loss_parts
+
+    # 2) Multi-step TTT position_ids must advance by offset=ttt_step (matching vLLM Qwen3_5MTP)
+    recorded_pos: list[torch.Tensor] = []
+    orig_fwd = mtp_mod.forward
+
+    def _spy_fwd(*args, **kwargs):
+        pos = kwargs.get("position_ids", args[2] if len(args) > 2 else None)
+        assert pos is not None
+        recorded_pos.append(pos.detach().cpu().clone())
+        return orig_fwd(*args, **kwargs)
+
+    monkeypatch.setattr(mtp_mod, "forward", _spy_fwd)
+    dev = next(ce_student.parameters()).device
+    seq_len = 8
+    input_ids = torch.randint(0, 64, (1, seq_len), device=dev)
+    pos_ids = torch.arange(100, 100 + seq_len, device=dev).unsqueeze(0)
+    s_h = torch.randn(1, seq_len, ce_student.config.hidden_size, device=dev, requires_grad=True)
+    t_h = torch.randn(1, seq_len, ce_student.config.hidden_size, device=dev)
+    cfg_2step = MTPQADConfig(enabled=True, mode="online", mtp_ttt_steps=2, mtp_loss_type="kl")
+    loss, _ = compute_mtp_qad_loss(
+        trainer=ce_trainer,
+        model=ce_student,
+        student_hidden=s_h,
+        teacher_hidden=t_h,
+        input_ids=input_ids,
+        attention_mask=torch.tensor([[1, 1, 1, 1, 1, 1, 0, 0]], device=dev),
+        position_ids=pos_ids,
+        loss_mask=torch.tensor([[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0]], device=dev),
+        mtp_config=cfg_2step,
+    )
+    assert torch.isfinite(loss)
+    assert len(recorded_pos) == 2
+    assert torch.equal(recorded_pos[0], pos_ids.cpu()[:, 0:7])
+    assert torch.equal(recorded_pos[1], pos_ids.cpu()[:, 1:7])
+
+    # 3) _resolve_mtp_checkpoint_root fetches only mtp.* shards when given a Hub repo_id
+    hub_cache = tmp_path / "hub_cache"
+    hub_cache.mkdir(parents=True)
+    idx_path = hub_cache / "model.safetensors.index.json"
+    idx_path.write_text(
+        json.dumps(
+            {
+                "weight_map": {
+                    "model.layers.0.weight": "model-00001-of-00002.safetensors",
+                    "mtp.fc.weight": "model-00002-of-00002.safetensors",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    shard2 = hub_cache / "model-00002-of-00002.safetensors"
+    shard2.write_bytes(b"mock")
+    requested_patterns: list[list[str]] = []
+
+    import huggingface_hub
+
+    def _fake_hf_download(repo_id: str, filename: str):
+        p = hub_cache / filename
+        if not p.exists():
+            raise FileNotFoundError(filename)
+        return str(p)
+
+    def _fake_snapshot_download(repo_id: str, allow_patterns=None, **kwargs):
+        requested_patterns.append(list(allow_patterns or []))
+        return str(hub_cache)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _fake_hf_download)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", _fake_snapshot_download)
+    resolved = _resolve_mtp_checkpoint_root("Qwen/Mock-Qwen3.5-MTP")
+    assert resolved == hub_cache
+    assert requested_patterns == [["model.safetensors.index.json", "model-00002-of-00002.safetensors"]]

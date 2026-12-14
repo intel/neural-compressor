@@ -330,8 +330,8 @@ class TestPlanCalibrationAndQwen35Preset(unittest.TestCase):
         self.assertTrue(q_model.model.layers[0].mlp.gate_proj.weight_quantizer.is_enabled)
 
         wrapped_state = {
-            f"module.model.layers.1._checkpoint_wrapped_module._fsdp_wrapped_module."
-            f"linear_attn.in_proj_qkv.input_quantizer": {"amax_hex": expected_amax.hex()}
+            "module.model.layers.1._checkpoint_wrapped_module._fsdp_wrapped_module."
+            "linear_attn.in_proj_qkv.input_quantizer": {"amax_hex": expected_amax.hex()}
         }
         fresh = TinyHybridModel(dim=32)
         prepare_qat(fresh, FakeQuantConfig.qwen3_5_mxfp4_hybrid())
@@ -467,6 +467,58 @@ class TestPlanCalibrationAndQwen35Preset(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+    def test_load_quantizer_state_overwrites_calib_and_preserves_fp32_params(self):
+        # 1) load_quantizer_state_dict must clear _calib_running_amax so disable_calib() won't revert amax
+        model = TinyHybridModel(dim=32)
+        prepare_qat(model, FakeQuantConfig.fp8_static())
+        calibrate_static_amax(model, dataloader=[torch.randn(2, 32)], distributed_sync=False)
+        q_in = model.model.layers[0].self_attn.q_proj.input_quantizer
+        load_quantizer_state_dict(
+            model,
+            {"model.layers.0.self_attn.q_proj.input_quantizer": {"amax": 9.875}},
+            strict=False,
+        )
+        q_in.disable_calib()
+        self.assertEqual(float(q_in.amax), 9.875)
+
+        # 2) model.to(torch.bfloat16) must preserve exact 0-ULP FP32 precision on learnable_amax & lwc_alpha
+        exact_fp32 = 1.0 + 2.0**-16  # Not representable in BF16 (BF16 rounds to 1.0)
+        lwc_cfg = FakeQuantConfig(
+            config_groups=[
+                QuantSchemeRule(
+                    targets=[r"re:.*\.self_attn\.q_proj$"],
+                    weights=QuantizerConfig(format="fp8_e4m3", dynamic=False, learnable_amax=True),
+                    input_activations=QuantizerConfig(format="fp8_e4m3", dynamic=False, learnable_amax=True),
+                ),
+                QuantSchemeRule(
+                    targets=[r"re:.*\.mlp\.gate_proj$"],
+                    weights=QuantizerConfig(format="mxfp4", lwc=True),
+                    input_activations=QuantizerConfig(format="mxfp4"),
+                ),
+            ]
+        )
+        m2 = TinyHybridModel(dim=32)
+        prepare_qat(m2, lwc_cfg)
+        wq = m2.model.layers[0].self_attn.q_proj.weight_quantizer
+        gq = m2.model.layers[0].mlp.gate_proj.weight_quantizer
+        wq.set_amax(exact_fp32)
+        with torch.no_grad():
+            gq.lwc_alpha.fill_(exact_fp32)
+        m2.to(torch.bfloat16)
+        self.assertEqual(wq.amax.dtype, torch.float32)
+        self.assertEqual(gq.lwc_alpha.dtype, torch.float32)
+        self.assertEqual(float(wq.amax.item()), exact_fp32)
+        self.assertEqual(float(gq.lwc_alpha.item()), exact_fp32)
+
+        # 3) FakeQuantConfig.from_dict forwards VLM preset options
+        vlm_from_dict = FakeQuantConfig.from_dict(
+            {"preset": "vlm_mxfp4_fp8_hybrid", "hadamard_block_size": 32, "keep_merger_bf16": False}
+        )
+        self.assertNotIn("re:.*visual\\.merger.*", vlm_from_dict.ignore)
+        self.assertTrue(
+            any(g.weights is not None and g.weights.hadamard_block_size == 32 for g in vlm_from_dict.config_groups)
+        )
 
 
 if __name__ == "__main__":
