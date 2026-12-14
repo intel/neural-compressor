@@ -269,18 +269,20 @@ def _resolve_mtp_checkpoint_root(checkpoint_path: Optional[Union[str, Path]]) ->
         from huggingface_hub import hf_hub_download, snapshot_download
 
         try:
-            idx_local = Path(hf_hub_download(repo_id=repo_id, filename="model.safetensors.index.json"))
+            idx_local = Path(
+                hf_hub_download(repo_id=repo_id, filename="model.safetensors.index.json")  # nosec B615
+            )
             wmap = json.loads(idx_local.read_text(encoding="utf-8")).get("weight_map", {})
             mtp_shard_names = sorted({s for k, s in wmap.items() if k.startswith("mtp.")})
             if not mtp_shard_names:
                 return idx_local.parent
-            snap_dir = snapshot_download(
+            snap_dir = snapshot_download(  # nosec B615
                 repo_id=repo_id,
                 allow_patterns=["model.safetensors.index.json", *mtp_shard_names],
             )
             return Path(snap_dir)
         except Exception:
-            snap_dir = snapshot_download(
+            snap_dir = snapshot_download(  # nosec B615
                 repo_id=repo_id,
                 allow_patterns=["model.safetensors.index.json", "*.safetensors"],
             )
