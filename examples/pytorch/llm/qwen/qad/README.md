@@ -142,6 +142,41 @@ Static quantizers (`dynamic: false`, such as `fp8_e4m3`) calibrate FP32 `amax` b
 2. **Standalone pre-calibration (`calibrate_amax.py`)**: Runs `calibrate_static_amax` over `--samples 128` packed sequences on 1 GPU (matching 4-GPU `calib_batches=32`) with default vLLM fused-sibling `amax` sync and writes lossless `quantizer_state.json` (`amax` + IEEE-754 `amax_hex`), reusable via `--quantizer_state_path`.
 3. **Optional ModelOpt import (`tools/convert_modelopt_amax.py`)**: Converts legacy ModelOpt `.quant_summary.txt` or `.pt` state files into `quantizer_state.json` for cross-framework parity experiments.
 
+### LoRA Path B vs. LoRA Path A (`lora_merge_before_quant`)
+
+When `use_lora: true`, `prepare_qad_model` wraps each target PEFT `LoraLinear` into `QuantLoraLinear` (`neural_compressor/torch/algorithms/fake_quant/plugins/peft.py`), which supports two distinct fake-quantization execution orders controlled by `lora_merge_before_quant`:
+
+| Property | **LoRA Path B (Default, Recommended for Merged Export)** | **LoRA Path A (Additive / Unmerged Adapter)** |
+|---|---|---|
+| YAML / CLI Flag | `lora_merge_before_quant: true` (`quant_order="lora_then_quant"`) | `lora_merge_before_quant: false` (`quant_order="quant_then_lora"`) |
+| Forward Formula | $y = Q_o\!\big(Q_w(W_{\text{base}} + (s \cdot B)A)\,Q_a(x) + b\big)$ | $y = Q_o\!\big(Q_w(W_{\text{base}})\,Q_a(x) + b\big) + s \cdot B\big(A(\text{dropout}(x))\big)$ |
+| Weight Quantizer $Q_w$ Sees | Merged effective weight $W_{\text{eff}} = W_{\text{base}} + ((s \cdot B) @ A)$ | Frozen base weight $W_{\text{base}}$ only (adapter stays in BF16) |
+| Input Seen by LoRA Branch | Fake-quantized activation $Q_a(x)$ | Unquantized high-precision activation $x$ |
+| `lora_dropout` Constraint | Must be `0.0` (`> 0` raises `ValueError`; merge is in weight space) | Supports `>= 0.0`; also supports `adapter_names` mixed batches & `--use_unsloth` |
+| Fused Triton Kernel | 2D tiled `_fused_lora_mxfp4_qdq_kernel` / `_fused_lora_fp8_static_qdq_kernel` | Base $Q_w(W_{\text{base}})$ uses standard Triton QDQ + separate PEFT GEMMs |
+| Target Deployment Mode | **Single merged quantized checkpoint** (`export.py --format compressed_tensors`) | **Quantized base + separate BF16 LoRA adapter** (e.g., vLLM `--enable-lora`) |
+
+Why **Path B (`lora_merge_before_quant: true`)** is the default for QAD:
+
+1. **Zero Train-to-Export Quantization Mismatch**: When deploying a single standalone quantized model (`export.py --format compressed_tensors`), PEFT weights are folded into the base matrix ($W' = W_{\text{base}} + (s \cdot B)A$) and then quantized into packed `MXFP4` (`uint8` + `E8M0` block scales) or `FP8_E4M3`. Under **Path A**, the low-rank delta $s \cdot BA$ is trained in unquantized BF16 outside $Q_w$ and $Q_a$; folding it into $W_{\text{base}}$ only at export time shifts 32-element `MXFP4` `E8M0` exponent boundaries and introduces `E2M1`/`E4M3` rounding errors that the student never saw during training. **Path B** places $(s \cdot B)A$ directly inside $Q_w(\cdot)$ at every forward step—matching ModelOpt `_QuantLoraLinear` / Megatron `MergedLoRALinear` bit-for-bit (`0-ULP` parity) so exported weights match training forward **0-ULP identically**.
+2. **Zero-Workspace 2D Tiled Triton LoRA+QDQ Fusion (`FusedLoraQDQFunction`)**: Naively computing $W_{\text{eff}} = W_{\text{base}} + (s \cdot B)A$ materializes a full `[out_features, in_features]` temporary tensor at every linear layer (e.g., `170 MiB` per `[17408, 5120]` BF16 MLP projection) and saves `[O, I]` autograd intermediates. On GPU (`quant.backend: auto`), `QuantLoraLinear` automatically dispatches 2D tiled Triton kernels (`triton_kernels.py`) for dynamic `MXFP4`/`MXFP8` (`in_features % 32 == 0`) and static `FP8_E4M3`, accumulating $(s \cdot B)A$ per `[BLOCK_M, BLOCK_K]` tile in SRAM registers prior to QDQ and saving **only `(lora_A, lora_B)`** for STE backward ($\nabla_A = (s B)^\top \nabla_{W_{\text{eff}}}$, $\nabla_B = (\nabla_{W_{\text{eff}}} A^\top) s$).
+3. **Seamless Zero-VRAM `self`-Teacher (`teacher_placement: self`)**: Both Path B and Path A support `teacher_placement: self`. During the `torch.no_grad()` teacher pass, `QADTrainer` temporarily sets `disable_adapters=True` and disables all `TensorQuantizer` modules so the exact unquantized BF16 base model ($y = W_{\text{base}} x + b$) acts as teacher with **0 B** extra model VRAM.
+
+When to switch to **Path A (`--lora_merge_before_quant false`)**:
+- You plan to deploy a **shared quantized base model with dynamically hot-swapped BF16 LoRA adapters** at inference time (e.g., multi-tenant vLLM `--enable-lora`), where adapters are **not** merged into the quantized weights;
+- You require `lora_dropout > 0.0`, per-sample `adapter_names` routing, or `--use_unsloth true` (`FastLanguageModel` custom LoRA kernels).
+
+```bash
+# Default Path B (recommended when exporting a merged MXFP4/FP8 model):
+#   lora_merge_before_quant: true (already set in qwen3_*_lora*.yaml)
+
+# Switch to Path A (for unmerged multi-LoRA serving or Unsloth backend):
+torchrun --nproc_per_node=4 examples/pytorch/llm/qwen/qad/train.py \
+  --config examples/pytorch/llm/qwen/qad/recipes/qwen3_8_27b_mxfp4_mlp_fp8_attn_lora.yaml \
+  --lora_merge_before_quant false \
+  --data_prefix /path/to/cascade2_150k_tokens --output_dir runs/qwen38-lora-path-a
+```
+
 ## Training Metrics & Checkpoints
 
 Each `QADTrainer` log step emits:
