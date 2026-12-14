@@ -9,6 +9,11 @@ description: >
 
 # AutoRound Sweep
 
+You are the launcher and the watcher. `inc-quant` / `AutoQuantWorkflow` does
+the work — never build a custom quantization, evaluation, or retry loop outside
+it. Never modify `tasks`, `metrics`, `tolerable_loss`, or `selection` to force
+a failing candidate to pass.
+
 Use `inc-quant` (`AutoQuantWorkflow`) as the single workflow controller. Never construct an ad-hoc quantization, evaluation, QDA, or retry shell loop outside `inc_auto_quant`.
 
 ## 1. Intake
