@@ -456,10 +456,10 @@ class QuantFusedMoEExperts(nn.Module):
                 selected_hidden_g, delta_gu, offsets, is_transposed=self.is_transposed
             )
 
-        interm = self._apply_gate(proj_out) if self.has_gate else self.act_fn(proj_out)
+        inter_hidden = self._apply_gate(proj_out) if self.has_gate else self.act_fn(proj_out)
 
         raw_dn_w = self.down_proj if use_path_a else self.effective_down_weight()
-        q_dn_in = self.down_input_quantizer(interm)
+        q_dn_in = self.down_input_quantizer(inter_hidden)
         q_dn_w = _quantize_3d_expert_weight(self.down_weight_quantizer, raw_dn_w, is_transposed=self.is_transposed)
         if q_dn_w.dtype != q_dn_in.dtype:
             q_dn_w = q_dn_w.to(q_dn_in.dtype)
@@ -472,8 +472,8 @@ class QuantFusedMoEExperts(nn.Module):
 
         down_out = _grouped_linear(q_dn_in, q_dn_w, offsets, bias=dn_bias, is_transposed=self.is_transposed)
         if use_path_a:
-            delta_dn = self._lora_delta(self.lora_down_A, self.lora_down_B, interm)
-            down_out = down_out + _grouped_linear(interm, delta_dn, offsets, is_transposed=self.is_transposed)
+            delta_dn = self._lora_delta(self.lora_down_A, self.lora_down_B, inter_hidden)
+            down_out = down_out + _grouped_linear(inter_hidden, delta_dn, offsets, is_transposed=self.is_transposed)
 
         weighted_out = down_out * sample_weights_g.unsqueeze(-1)
         weighted_out = weighted_out.masked_fill(sentinel_mask, 0.0)

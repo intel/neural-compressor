@@ -173,6 +173,14 @@ class TestStandaloneQATTrainer(unittest.TestCase):
                 calib_batches=2,
             )
             trainer.train()
+            amax_ptrs = [
+                m.amax.untyped_storage().data_ptr()
+                for m in trainer.model.modules()
+                if hasattr(m, "amax") and isinstance(m.amax, torch.Tensor)
+            ]
+            self.assertEqual(len(amax_ptrs), 8)
+            self.assertEqual(len(set(amax_ptrs)), 8)
+
             save_dir = Path(tmp) / "final"
             trainer.save_model(str(save_dir))
             self.assertTrue((save_dir / "quantizer_state.json").is_file())
@@ -180,6 +188,13 @@ class TestStandaloneQATTrainer(unittest.TestCase):
 
             fresh = _tiny_qwen2()
             prepare_qat(fresh, qcfg)
+            shared_src = torch.tensor(1.5, dtype=torch.float32)
+            fresh.model.layers[0].self_attn.q_proj.weight_quantizer.set_amax(shared_src)
+            fresh.model.layers[0].self_attn.k_proj.weight_quantizer.set_amax(shared_src)
+            self.assertNotEqual(
+                fresh.model.layers[0].self_attn.q_proj.weight_quantizer.amax.untyped_storage().data_ptr(),
+                fresh.model.layers[0].self_attn.k_proj.weight_quantizer.amax.untyped_storage().data_ptr(),
+            )
             restored = load_quantizer_state(fresh, save_dir / "quantizer_state.json")
             self.assertEqual(len(restored["loaded"]), 8)  # 2 layers * 2 projs * (weight + input)
             self.assertEqual(restored["missing"], [])

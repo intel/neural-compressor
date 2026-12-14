@@ -159,7 +159,8 @@ class TensorQuantizer(nn.Module):
     def set_amax(self, value: Union[float, torch.Tensor]) -> None:
         target_shape = (1,) if self.learnable_amax else ()
         if isinstance(value, torch.Tensor):
-            val_t = value.detach().to(dtype=torch.float32).reshape(target_shape)
+            device = self.amax.device if self.amax is not None else value.device
+            val_t = value.detach().to(device=device, dtype=torch.float32).reshape(target_shape).clone()
         else:
             device = self.amax.device if self.amax is not None else torch.device("cpu")
             val_t = torch.tensor(float(value), dtype=torch.float32, device=device).reshape(target_shape)
