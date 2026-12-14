@@ -10,15 +10,22 @@
 #   - Sequence length 8192, micro-batch 1, grad_accum 4 -> global_batch_size 16 (131,072 tokens/step)
 #   - AdamW (`lr=2e-6 -> 2e-7` cosine, `warmup_steps=50`, `beta2=0.95`, `weight_decay=0.1`, `clip=1.0`)
 #
-# Example (200-step formal alignment run matching 4000-step cosine schedule on GPUs 0,1,2,3):
-#   QAD_GPUS=0,1,2,3 QAD_ITERS=4000 QAD_STOP_AFTER_STEPS=200 QAD_SAVE_INTERVAL=0 \
+# Example (formal 4000-step run saving 51 GiB BF16 model checkpoints every 500 steps on GPUs 0,1,2,3):
+#   QAD_GPUS=0,1,2,3 QAD_ITERS=4000 QAD_SAVE_INTERVAL=500 OMP_NUM_THREADS=12 \
+#   QAD_QUANTIZER_STATE=/path/to/quantizer_state.json \
 #   QAD_MODEL=/path/to/Qwen3.8-27B QAD_DATA=/path/to/tokenized_prefix \
-#   QAD_OUT=runs/qwen38-27b-mxfp4-qad-full-200 \
+#   QAD_OUT=runs/inc-qwen38-27b-mxfp4-qad-full-4000 \
 #   bash examples/pytorch/llm/qwen/qad/scripts/run_qad_rtxpro_mxfp4_full.sh
 set -euo pipefail
 cd "$(dirname "$0")/../../../../../.."   # neural-compressor repo root
 
-export NCCL_NVLS_ENABLE=0
+export CUDA_DEVICE_MAX_CONNECTIONS="${CUDA_DEVICE_MAX_CONNECTIONS:-1}"
+export NCCL_NVLS_ENABLE="${NCCL_NVLS_ENABLE:-0}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-12}"
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
+export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+export HF_HUB_DISABLE_PROGRESS_BARS="${HF_HUB_DISABLE_PROGRESS_BARS:-1}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
 export CUDA_VISIBLE_DEVICES="${QAD_GPUS:-0,1,2,3}"
 export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 
@@ -33,6 +40,8 @@ OUT="${QAD_OUT:-${OUT:-runs/qwen38-27b-mxfp4-qad-full-rtxpro}}"
 ITERS="${QAD_ITERS:-4000}"
 STOP_AFTER_STEPS="${QAD_STOP_AFTER_STEPS:-0}"
 SAVE_INTERVAL="${QAD_SAVE_INTERVAL:-500}"
+SAVE_TOTAL_LIMIT="${QAD_SAVE_TOTAL_LIMIT:-3}"
+SAVE_ONLY_MODEL="${QAD_SAVE_ONLY_MODEL:-1}"
 CALIB_BATCHES="${QAD_CALIB_BATCHES:-32}"
 QUANTIZER_STATE="${QAD_QUANTIZER_STATE:-}"
 EXPORT_DIR="${QAD_EXPORT_DIR:-}"
@@ -61,7 +70,10 @@ EXTRA=()
 if [[ "$SAVE_INTERVAL" -le 0 || ( "$STOP_AFTER_STEPS" -gt 0 && "$SAVE_INTERVAL" -gt "$STOP_AFTER_STEPS" ) || "$SAVE_INTERVAL" -gt "$ITERS" ]]; then
   EXTRA+=(--save_strategy no)
 else
-  EXTRA+=(--save_strategy steps --save_steps "$SAVE_INTERVAL")
+  EXTRA+=(--save_strategy steps --save_steps "$SAVE_INTERVAL" --save_total_limit "$SAVE_TOTAL_LIMIT")
+  if [[ "$SAVE_ONLY_MODEL" == "1" || "$SAVE_ONLY_MODEL" == "true" ]]; then
+    EXTRA+=(--save_only_model true)
+  fi
 fi
 
 if [[ "$STOP_AFTER_STEPS" -gt 0 ]]; then

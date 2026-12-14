@@ -47,14 +47,15 @@ seed: 1234
 logging_steps: 1
 save_strategy: steps
 save_steps: 500
-save_total_limit: 2
+save_total_limit: 3
+save_only_model: true
 fsdp: "full_shard offload auto_wrap"
 fsdp_config:
   fsdp_version: 2
   reshard_after_forward: true
   cpu_offload: true
   activation_checkpointing: true
-  state_dict_type: SHARDED_STATE_DICT
+  state_dict_type: FULL_STATE_DICT
   transformer_layer_cls_to_wrap:
     - Qwen3_5DecoderLayer
 
