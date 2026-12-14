@@ -113,7 +113,7 @@ if __name__ == "__main__":  # required: model-free mode uses multiprocessing
     <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">量化感知训练 (QAT)</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">量化感知训练/蒸馏 (QAT/QAD)</a></td>
     </tr>
   </tbody>
   <thead>

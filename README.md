@@ -116,7 +116,7 @@ For better accuracy, load the model and use AutoRound tuning (`iters>0`) instead
     <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">Quantization-Aware Training</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">Quantization-Aware Training / Distillation</a></td>
     </tr>
   </tbody>
   <thead>

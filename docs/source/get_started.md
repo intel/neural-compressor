@@ -52,5 +52,6 @@ It also provides some common modules across different frameworks. For example, A
   - [MX Quantization](PT_MXQuant.md)
   - [NVFP4 Quantization](PT_NVFP4Quant.md)
   - [Quantization-Aware Training](PT_QAT.md)
+  - [Quantization-Aware Distillation](PT_QAT.md#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export)
 - **JAX Extension APIs**: [Overview](JAX.md)
 - **Other Modules**: [Auto Tune](autotune.md)
