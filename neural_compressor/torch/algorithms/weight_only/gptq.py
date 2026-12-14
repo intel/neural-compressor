@@ -26,7 +26,7 @@ import torch
 import torch.nn as nn
 from tqdm import tqdm
 
-from neural_compressor.torch.algorithms.layer_wise import get_path, load_value, set_module_tensor_to_device
+from neural_compressor.torch.algorithms.layer_wise import load_value, set_module_tensor_to_device
 from neural_compressor.torch.utils import (
     get_accelerator,
     get_model_device,
