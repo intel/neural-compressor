@@ -18,32 +18,32 @@ from pathlib import Path
 
 import pytest
 from inc_auto_quant import (
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_PENDING_APPROVAL,
     AutoQuantConfig,
     AutoQuantWorkflow,
     Candidate,
     EvaluationResult,
-    execute_sweep,
-    EXIT_ERROR,
-    EXIT_OK,
-    EXIT_PENDING_APPROVAL,
-    inspect_autoround_model,
-    plan_sweep,
     PreflightReport,
     QdaPolicy,
     QdaReferenceConfig,
     ServingSpec,
     WorkflowError,
     WorkflowPermissions,
+    execute_sweep,
+    inspect_autoround_model,
+    plan_sweep,
 )
-from inc_auto_quant.sweep import SweepConfig
 from inc_auto_quant.backends.autoround import QuantizationResult
 from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.cli import main as cli_main
 from inc_auto_quant.contracts import config_sha256, sha256_bytes
 from inc_auto_quant.engine import HardwareInfo, PreflightCheck, SoftwareInfo
 from inc_auto_quant.gc import candidate_has_weights
 from inc_auto_quant.prune import execute_prune
 from inc_auto_quant.qda import QdaReference, QdaResult
-from inc_auto_quant.cli import main as cli_main
+from inc_auto_quant.sweep import SweepConfig
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012

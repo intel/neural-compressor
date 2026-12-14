@@ -15,8 +15,6 @@
 import pytest
 from inc_auto_quant import RepairBudget
 from inc_auto_quant.repair import (
-    classify_failure,
-    execute_repair,
     FailureDiagnosis,
     InvalidationScope,
     RepairAction,
@@ -25,8 +23,10 @@ from inc_auto_quant.repair import (
     RepairError,
     RepairPlan,
     RollbackPlan,
-    validate_repair_plan,
     ValidationPlan,
+    classify_failure,
+    execute_repair,
+    validate_repair_plan,
 )
 
 

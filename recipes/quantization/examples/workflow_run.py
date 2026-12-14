@@ -15,9 +15,9 @@
 
 from inc_auto_quant import (
     EXIT_PENDING_APPROVAL,
-    BenchmarkEvalConfig,
     AutoQuantConfig,
     AutoQuantWorkflow,
+    BenchmarkEvalConfig,
     ServingSpec,
     SweepBudget,
     WorkflowPermissions,

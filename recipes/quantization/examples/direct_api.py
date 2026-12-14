@@ -5,11 +5,11 @@ from pathlib import Path
 from inc_auto_quant import (
     BenchmarkEvalConfig,
     EvaluationResult,
+    SweepConfig,
     execute_sweep,
     inspect_autoround_model,
     make_benchmark_eval_fn,
     plan_sweep,
-    SweepConfig,
 )
 from inc_auto_quant.candidates import build_algorithm_candidates, build_scheme_candidates, compose_candidates
 from inc_auto_quant.capabilities import AutoRoundCapabilityProbe

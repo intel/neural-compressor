@@ -22,16 +22,16 @@ import platform
 import re
 import shutil
 import subprocess
-import warnings
 import sys
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from inc_auto_quant._compat import renamed_attributes
 from inc_auto_quant.advice import (
-    AnalysisAdvisor,
     AnalysisAdviceRequest,
+    AnalysisAdvisor,
     QuantizationConstraints,
     QuantizationPermissions,
     apply_analysis_advice,
@@ -50,8 +50,8 @@ from inc_auto_quant.capabilities import default_capability_probe
 from inc_auto_quant.contracts import CONTRACT_VERSION, config_sha256, execution_id
 from inc_auto_quant.evaluation_advisor import (
     EvaluationAdvice,
-    EvaluationAdvisor,
     EvaluationAdviceRequest,
+    EvaluationAdvisor,
     EvaluationNeedsReview,
 )
 from inc_auto_quant.gc import (
@@ -85,8 +85,8 @@ from inc_auto_quant.repair import (
     FailurePolicy,
     RepairAction,
     RepairAdviceRequest,
-    RepairBudget,
     RepairAdvisor,
+    RepairBudget,
     RepairBudgetTracker,
     RepairError,
     RepairOutcomeKind,
@@ -1182,7 +1182,10 @@ def _resolve_qda_for_candidates(
 
 class _StageRepairSession:
     """Stage-repair state for one ``run()``: serving args, candidate overrides, repair budget,
-    approved worktrees and unresolved issues. Called by the sweep as its ``repair_hook``."""
+    approved worktrees and unresolved issues.
+
+    Called by the sweep as its ``repair_hook``.
+    """
 
     _BASE_ACTIONS = frozenset(
         {

@@ -22,10 +22,10 @@ from inc_auto_quant.advice import (
     AnalysisAdvice,
     AnalysisAdviceError,
     AnalysisAdviceRequest,
-    apply_analysis_advice,
     ModuleMappingAdvice,
     QuantizationConstraints,
     QuantizationPermissions,
+    apply_analysis_advice,
     validate_analysis_advice,
 )
 from inc_auto_quant.contracts import config_sha256

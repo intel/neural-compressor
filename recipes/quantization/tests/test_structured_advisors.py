@@ -23,58 +23,58 @@ from pathlib import Path
 
 import pytest
 from inc_auto_quant import (
-    AdvisorProfile,
-    Candidate,
-    EvaluationResult,
     EXIT_OK,
     EXIT_PENDING_APPROVAL,
-    inspect_autoround_model,
+    AdvisorProfile,
+    AutoQuantConfig,
+    AutoQuantWorkflow,
+    Candidate,
+    EvaluationResult,
     PreflightReport,
     QdaPolicy,
     QdaReferenceConfig,
-    AutoQuantConfig,
-    AutoQuantWorkflow,
     RepairBudget,
     WorkflowPermissions,
+    inspect_autoround_model,
 )
 from inc_auto_quant.advice import (
     AnalysisAdviceError,
     AnalysisAdviceRequest,
-    apply_analysis_advice,
     QuantizationConstraints,
+    apply_analysis_advice,
     validate_analysis_advice,
 )
 from inc_auto_quant.advisor import (
     AdvisorError,
-    AgentConfig,
     AgentAnalysisAdvisor,
+    AgentConfig,
+    AgentEvaluationAdvisor,
+    AgentRepairAdvisor,
     CliEndpointProfile,
     CodexCliAgent,
     CopilotCliAgent,
     OpenAIHttpAgent,
-    extract_json_object,
-    AgentEvaluationAdvisor,
-    AgentRepairAdvisor,
     StructuredAdvisor,
+    extract_json_object,
 )
 from inc_auto_quant.backends.autoround import QuantizationResult
 from inc_auto_quant.candidates import build_scheme_candidates
 from inc_auto_quant.capabilities import DeclaredCapabilityProbe
+from inc_auto_quant.cli import main as cli_main
 from inc_auto_quant.contracts import config_sha256, sha256_bytes
 from inc_auto_quant.engine import HardwareInfo, PreflightCheck, SoftwareInfo
 from inc_auto_quant.inspection import inspect_model_details
 from inc_auto_quant.qda import QdaReference, QdaResult
 from inc_auto_quant.repair import (
-    classify_failure,
     InvalidationScope,
     RepairAction,
     RepairAdviceRequest,
     RepairError,
     RepairPlan,
-    validate_repair_plan,
     ValidationPlan,
+    classify_failure,
+    validate_repair_plan,
 )
-from inc_auto_quant.cli import main as cli_main
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012

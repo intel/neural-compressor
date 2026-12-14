@@ -23,10 +23,10 @@ from inc_auto_quant.backends.autoround import (
     AutoRoundCapabilityError,
     build_autoround_init_kwargs,
     layer_config_from_local,
+    public_config,
     resolve_export_dir,
 )
 from inc_auto_quant.contracts import config_sha256
-from inc_auto_quant.backends.autoround import public_config
 
 
 class Params:

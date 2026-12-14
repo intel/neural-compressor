@@ -20,8 +20,7 @@ from pathlib import Path
 import pytest
 from inc_auto_quant.advisor import AdvisorRequest
 from inc_auto_quant.harbor import HarborAgentAdapter, HarborSandboxEnvironment, HarborUnavailable, WarmSandboxPool
-from inc_auto_quant.patch import load_patch_proposal, PatchApproval, PatchExecutor
-from inc_auto_quant.patch import PatchError
+from inc_auto_quant.patch import PatchApproval, PatchError, PatchExecutor, load_patch_proposal
 
 
 class FakeSandbox:

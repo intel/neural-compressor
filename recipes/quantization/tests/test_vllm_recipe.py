@@ -17,12 +17,12 @@ import json
 import pytest
 from inc_auto_quant import BenchmarkEvalConfig
 from inc_auto_quant.vllm_recipe import (
-    freeze_recipe,
-    match_recipe,
     RecipeError,
-    resolve_recipe,
     VllmRecipe,
     VllmVersionPin,
+    freeze_recipe,
+    match_recipe,
+    resolve_recipe,
 )
 
 

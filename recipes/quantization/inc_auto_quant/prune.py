@@ -50,7 +50,6 @@ from inc_auto_quant.sweep import (
     SweepResumeError,
     _attempt_reference,
     _BaselineCache,
-    evaluator_protocol_id,
     _BudgetTracker,
     _evaluate_prepared,
     _finalize_retention,
@@ -60,6 +59,7 @@ from inc_auto_quant.sweep import (
     _skipped,
     _stream_gc_after_eval,
     _write_result,
+    evaluator_protocol_id,
     select_best,
 )
 

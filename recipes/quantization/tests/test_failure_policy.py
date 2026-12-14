@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Failure kinds, the retry/ask/fail table, and evidence checks on repair advice."""
 
 import json
@@ -20,10 +19,10 @@ from pathlib import Path
 import pytest
 from inc_auto_quant import (
     EXIT_OK,
-    Candidate,
     EXIT_PENDING_APPROVAL,
     AutoQuantConfig,
     AutoQuantWorkflow,
+    Candidate,
     WorkflowPermissions,
 )
 from inc_auto_quant.capabilities import DeclaredCapabilityProbe
@@ -38,7 +37,6 @@ from inc_auto_quant.repair import (
     classify_failure,
     failure_policy,
 )
-
 from test_engine_cli import FakePreflightProbe, FakeQuantizeExecutor, eval_res, write_checkpoint
 
 

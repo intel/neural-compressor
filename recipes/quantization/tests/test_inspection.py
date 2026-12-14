@@ -23,9 +23,9 @@ import pytest
 from inc_auto_quant import audit_autoround_export, inspect_autoround_model
 from inc_auto_quant.inspection import (
     AnalysisContribution,
-    classify_tensor,
     InspectionError,
     ModuleFamily,
+    classify_tensor,
     read_safetensors_header,
     source_identity,
 )

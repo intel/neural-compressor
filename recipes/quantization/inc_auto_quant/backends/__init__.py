@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Quantization backends. Each backend turns one candidate config into a checkpoint.
 
 ``autoround`` (Intel AutoRound) is the only backend; candidate configs use AutoRound

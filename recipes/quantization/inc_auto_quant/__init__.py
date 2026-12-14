@@ -11,12 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Automatic LLM quantization recipes for Intel Neural Compressor.
 
 The names in ``__all__`` are the supported API. Everything else lives in its submodule
 (for example ``inc_auto_quant.sweep``); importing such names from the package root
-still works for one release but emits ``DeprecationWarning``."""
+still works for one release but emits ``DeprecationWarning``.
+"""
 
 import importlib as _importlib
 import warnings as _warnings

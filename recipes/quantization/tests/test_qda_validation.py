@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 from inc_auto_quant import Candidate, QdaPolicy, QdaReferenceConfig, SweepPlan
-from inc_auto_quant.sweep import SweepConfig
 from inc_auto_quant.contracts import sha256_bytes
 from inc_auto_quant.inspection import ModelInspection, ModuleFamily
 from inc_auto_quant.qda import QdaReference
@@ -28,6 +27,7 @@ from inc_auto_quant.qda_validation import (
     validate_qda_validation,
     validation_for,
 )
+from inc_auto_quant.sweep import SweepConfig
 
 
 def build(tmp_path):

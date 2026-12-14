@@ -15,15 +15,15 @@
 import pytest
 from inc_auto_quant import Candidate
 from inc_auto_quant.candidates import (
-    build_algorithm_candidates,
-    build_scheme_candidates,
     CalibrationPolicy,
     CandidateBudgetError,
     CandidateBuildReport,
     CandidateConflictError,
     CandidateError,
-    compose_candidates,
     SchemePreset,
+    build_algorithm_candidates,
+    build_scheme_candidates,
+    compose_candidates,
 )
 from inc_auto_quant.capabilities import DeclaredCapabilityProbe
 from inc_auto_quant.contracts import config_sha256

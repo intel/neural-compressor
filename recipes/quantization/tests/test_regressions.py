@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 """Regression tests for review findings: baseline identity, funnel order, GPU preflight,
 stale deliverables, resume integrity, prune time budget and concurrent manifest writes."""
 
@@ -22,19 +21,20 @@ from pathlib import Path
 
 from inc_auto_quant import (
     ArtifactStore,
-    Candidate,
-    execute_sweep,
-    QdaPolicy,
-    QdaReferenceConfig,
     AutoQuantConfig,
     AutoQuantWorkflow,
+    Candidate,
+    QdaPolicy,
+    QdaReferenceConfig,
     SweepBudget,
 )
-from inc_auto_quant.capabilities import DeclaredCapabilityProbe
 from inc_auto_quant import engine as engine_module
+from inc_auto_quant import (
+    execute_sweep,
+)
+from inc_auto_quant.capabilities import DeclaredCapabilityProbe
 from inc_auto_quant.engine import LocalPreflightProbe, _funnel_rank, estimate_peak_disk_gb, visible_gpus
 from inc_auto_quant.gc import checkpoint_missing_shards
-
 from test_engine_cli import FakePreflightProbe, FakeQuantizeExecutor, eval_res
 from test_sweep import FakeEval, FakeExecutor, FakeQdaScorer, make_plan, make_prune_plan, write_checkpoint
 
@@ -312,7 +312,6 @@ def test_renamed_names_resolve_to_new_objects_with_deprecation_warning():
     import sys
 
     import pytest
-
     from inc_auto_quant import AutoQuantConfig, AutoQuantWorkflow, Candidate, plan_sweep
     from inc_auto_quant.advisor import AgentRepairAdvisor, CodexCliAgent, OpenAIHttpAgent
     from inc_auto_quant.backends.autoround import AutoRoundAdapter
@@ -340,7 +339,6 @@ def test_renamed_names_resolve_to_new_objects_with_deprecation_warning():
 
 def test_workflow_accepts_deprecated_advisor_keyword(tmp_path):
     import pytest
-
     from inc_auto_quant import AutoQuantWorkflow
 
     sentinel = object()
