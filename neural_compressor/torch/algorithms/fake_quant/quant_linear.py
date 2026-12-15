@@ -69,8 +69,7 @@ class QuantLinear(nn.Linear):
         param_device = mod.weight.device
         if param_device.type != "meta":
             for q_mod in (qlinear.weight_quantizer, qlinear.input_quantizer, qlinear.output_quantizer):
-                if q_mod.amax is not None:
-                    q_mod.amax = q_mod.amax.to(device=param_device, dtype=torch.float32)
+                q_mod.to(device=param_device)
         return qlinear
 
     def to_float(self) -> nn.Linear:

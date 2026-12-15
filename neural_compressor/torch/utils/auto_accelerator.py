@@ -61,7 +61,8 @@ class AcceleratorRegistry:
     def register_accelerator_impl(cls, name: str, priority: float = 0):
         """Register new accelerator implementation.
 
-        Usage example:
+        Usage example::
+
             @AcceleratorRegistry.register_accelerator(name="cpu", priority=100)
             class CPU_Accelerator:
                 ...
@@ -100,7 +101,8 @@ accelerator_registry = AcceleratorRegistry()
 def register_accelerator(name: str, priority: float = 0) -> Callable[..., Any]:
     """Register new accelerator.
 
-    Usage example:
+    Usage example::
+
         @register_accelerator(name="cuda", priority=100)
         class CUDA_Accelerator:
             ...

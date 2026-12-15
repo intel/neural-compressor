@@ -83,7 +83,8 @@ class ConfigRegistry(object):
         This decorator is used to register the configuration classes
         for different algorithms within specific frameworks.
 
-        Usage example:
+        Usage example::
+
             @ConfigRegistry.register_config_impl(framework_name=FRAMEWORK_NAME, algo_name=ExampleAlgorithm, priority=1)
             class ExampleAlgorithmConfig:
                 # Configuration details for the ExampleAlgorithm
@@ -173,7 +174,8 @@ def register_config(framework_name: str, algo_name: str, priority: Union[float, 
 
     The register the configuration classes for different algorithms within specific frameworks.
 
-    Usage example:
+    Usage example::
+
         @register_config(framework_name=FRAMEWORK_NAME, algo_name=ExampleAlgorithm, priority=100)
         class ExampleAlgorithmConfig:
             # Configuration details for the ExampleAlgorithm

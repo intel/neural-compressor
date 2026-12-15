@@ -36,7 +36,7 @@ from x import y as z
 from sub_module import *  # May lead to namespace pollution
 import os, sys  # Import on separate lines
 from subprocess import Popen  # Use import statements for packages and modules only, `Popen` is a class
-from subprocess import PIPE  # Use import statements for packages and modules only, `Popen` is a constant
+from subprocess import PIPE  # Use import statements for packages and modules only, `PIPE` is a constant
 ```
 
 ### Strings
@@ -107,7 +107,7 @@ LossAndGradientMap: TypeAlias = Mapping[str, _LossAndGradient]
 - Not recommend
 
 ```python
-def xx_func(cls) -> Dict[str, OrderedDict[str, Dict[str, object]]]: # Can't improve the readability
+def xx_func(cls) -> Dict[str, OrderedDict[str, Dict[str, object]]]: ...  # Can't improve the readability
 ```
 
 - VS Code Extensions:
@@ -192,14 +192,9 @@ __all__ = [
 │   │   └── quantize.py
 │   ├── algorithms
 │   │   ├── __init__.py
-│   │   ├── smooth_quant
+│   │   ├── autoround
 │   │   │   ├── __init__.py
-│   │   │   ├── smooth_quant.py
-│   │   │   └── utility.py
-│   │   ├── static_quant
-│   │   │   ├── __init__.py
-│   │   │   ├── static_quant.py
-│   │   │   └── utility.py
+│   │   │   └── autoround.py
 │   │   └── weight_only
 │   │       ├── gptq.py
 │   │       ├── __init__.py
@@ -215,15 +210,17 @@ __all__ = [
 # * Note: some code snippets about register algorithm entry
 # filepath: neural_compressor/fwk_name/quantization/algorithm_entry.py
 @register_algo(RTN)
-def rtn_algo_entry()
-    from neural_compressor.fwk_name.algorithms import rtn
+def rtn_entry():
+    from neural_compressor.fwk_name.algorithms.weight_only import rtn
+
     ...
 
-@register_algo(SMOOTH_QUANT)
-def smooth_quant_entry():
-    from neural_compressor.fwk_name.algorithms import smooth_quant
-    ...
 
+@register_algo(AUTOROUND)
+def autoround_quantize_entry():
+    from neural_compressor.fwk_name.algorithms.autoround import autoround
+
+    ...
 ```
 
 

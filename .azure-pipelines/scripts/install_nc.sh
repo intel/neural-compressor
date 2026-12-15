@@ -8,6 +8,9 @@ if ! command -v uv &> /dev/null; then
     export UV_SYSTEM_PYTHON=1
 fi
 
+# uv venv does not ship setuptools, which is required by setup.py
+uv pip install setuptools wheel
+
 if [[ $1 = *"3x_pt"* ]]; then
     uv pip install --no-cache-dir -r requirements_pt.txt
     if [[ $1 = *"hpu"* ]]; then

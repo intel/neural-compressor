@@ -6,20 +6,26 @@
 #   - Native static FP8 amax calibration (`QAD_CALIB_BATCHES`, default 32 -> 128 sequences across 4 GPUs,
 #     or pre-calibrated native `quantizer_state.json` via `QAD_QUANTIZER_STATE`)
 #   - LoRA Path-B (`lora_merge_before_quant=true`): rank=32, alpha=32, dropout=0.0 on
-#     `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj` (146.6M trainable params)
+#     `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj` (159.4M / 159,383,552 trainable params)
 #   - Zero-VRAM self-teacher Top-4096 forward KL (`kd_temperature=1.0`, `kd_loss_weight=1.0`, `ce_loss_weight=0.0`)
 #   - Sequence length 8192, micro-batch 1, grad_accum 4 -> global_batch_size 16 (131,072 tokens/step)
 #   - AdamW (`lr=2e-4 -> 2e-5` cosine, `warmup_steps=50`, `beta2=0.95`, `weight_decay=0.1`, `clip=1.0`)
 #
-# Example (200-step formal alignment run on GPUs 0,1,2,3):
-#   QAD_GPUS=0,1,2,3 QAD_ITERS=200 QAD_SAVE_INTERVAL=1000 \
+# Example (formal 4000-step run saving every 1000 steps on GPUs 0,1,2,3):
+#   QAD_GPUS=0,1,2,3 QAD_ITERS=4000 QAD_SAVE_INTERVAL=1000 \
+#   QAD_QUANTIZER_STATE=/path/to/quantizer_state.json \
 #   QAD_MODEL=/path/to/Qwen3.8-27B QAD_DATA=/path/to/tokenized_prefix \
-#   QAD_OUT=runs/qwen38-27b-mxfp4-qad-lora-b-200 \
+#   QAD_OUT=runs/inc-qwen38-27b-mxfp4-qad-lora-b-4000 \
 #   bash examples/pytorch/llm/qwen/qad/scripts/run_qad_rtxpro_mxfp4_lora_b.sh
 set -euo pipefail
 cd "$(dirname "$0")/../../../../../.."   # neural-compressor repo root
 
-export NCCL_NVLS_ENABLE=0
+export CUDA_DEVICE_MAX_CONNECTIONS="${CUDA_DEVICE_MAX_CONNECTIONS:-1}"
+export NCCL_NVLS_ENABLE="${NCCL_NVLS_ENABLE:-0}"
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
+export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+export HF_HUB_DISABLE_PROGRESS_BARS="${HF_HUB_DISABLE_PROGRESS_BARS:-1}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
 export CUDA_VISIBLE_DEVICES="${QAD_GPUS:-0,1,2,3}"
 export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 
@@ -32,7 +38,9 @@ MODEL="${QAD_MODEL:-${MODEL:-Qwen/Qwen3.8-27B}}"
 DATA_INPUT="${QAD_DATA:-${DATA:-}}"
 OUT="${QAD_OUT:-${OUT:-runs/qwen38-27b-mxfp4-qad-lora-b-rtxpro}}"
 ITERS="${QAD_ITERS:-4000}"
+STOP_AFTER_STEPS="${QAD_STOP_AFTER_STEPS:-0}"
 SAVE_INTERVAL="${QAD_SAVE_INTERVAL:-1000}"
+SAVE_TOTAL_LIMIT="${QAD_SAVE_TOTAL_LIMIT:-4}"
 CALIB_BATCHES="${QAD_CALIB_BATCHES:-32}"
 QUANTIZER_STATE="${QAD_QUANTIZER_STATE:-}"
 EXPORT_DIR="${QAD_EXPORT_DIR:-}"
@@ -58,10 +66,14 @@ fi
 mkdir -p "$OUT"
 
 EXTRA=()
-if [[ "$SAVE_INTERVAL" -le 0 || "$SAVE_INTERVAL" -gt "$ITERS" ]]; then
+if [[ "$SAVE_INTERVAL" -le 0 || ( "$STOP_AFTER_STEPS" -gt 0 && "$SAVE_INTERVAL" -gt "$STOP_AFTER_STEPS" ) || "$SAVE_INTERVAL" -gt "$ITERS" ]]; then
   EXTRA+=(--save_strategy no)
 else
-  EXTRA+=(--save_strategy steps --save_steps "$SAVE_INTERVAL")
+  EXTRA+=(--save_strategy steps --save_steps "$SAVE_INTERVAL" --save_total_limit "$SAVE_TOTAL_LIMIT")
+fi
+
+if [[ "$STOP_AFTER_STEPS" -gt 0 ]]; then
+  EXTRA+=(--stop_after_steps "$STOP_AFTER_STEPS")
 fi
 
 if [[ -n "$QUANTIZER_STATE" ]]; then

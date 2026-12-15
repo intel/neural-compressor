@@ -33,14 +33,6 @@ except:
 
 
 ################ Check imported sys.module first to decide behavior #################
-def is_ipex_imported() -> bool:
-    """Check whether intel_extension_for_pytorch is imported."""
-    for name, _ in sys.modules.items():
-        if name == "intel_extension_for_pytorch":
-            return True
-    return False
-
-
 def is_transformers_imported() -> bool:
     """Check whether transformers is imported."""
     for name, _ in sys.modules.items():
@@ -123,33 +115,6 @@ def is_optimum_habana_available():
     return _optimum_habana_available
 
 
-## check ipex
-if is_package_available("intel_extension_for_pytorch"):
-    _ipex_available = True
-else:
-    _ipex_available = False
-
-
-def is_ipex_available():
-    """Return whether ipex is available."""
-    return _ipex_available
-
-
-def get_ipex_version():
-    """Return ipex version if ipex exists."""
-    if is_ipex_available():
-        try:
-            import intel_extension_for_pytorch as ipex
-
-            ipex_version = ipex.__version__.split("+")[0]
-        except ValueError as e:  # pragma: no cover
-            assert False, "Got an unknown version of intel_extension_for_pytorch: {}".format(e)
-        version = Version(ipex_version)
-        return version
-    else:
-        return None
-
-
 TORCH_VERSION_2_2_2 = Version("2.2.2")
 TORCH_VERSION_2_7_0 = Version("2.7.0")
 TORCH_VERSION_2_8_0 = Version("2.8.0")
@@ -157,7 +122,7 @@ TORCH_VERSION_2_11_0 = Version("2.11.0")
 
 
 def get_torch_version():
-    """Return torch version if ipex exists."""
+    """Return torch version."""
     try:
         torch_version = torch.__version__.split("+")[0]
     except ValueError as e:  # pragma: no cover

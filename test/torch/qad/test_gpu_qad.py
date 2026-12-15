@@ -20,8 +20,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from safetensors import safe_open
 import torch
+from safetensors import safe_open
 from transformers import TrainingArguments
 
 from neural_compressor.torch.distillation import DistillConfig
@@ -52,6 +52,7 @@ class TestGPUQAD(unittest.TestCase):
     def setUp(self):
         import torch.distributed as dist
 
+        self._saved_env = dict(os.environ)
         local_rank = int(os.environ.get("LOCAL_RANK", "0"))
         torch.cuda.set_device(local_rank)
         os.environ.setdefault("MASTER_ADDR", "127.0.0.1")
@@ -68,9 +69,14 @@ class TestGPUQAD(unittest.TestCase):
 
     def tearDown(self):
         import torch.distributed as dist
+        from accelerate.state import AcceleratorState
 
-        if getattr(self, "_created_pg", False) and dist.is_initialized():
-            dist.destroy_process_group()
+        if getattr(self, "_created_pg", False):
+            AcceleratorState._reset_state(True)
+            if dist.is_initialized():
+                dist.destroy_process_group()
+            os.environ.clear()
+            os.environ.update(self._saved_env)
 
     def _lora_model(self, quant_order):
         torch.manual_seed(0)
@@ -92,7 +98,13 @@ class TestGPUQAD(unittest.TestCase):
         model = prepare_qad_model(
             model,
             config,
-            lora_config={"r": 4, "lora_alpha": 4, "target_modules": ["q_proj"], "bias": "none", "task_type": "CAUSAL_LM"},
+            lora_config={
+                "r": 4,
+                "lora_alpha": 4,
+                "target_modules": ["q_proj"],
+                "bias": "none",
+                "task_type": "CAUSAL_LM",
+            },
             lora_merge_before_quant=(quant_order == "lora_then_quant"),
         )
         return model.to("cuda")
@@ -138,11 +150,15 @@ class TestGPUQAD(unittest.TestCase):
 
     def test_cpu_teacher_logits_work_with_cuda_student(self):
         student = self._lora_model("quant_then_lora")
-        teacher = build_tiny_qwen35(
-            num_hidden_layers=2,
-            layer_types=["full_attention", "full_attention"],
-            dtype=torch.float32,
-        ).cpu().eval()
+        teacher = (
+            build_tiny_qwen35(
+                num_hidden_layers=2,
+                layer_types=["full_attention", "full_attention"],
+                dtype=torch.float32,
+            )
+            .cpu()
+            .eval()
+        )
         batch = {
             "input_ids": torch.randint(0, 128, (1, 16), device="cuda"),
             "attention_mask": torch.ones(1, 16, dtype=torch.long, device="cuda"),
@@ -182,11 +198,15 @@ class TestGPUQAD(unittest.TestCase):
 
     def test_trainer_fsdp2_resume(self):
         student = self._lora_model("lora_then_quant")
-        teacher = build_tiny_qwen35(
-            num_hidden_layers=2,
-            layer_types=["full_attention", "full_attention"],
-            dtype=torch.bfloat16,
-        ).to("cuda").eval()
+        teacher = (
+            build_tiny_qwen35(
+                num_hidden_layers=2,
+                layer_types=["full_attention", "full_attention"],
+                dtype=torch.bfloat16,
+            )
+            .to("cuda")
+            .eval()
+        )
         dataset = [
             {
                 "input_ids": torch.randint(0, 128, (16,)),

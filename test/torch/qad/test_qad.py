@@ -18,10 +18,10 @@ import json
 import struct
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -29,9 +29,9 @@ import torch.nn.functional as F
 from transformers import TrainingArguments
 
 from neural_compressor.torch.distillation import (
-    DistillConfig,
     DistillationConfig,
     DistillationTrainingArguments,
+    DistillConfig,
     LogitsKLLoss,
     TopKLogitsKLLoss,
     topk_kl,
@@ -46,9 +46,9 @@ from neural_compressor.torch.qad import (
 )
 from neural_compressor.torch.quantization import (
     FakeQuantConfig,
+    QuantizationTrainingArguments,
     QuantLoraLinear,
     QuantSchemeRule,
-    QuantizationTrainingArguments,
     prepare_qat,
     quantize,
     save_fsdp2_peft_adapter,
@@ -283,8 +283,12 @@ class TestQADTrainer(unittest.TestCase):
         loss = trainer.compute_loss(student, batch)
 
         with torch.no_grad():
-            student_logits = student(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits
-            teacher_logits = teacher(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits
+            student_logits = student(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits
+            teacher_logits = teacher(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits
             manual = topk_kl(student_logits, teacher_logits, k=16).mean()
         torch.testing.assert_close(loss, manual)
 
@@ -319,8 +323,12 @@ class TestDistillModes(unittest.TestCase):
         }
         loss = trainer.compute_loss(student, batch)
         with torch.no_grad():
-            student_logits = student(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits
-            teacher_logits = trainer.teacher(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits
+            student_logits = student(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits
+            teacher_logits = trainer.teacher(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits
             expected = topk_kl(student_logits, teacher_logits, k=16, reverse=True).mean()
         torch.testing.assert_close(loss, expected)
 
@@ -332,14 +340,22 @@ class TestDistillModes(unittest.TestCase):
         }
         loss = trainer.compute_loss(student, batch)
         with torch.no_grad():
-            student_logits = student(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits.float()
-            teacher_logits = trainer.teacher(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits.float()
-            expected = F.kl_div(
-                F.log_softmax(student_logits, dim=-1),
-                F.log_softmax(teacher_logits, dim=-1),
-                reduction="none",
-                log_target=True,
-            ).sum(dim=-1).mean()
+            student_logits = student(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits.float()
+            teacher_logits = trainer.teacher(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits.float()
+            expected = (
+                F.kl_div(
+                    F.log_softmax(student_logits, dim=-1),
+                    F.log_softmax(teacher_logits, dim=-1),
+                    reduction="none",
+                    log_target=True,
+                )
+                .sum(dim=-1)
+                .mean()
+            )
         torch.testing.assert_close(loss, expected)
 
     def test_full_vocab_reverse_matches_manual_formula(self):
@@ -350,14 +366,22 @@ class TestDistillModes(unittest.TestCase):
         }
         loss = trainer.compute_loss(student, batch)
         with torch.no_grad():
-            student_logits = student(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits.float()
-            teacher_logits = trainer.teacher(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits.float()
-            expected = F.kl_div(
-                F.log_softmax(teacher_logits, dim=-1),
-                F.log_softmax(student_logits, dim=-1),
-                reduction="none",
-                log_target=True,
-            ).sum(dim=-1).mean()
+            student_logits = student(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits.float()
+            teacher_logits = trainer.teacher(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits.float()
+            expected = (
+                F.kl_div(
+                    F.log_softmax(teacher_logits, dim=-1),
+                    F.log_softmax(student_logits, dim=-1),
+                    reduction="none",
+                    log_target=True,
+                )
+                .sum(dim=-1)
+                .mean()
+            )
         torch.testing.assert_close(loss, expected)
 
     def test_plain_ce(self):
@@ -369,7 +393,9 @@ class TestDistillModes(unittest.TestCase):
         }
         loss = trainer.compute_loss(student, batch)
         with torch.no_grad():
-            logits = student(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False).logits
+            logits = student(
+                input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
+            ).logits
             expected = F.cross_entropy(
                 logits[:, :-1].reshape(-1, logits.shape[-1]).float(), batch["labels"][:, 1:].reshape(-1)
             )
@@ -391,7 +417,13 @@ class TestLoraAndExportRoundtrip(unittest.TestCase):
         return prepare_qad_model(
             tiny_model(),
             cfg,
-            lora_config={"r": 4, "lora_alpha": 4, "target_modules": ["q_proj"], "bias": "none", "task_type": "CAUSAL_LM"},
+            lora_config={
+                "r": 4,
+                "lora_alpha": 4,
+                "target_modules": ["q_proj"],
+                "bias": "none",
+                "task_type": "CAUSAL_LM",
+            },
             lora_merge_before_quant=merge_before_quant,
         )
 
@@ -496,8 +528,14 @@ class TestWrapperAndExampleHelpers(unittest.TestCase):
         self.assertTrue(all(parameter.grad is None for parameter in teacher.parameters()))
 
     def test_save_adapter_keeps_trained_weights(self):
+        from torch.distributed.algorithms._checkpoint.checkpoint_wrapper import checkpoint_wrapper
+
         model = _apply_peft_lora(tiny_model(), merge_before_quant=False)
         expected = {name: value.detach().clone() for name, value in model.state_dict().items() if "lora_" in name}
+        # Wrap decoder layers in CheckpointWrapper to mirror FSDP2 `activation_checkpointing=True`
+        layers = model.base_model.model.model.layers
+        for idx in range(len(layers)):
+            layers[idx] = checkpoint_wrapper(layers[idx])
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(save_fsdp2_peft_adapter(model, tmp, should_save=True))
             reloaded = _apply_peft_lora(tiny_model(), merge_before_quant=False)
@@ -550,10 +588,14 @@ class TestWrapperAndExampleHelpers(unittest.TestCase):
     def test_prepare_data_writes_independent_document_count(self):
         prepare_data = load_qad_example("prepare_data.py")
 
+        seen_messages = []
+
         class Tokenizer:
             eos_token_id = 99
+            model_max_length = 8192
 
-            def apply_chat_template(self, *args, **kwargs):
+            def apply_chat_template(self, messages, *args, **kwargs):
+                seen_messages.append(messages)
                 return "conversation"
 
             def __call__(self, text, add_special_tokens=False):
@@ -565,16 +607,38 @@ class TestWrapperAndExampleHelpers(unittest.TestCase):
         sys.modules["datasets"] = SimpleNamespace(
             load_dataset=lambda *args, **kwargs: iter(
                 [
-                    {"messages": [{"role": "user", "content": "a"}]},
+                    {
+                        "messages": [
+                            {"role": "user", "content": "a"},
+                            {
+                                "role": "assistant",
+                                "content": "ans",
+                                "reasoning_content": "hidden_cot",
+                                "tool_calls": [{"function": {"name": "f", "arguments": '{"k": 1}'}}],
+                            },
+                        ]
+                    },
                     {"messages": [{"role": "user", "content": "b"}]},
                 ]
             )
         )
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp) / "tokens"
+            prefix_eod = Path(tmp) / "tokens_eod"
             old_argv = sys.argv
             try:
                 sys.argv = ["prepare_data.py", "--model", "fake", "--out", str(prefix), "--max-samples", "2"]
+                prepare_data.main()
+                sys.argv = [
+                    "prepare_data.py",
+                    "--model",
+                    "fake",
+                    "--out",
+                    str(prefix_eod),
+                    "--max-samples",
+                    "2",
+                    "--append-eod",
+                ]
                 prepare_data.main()
             finally:
                 sys.argv = old_argv
@@ -589,12 +653,36 @@ class TestWrapperAndExampleHelpers(unittest.TestCase):
                 handle.read(1)
                 sequence_count = struct.unpack("<Q", handle.read(8))[0]
                 document_count = struct.unpack("<Q", handle.read(8))[0]
-                handle.read(sequence_count * 4)
+                lengths = np.frombuffer(handle.read(sequence_count * 4), dtype=np.int32).tolist()
                 handle.read(sequence_count * 8)
-                indices = np.frombuffer(handle.read(document_count * 8), dtype=np.int64)
+                indices = np.frombuffer(handle.read(document_count * 8), dtype=np.int64).tolist()
+            with open(f"{prefix_eod}.idx", "rb") as handle:
+                handle.read(9 + 8 + 1)
+                seq_eod = struct.unpack("<Q", handle.read(8))[0]
+                doc_eod = struct.unpack("<Q", handle.read(8))[0]
+                lengths_eod = np.frombuffer(handle.read(seq_eod * 4), dtype=np.int32).tolist()
+                handle.read(seq_eod * 8)
+                indices_eod = np.frombuffer(handle.read(doc_eod * 8), dtype=np.int64).tolist()
         self.assertEqual(sequence_count, 2)
         self.assertEqual(document_count, 3)
-        self.assertEqual(indices.tolist(), [0, 3, 6])
+        self.assertEqual(lengths, [2, 2])
+        # Megatron-Core IndexedDataset stores sequence index boundaries [0, 1, 2], not token cumsum.
+        self.assertEqual(indices, [0, 1, 2])
+        self.assertEqual(lengths_eod, [3, 3])
+        self.assertEqual(indices_eod, [0, 1, 2])
+        self.assertNotIn("reasoning_content", seen_messages[0][1])
+        self.assertEqual(seen_messages[0][1]["tool_calls"][0]["function"]["arguments"], {"k": 1})
+
+    def test_calibrate_amax_cli_defaults_to_s128_and_vllm_sync(self):
+        calib_cli = load_qad_example("calibrate_amax.py")
+        old_argv = sys.argv
+        try:
+            sys.argv = ["calibrate_amax.py", "--recipe", "r.yaml", "--data", "d", "--out", "o.json"]
+            parsed = calib_cli.parse()
+        finally:
+            sys.argv = old_argv
+        self.assertEqual(parsed.samples, 128)
+        self.assertTrue(parsed.sync_fused_amax)
 
     def test_generic_hf_hidden_uses_root_wrapper_output(self):
         class GenericHF(torch.nn.Module):

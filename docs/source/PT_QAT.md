@@ -225,119 +225,21 @@ This section describes the key building blocks used by QAT under the hood.
 
 ### 1. `prepare_qat` and Module Replacement
 
-The QAT preparation uses utility functions in `neural_compressor/torch/algorithms/qat/quant_utils.py`:
-
-```python
-def replace_with_quant_linear(model, quant_cfg=None):
-    """Recursively replace modules with quantized modules."""
-    for name, child in model.named_children():
-        if isinstance(child, nn.Linear):
-            if "lm_head" in name:
-                continue
-            # Replace on the parent
-            quantized = convert(child, quant_cfg, QuantLinear)
-            setattr(model, name, quantized)
-        replace_with_quant_linear(getattr(model, name), quant_cfg=quant_cfg)
-    return model
-```
-
-- All `nn.Linear` layers (except `lm_head` by default) are recursively replaced with `QuantLinear`.
-- The quantization configuration (`quant_cfg`) is retrieved from AutoRound schemes (`preset_name_to_scheme`).
+`prepare_qat(model, FakeQuantConfig(...))` matches modules against the config rules and swaps every supported module
+(e.g. `nn.Linear`) for its fake-quant counterpart in place. The conversion logic lives in
+`neural_compressor/torch/algorithms/fake_quant/conversion.py` (`convert_to_quantized_model`, `replace_quant_modules`).
 
 ### 2. `QuantLinear`
 
-Defined in `neural_compressor/torch/algorithms/qat/quant_linear.py`:
-
-```python
-class QuantLinear(nn.Module):
-    """Quantized version of nn.Linear."""
-
-    def forward(self, input: torch.Tensor):
-        qw = self.weight_quantizer(self.weight)
-        qi = self.input_quantizer(input)
-        out = F.linear(qi, qw, self.bias)
-        out = self.output_quantizer(out)
-        return out
-
-    def _setup(self, quant_cfg):
-        self.weight_quantizer = TensorQuantizer(
-            data_type=quant_cfg.data_type,
-            block_size=quant_cfg.group_size,
-            bits=quant_cfg.bits,
-            sym=quant_cfg.sym,
-            if_quant=True,
-            learn_exponent=False,
-        )
-        self.input_quantizer = TensorQuantizer(
-            data_type=quant_cfg.act_data_type,
-            block_size=quant_cfg.act_group_size,
-            bits=quant_cfg.act_bits,
-            sym=quant_cfg.act_sym,
-            if_quant=True,
-            learn_exponent=False,
-        )
-        self.output_quantizer = TensorQuantizer(
-            data_type=quant_cfg.act_data_type,
-            block_size=quant_cfg.act_group_size,
-            bits=quant_cfg.act_bits,
-            sym=quant_cfg.act_sym,
-            if_quant=False,
-        )
-        # Disable output quantization for now
-        self.output_quantizer.disable()
-```
-
-Key points:
-
-- **Weight quantizer**: usually MXFP4 or MXFP8 with block-wise scaling.
-- **Input quantizer**: activation quantization; configurable via AutoRound scheme.
-- **Output quantizer**: currently disabled (acts as a pure passthrough). This can be extended later if full activation quantization is needed.
+Defined in `neural_compressor/torch/algorithms/fake_quant/quant_linear.py`. It is a drop-in `nn.Linear` subclass that
+shares the original `weight`/`bias` parameters and holds `weight_quantizer`, `input_quantizer` and `output_quantizer`
+(`TensorQuantizer`) slots configured from the matched `ModuleQuantConfig`.
 
 ### 3. `TensorQuantizer`
 
-Defined in `neural_compressor/torch/algorithms/qat/tensor_quantizer.py`, this module encapsulates the fake-quant logic:
-
-```python
-class TensorQuantizer(nn.Module):
-    def __init__(
-        self,
-        data_type="mx_fp8",
-        bits=8,
-        block_size=32,
-        sym=True,
-        if_quant=True,
-        learn_exponent=False,
-        amax=None,
-        scale_shape=None,
-        device=None,
-    ):
-        ...
-        assert get_quant_func is not None, "The quantization function is imported from AutoRound, please install it."
-
-        self.quant_func, self.data_type = get_quant_func(self.data_type, self.num_bits, self.sym)
-        ...
-```
-
-In the forward pass:
-
-```python
-def forward(self, inputs: torch.Tensor):
-    if self._disabled or (not self._if_quant):
-        self._input_dtype = inputs.dtype
-        return inputs
-
-    x = inputs.contiguous()
-    if self.fake_quant:
-        q = self._fake_quantize(x)[0]
-    else:
-        q = self._real_quantize(x)
-
-    return q.to(inputs.dtype)
-```
-
-- Uses AutoRound’s `get_quant_func` to obtain the proper quantizer for `mx_fp4`, `mx_fp8`, etc.
-- Supports block-wise exponent sharing (`block_size`) and optional saving of scales.
-- For MX formats, `weight_pack` can pack weights and E8M0 scales to efficient storage formats.
+Defined in `neural_compressor/torch/algorithms/fake_quant/tensor_quantizer.py`. Each instance applies fake
+quantize-dequantize for one tensor slot according to its `QuantizerConfig` (format, dynamic/static `amax`, observer,
+backend) and uses a straight-through estimator in the backward pass.
 
 ### 4. QAT-Specific Trainer (`QATTrainer`)
 
@@ -390,30 +292,6 @@ class DataArguments:
     )
     train_size: int = 0  # 0 = default / automatic
     eval_size: int = 0
-```
-
-
-### AutoRound Quantization Schemes
-
-The mapping from scheme names to quantization configs is handled by AutoRound:
-
-```python
-from auto_round.schemes import preset_name_to_scheme
-
-quant_cfg = preset_name_to_scheme(scheme)
-```
-
-This `quant_cfg` is then used to initialize `TensorQuantizer` instances inside `QuantLinear`.
-
-### Detecting Quantization Format
-
-`get_quantization_format` inspects layers to determine the applied MX format:
-
-```python
-if weight_quantizer.num_bits == 8 and weight_quantizer.data_type == "mx_fp8":
-    return "MXFP8"
-if weight_quantizer.num_bits == 4 and weight_quantizer.data_type == "mx_fp4":
-    return "MXFP4"
 ```
 
 ---
