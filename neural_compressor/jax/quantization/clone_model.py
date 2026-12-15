@@ -45,17 +45,6 @@ def clone_model(model):
     creating randomly generated values that will get replaced later.
     Then manually copies protos of original model since they are not stored in config.
     """
-    new_model = _build_new_model(model)
-    _restore_protobufs(model, new_model)
-    return new_model
-
-
-def _build_new_model(original_model):
-    """Replaces original add_weight() (used internally by from_config())
-    with faster version, which creates copies of original weights.
-
-    Then calls from_config(), and restores original add_weight()
-    """
 
     def _fast_add_weight(self, name=None, shape=None, initializer=None, **kwargs):
         """Replacement for add_weight() that uses WeightCopyInitializer."""
@@ -71,23 +60,25 @@ def _build_new_model(original_model):
             )
         return original_add_weight(self, name=name, shape=shape, initializer=initializer, **kwargs)
 
-    original_var_map, ambiguous_paths = _build_var_map(original_model)
+    original_var_map, ambiguous_paths = _build_var_map(model)
     original_add_weight = keras.layers.Layer.add_weight
 
     keras.layers.Layer.add_weight = _fast_add_weight
     try:
-        model = original_model.__class__.from_config(original_model.get_config())
+        new_model = model.__class__.from_config(model.get_config())
     finally:
         keras.layers.Layer.add_weight = original_add_weight
 
+    _restore_protobufs(model, new_model)
+
     # Models built by subclassing keras.Model do not store their weights in config.
     # Additional loop over original model is required to build each layer and assign proper values to cloned model.
-    if len(model.variables) != len(original_model.variables) or not model.built:
-        _build_all_layers(original_model, model)
+    if len(new_model.variables) != len(model.variables) or not new_model.built:
+        _build_all_layers(model, new_model)
 
     if len(ambiguous_paths) > 0:
-        _copy_ambiguous_variables(original_model, model, ambiguous_paths)
-    return model
+        _copy_ambiguous_variables(model, new_model, ambiguous_paths)
+    return new_model
 
 
 def _build_all_layers(original_model, model):
