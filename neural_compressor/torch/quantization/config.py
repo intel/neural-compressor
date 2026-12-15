@@ -42,15 +42,11 @@ from neural_compressor.common.utils import (
     GPTQ,
     HQQ,
     HYBRID_GPTQ,
-    MIXED_PRECISION,
-    MX_QUANT,
     OP_NAME_OR_MODULE_TYPE,
     RTN,
-    SMOOTH_QUANT,
-    STATIC_QUANT,
     TEQ,
 )
-from neural_compressor.torch.utils import is_hpex_available, is_ipex_imported, is_transformers_imported, logger
+from neural_compressor.torch.utils import is_hpex_available, is_transformers_imported, logger
 from neural_compressor.torch.utils.constants import (
     LM_HEAD_NAMES,
     PRIORITY_AUTOROUND,
@@ -81,8 +77,6 @@ class OperatorConfig(NamedTuple):
 class TorchBaseConfig(BaseConfig):
     """Base config class for torch backend."""
 
-    # re-write func _get_op_name_op_type_config to fallback op_type with string
-    # because there are some special op_types for IPEX backend: `Linear&Relu`, `Linear&add`, ...
     def __init__(self, white_list=DEFAULT_WHITE_LIST):
         super().__init__(white_list)
         self.params_list = self.__class__._generate_params_list()
@@ -98,8 +92,6 @@ class TorchBaseConfig(BaseConfig):
                 op_type_config_dict[new_name] = config
             else:
                 op_name_config_dict[name] = config
-                if is_ipex_imported():
-                    op_type_config_dict[name] = config
         return op_type_config_dict, op_name_config_dict
 
     @classmethod
@@ -1128,413 +1120,6 @@ def get_default_AutoRound_config(processor_type: Optional[Union[str, torch_utils
     return AutoRoundConfig.get_predefined_configs()[process_type]
 
 
-######################## MX Config ###############################
-@register_config(framework_name=FRAMEWORK_NAME, algo_name=MX_QUANT)
-class MXQuantConfig(TorchBaseConfig):
-    """Config class for MX quantization."""
-
-    supported_configs: List[OperatorConfig] = []
-    name = MX_QUANT
-
-    def __init__(
-        self,
-        w_dtype: str = "int8",
-        act_dtype: str = "int8",
-        out_dtype: str = "bfloat16",
-        blocksize: int = 32,
-        round_method: str = "nearest",
-        weight_only: bool = False,
-        white_list: Optional[List[OP_NAME_OR_MODULE_TYPE]] = DEFAULT_WHITE_LIST,
-        **kwargs,
-    ):
-        """Init MX quantization config.
-
-        Args:
-            w_dtype (str): Data type for weights, default is "int8".
-            act_dtype (str): Data type for activations, default is "int8".
-            out_dtype (str): Data type for outputs, default is "bfloat16".
-            blocksize (int): Granularity to share the scale, default is 32.
-            round_method (str): Round method, default is "nearest".
-            weight_only (bool): Whether implement weight_only, default is False.
-            white_list (Optional[List[OP_NAME_OR_MODULE_TYPE]]): White list of operator names or module types.
-              Default is DEFAULT_WHITE_LIST.
-        """
-        super().__init__(white_list=white_list)
-        self.w_dtype = w_dtype
-        self.act_dtype = act_dtype
-        self.out_dtype = out_dtype
-        self.blocksize = blocksize
-        self.round_method = round_method
-        self.weight_only = weight_only
-        self._post_init()
-
-    @classmethod
-    def register_supported_configs(cls) -> List[OperatorConfig]:
-        """Register supported configurations."""
-        supported_configs = []
-        linear_mx_config = MXQuantConfig(
-            w_dtype=[
-                "int8",
-                "int4",
-                "int2",
-                "fp8_e5m2",
-                "fp8_e4m3",
-                "fp6_e3m2",
-                "fp6_e2m3",
-                "fp4",
-                "float16",
-                "bfloat16",
-                "float32",
-            ],
-            act_dtype=[
-                "int8",
-                "int4",
-                "int2",
-                "fp8_e5m2",
-                "fp8_e4m3",
-                "fp6_e3m2",
-                "fp6_e2m3",
-                "fp4",
-                "float16",
-                "bfloat16",
-                "float32",
-            ],
-            out_dtype=["bfloat16", "float16", "float32"],
-            blocksize=[2, 4, 8, 16, 32, 64, 128, 256, 512],
-            round_method=["nearest", "dither", "floor", "even"],
-            weight_only=[True, False],
-        )
-        operators = [torch.nn.Linear, torch.nn.functional.linear]
-        supported_configs.append(OperatorConfig(config=linear_mx_config, operators=operators))
-        cls.supported_configs = supported_configs
-
-    @staticmethod
-    def get_model_info(model: torch.nn.Module) -> List[Tuple[str, Callable]]:
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        white_list = (
-            torch.nn.Linear,
-            torch.nn.functional.linear,
-        )
-
-        filter_result = []
-        for op_name, module in model.named_modules():
-            if module.__class__ in white_list:
-                pair = (op_name, type(module).__name__)
-                filter_result.append(pair)
-        logger.debug(f"Get model info: {filter_result}")
-        return filter_result
-
-    @classmethod
-    def get_config_set_for_tuning(cls) -> Union[None, "MXQuantConfig", List["MXQuantConfig"]]:
-        """Get the default configuration set for tuning."""
-        return MXQuantConfig(weight_only=[False, True])
-
-
-def get_default_mx_config() -> MXQuantConfig:
-    """Generate the default mx config.
-
-    Returns:
-        the default rtn config.
-    """
-    return MXQuantConfig()
-
-
-######################## Static Quant Config ###############################
-@register_config(framework_name=FRAMEWORK_NAME, algo_name=STATIC_QUANT)
-class INT8StaticQuantConfig(TorchBaseConfig):
-    """Config class for static quantization."""
-
-    name = STATIC_QUANT
-    supported_configs: List[OperatorConfig] = []
-
-    def __init__(
-        self,
-        w_dtype: str = "int8",
-        w_sym: bool = True,
-        w_granularity: str = "per_channel",
-        w_algo: str = "minmax",
-        act_dtype: str = "uint8",
-        act_sym: bool = False,
-        act_granularity: str = "per_tensor",
-        act_algo: str = "minmax",
-        excluded_precisions: list = [],
-        white_list: Optional[List[OP_NAME_OR_MODULE_TYPE]] = DEFAULT_WHITE_LIST,
-        model_info: Optional[List[Tuple[str, Callable]]] = None,
-        **kwargs,
-    ):
-        """Init StaticQuant Config.
-
-        Args:
-            w_dtype (str): Data type for weights, default is "int8".
-            w_sym (bool): Whether to use symmetric quantization for weights, default is True.
-            w_granularity (str): Level of quantization granularity for weights, default is "per_channel".
-            w_algo (str): Quatization algorithm used to compute parameters for weights, default is "minmax".
-            act_dtype (str): Data type for activations, default is "uint8".
-            act_sym (bool): Whether to use symmetric quantization for activations, default is False.
-            act_granularity (str): Level of quantization granularity for activations, default is "per_tensor".
-            act_algo (str): Quatization algorithm used to compute parameters for activations, default is "minmax".
-            excluded_precisions (list): Precisions to be excluded, Default value is empty list.
-            white_list (Optional[List[OP_NAME_OR_MODULE_TYPE]]): White list of operator names or module types.
-                                                                 Default is DEFAULT_WHITE_LIST.
-            model_info (Optional): used to keep model info for XPU device.  # TODO: should be removed from input arguments
-        """
-        super().__init__(white_list=white_list)
-        self.w_dtype = w_dtype
-        self.w_sym = w_sym
-        self.w_granularity = w_granularity
-        self.w_algo = w_algo
-        self.act_dtype = act_dtype
-        self.act_sym = act_sym
-        self.act_granularity = act_granularity
-        self.act_algo = act_algo
-        self.excluded_precisions = excluded_precisions
-        self.model_info = model_info
-        self._post_init()
-
-    @classmethod
-    def register_supported_configs(cls) -> List[OperatorConfig]:
-        """Register supported configurations."""
-        supported_configs = []
-        linear_static_config = INT8StaticQuantConfig()
-        operators = [torch.nn.Linear]
-        supported_configs.append(OperatorConfig(config=linear_static_config, operators=operators))
-        cls.supported_configs = supported_configs
-
-    @staticmethod
-    def get_model_info_for_ipex(model: torch.nn.Module, example_inputs) -> List[Tuple[str, Callable]]:
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        from neural_compressor.torch.algorithms.static_quant import get_quantizable_ops_recursively
-
-        _, _, _, _, model_info = get_quantizable_ops_recursively(model, example_inputs=example_inputs)
-        return model_info
-
-    def get_model_info_for_ipex_xpu(self, model: torch.nn.Module) -> List[Tuple[str, Callable]]:  # pragma: no cover
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        if self.model_info:
-            return self.model_info
-        else:
-            white_list = torch.quantization.quantization_mappings.get_default_qconfig_propagation_list()
-            filter_result = []
-            for op_name, module in model.named_modules():
-                if type(module) in white_list:
-                    pair = (op_name, type(module).__name__)
-                    filter_result.append(pair)
-            logger.debug(f"Get model info: {filter_result}")
-            self.model_info = filter_result
-            return filter_result
-
-    def get_model_info(self, model: torch.nn.Module, example_inputs=None) -> List[Tuple[str, Callable]]:
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        from neural_compressor.torch.utils.auto_accelerator import auto_detect_accelerator
-
-        if is_ipex_imported():
-            if auto_detect_accelerator().current_device() == "cpu":
-                return INT8StaticQuantConfig.get_model_info_for_ipex(model, example_inputs)
-            else:
-                return INT8StaticQuantConfig.get_model_info_for_ipex_xpu(self, model)
-
-    def to_config_mapping(
-        self, config_list: List[BaseConfig] = None, model_info: List[Tuple[str, str]] = None
-    ) -> OrderedDictType[Union[str, str], OrderedDictType[str, BaseConfig]]:
-        """Convert the configuration to a mapping.
-
-        Args:
-            config_list (List[BaseConfig]): List of base configurations. Default is None.
-            model_info (List[Tuple[str, str]]): List of tuples containing the name and type of each module in the model.
-                Default is None.
-
-        Returns:
-            OrderedDictType[Union[str, str], OrderedDictType[str, BaseConfig]]: The configuration mapping.
-        """
-        if is_ipex_imported():
-            return super().to_config_mapping(config_list, model_info)
-        config_mapping = OrderedDict({self.name: self})
-        return config_mapping
-
-    @classmethod
-    def get_config_set_for_tuning(cls) -> Union[None, "INT8StaticQuantConfig", List["INT8StaticQuantConfig"]]:
-        """Get the default configuration set for tuning."""
-        return INT8StaticQuantConfig(act_sym=[True, False], act_algo=["kl", "minmax"])
-
-
-def get_default_static_config() -> INT8StaticQuantConfig:
-    """Generate the default static quant config.
-
-    Returns:
-        the default static quant config.
-    """
-    return INT8StaticQuantConfig()
-
-
-######################## Smooth Quant Config ###############################
-@register_config(framework_name=FRAMEWORK_NAME, algo_name=SMOOTH_QUANT)
-class SmoothQuantConfig(TorchBaseConfig):
-    """Config class for smooth quantization."""
-
-    name = SMOOTH_QUANT
-    supported_configs: List[OperatorConfig] = []
-
-    def __init__(
-        self,
-        w_dtype: str = "int8",
-        w_sym: bool = True,
-        w_granularity: str = "per_channel",
-        w_algo: str = "minmax",
-        act_dtype: str = "uint8",
-        act_sym: bool = False,
-        act_granularity: str = "per_tensor",
-        act_algo: str = "minmax",
-        excluded_precisions: list = [],
-        alpha: float = 0.5,
-        folding: bool = False,
-        # below for autotune
-        scale_sharing: bool = False,
-        init_alpha: float = 0.5,
-        alpha_min: float = 0.0,
-        alpha_max: float = 1.0,
-        alpha_step: float = 0.1,
-        shared_criterion: str = "max",
-        do_blockwise: bool = False,
-        auto_alpha_args: dict = None,
-        white_list: Optional[List[OP_NAME_OR_MODULE_TYPE]] = DEFAULT_WHITE_LIST,
-        **kwargs,
-    ):
-        """Init SmoothQuant Config.
-
-        Args:
-            w_dtype (str): Data type for weights, default is "int8".
-            w_sym (bool): Whether to use symmetric quantization for weights, default is True.
-            w_granularity (str): Level of quantization granularity for weights, default is "per_channel".
-            w_algo (str): Quatization algorithm used to compute parameters for weights, default is "minmax".
-            act_dtype (str): Data type for activations, default is "uint8".
-            act_sym (bool): Whether to use symmetric quantization for activations, default is False.
-            act_granularity (str): Level of quantization granularity for activations, default is "per_tensor".
-            act_algo (str): Quatization algorithm used to compute parameters for activations, default is "minmax".
-            excluded_precisions (list): Precisions to be excluded, Default value is empty list.
-            alpha (float): Value to balance input and weight quantization error, between 0 and 1, default is 0.5.
-            folding (bool): Whether to fold mul into the previous layer, default is False.
-            scale_sharing (bool): Whether share the same scale for layers with the same input, default is False.
-            init_alpha (float): Value to get baseline quantization error for auto-tuning, default is 0.5.
-            alpha_min (float): Min value of auto-tuning alpha search space, default is 0.0.
-            alpha_max (float): Max value of auto-tuning alpha search space, default is 1.0.
-            alpha_step (float): Step_size of auto-tuning alpha search space, default is 0.1.
-            shared_criterion (str): Criterion for input LayerNorm op of a transformer block, default is "max".
-            do_blockwise (bool): Whether to enable block-wise auto-tuning, default is False.
-            auto_alpha_args (bool): Arguments for auto alpha searching, default is None.
-            white_list (Optional[List[OP_NAME_OR_MODULE_TYPE]]): White list of operator names or module types.
-                                                                 Default is DEFAULT_WHITE_LIST.
-        """
-        super().__init__(white_list=white_list)
-        self.w_dtype = w_dtype
-        self.w_sym = w_sym
-        self.w_granularity = w_granularity
-        self.w_algo = w_algo
-        self.act_dtype = act_dtype
-        self.act_sym = act_sym
-        self.act_granularity = act_granularity
-        self.act_algo = act_algo
-        self.excluded_precisions = excluded_precisions
-        self.alpha = alpha
-        self.folding = folding
-        # below for autotune
-        self.scale_sharing = scale_sharing
-        self.init_alpha = init_alpha
-        self.alpha_min = alpha_min
-        self.alpha_max = alpha_max
-        self.alpha_step = alpha_step
-        self.shared_criterion = shared_criterion
-        self.do_blockwise = do_blockwise
-        self.auto_alpha_args = {
-            "init_alpha": self.init_alpha,
-            "alpha_min": self.alpha_min,
-            "alpha_max": self.alpha_max,
-            "alpha_step": self.alpha_step,
-            "shared_criterion": self.shared_criterion,
-            "do_blockwise": self.do_blockwise,
-        }
-        self._post_init()
-
-    @classmethod
-    def register_supported_configs(cls) -> List[OperatorConfig]:
-        """Register supported configurations."""
-        supported_configs = []
-        # TODO(Yi)
-        linear_sq_config = SmoothQuantConfig()
-        operators = [torch.nn.Linear]
-        supported_configs.append(OperatorConfig(config=linear_sq_config, operators=operators))
-        cls.supported_configs = supported_configs
-
-    def get_model_info(self, model: torch.nn.Module, example_inputs) -> List[Tuple[str, Callable]]:
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        from neural_compressor.torch.algorithms.smooth_quant import get_quantizable_ops_recursively
-
-        model_info, cfgs, op_infos_from_cfgs, output_tensor_id_op_name = get_quantizable_ops_recursively(
-            model, example_inputs, alpha=self.alpha, act_algo=self.act_algo, inplace=True
-        )
-        model.cfgs, model.op_infos_from_cfgs, model.output_tensor_id_op_name = (
-            cfgs,
-            op_infos_from_cfgs,
-            output_tensor_id_op_name,
-        )
-        return model_info
-
-    @classmethod
-    def get_config_set_for_tuning(cls) -> Union[None, "SmoothQuantConfig", List["SmoothQuantConfig"]]:
-        """Get the default configuration set for tuning."""
-        import numpy as np
-
-        return SmoothQuantConfig(
-            alpha=np.arange(0.1, 1.0, 0.1).tolist(),
-            folding=[True, False],
-            scale_sharing=[True, False],
-            excluded_precisions=[["bf16"]],
-        )
-
-
-def get_default_sq_config() -> SmoothQuantConfig:
-    """Generate the default smoothquant config.
-
-    Returns:
-        the default smoothquant config.
-    """
-    return SmoothQuantConfig()
-
-
 ######################## HQQ Config ###############################
 @register_config(framework_name=FRAMEWORK_NAME, algo_name=HQQ, priority=PRIORITY_HQQ)
 class HQQConfig(TorchBaseConfig):
@@ -1856,90 +1441,6 @@ class HybridGPTQConfig(FP8Config):
         return new_self
 
 
-######################## MixedPrecision Config ###############################
-@register_config(framework_name=FRAMEWORK_NAME, algo_name=MIXED_PRECISION)
-class MixedPrecisionConfig(TorchBaseConfig):
-    """Config class for mixed-precision."""
-
-    name = MIXED_PRECISION
-    supported_configs: List[OperatorConfig] = []
-    supported_half_precision_ops = (
-        torch.nn.Linear,
-        torch.nn.Conv1d,
-        torch.nn.Conv2d,
-        torch.nn.Conv3d,
-    )
-
-    def __init__(
-        self,
-        dtype: Union[str, List[str]] = "fp16",
-        white_list: Optional[List[OP_NAME_OR_MODULE_TYPE]] = DEFAULT_WHITE_LIST,
-        **kwargs,
-    ):
-        """Init MixedPrecision config.
-
-        Args:
-            dtype (str or list): The data type of mixed precision, default is fp16.
-            white_list (list): White list of operator names or module types, default is DEFAULT_WHITE_LIST.
-        """
-        super().__init__(white_list=white_list)
-        self.dtype = dtype
-        self._post_init()
-
-    @classmethod
-    def register_supported_configs(cls) -> List[OperatorConfig]:
-        """Register supported configs."""
-        supported_configs = []
-        mixed_precision_config = MixedPrecisionConfig(
-            dtype=["fp16", "bf16", "fp32"],
-        )
-        operators = cls.supported_half_precision_ops
-        supported_configs.append(OperatorConfig(config=mixed_precision_config, operators=operators))
-        cls.supported_configs = supported_configs
-
-    @staticmethod
-    def get_model_info(model: torch.nn.Module) -> List[Tuple[str, Callable]]:
-        """Get information about the model.
-
-        Args:
-            model (torch.nn.Module): The model.
-
-        Returns:
-            List[Tuple[str, Callable]]: List of tuples containing the name and type of each module in the model.
-        """
-        white_list = tuple(MixedPrecisionConfig.supported_half_precision_ops)
-        filter_result = []
-        for op_name, module in model.named_modules():
-            if isinstance(module, white_list):
-                pair = (op_name, type(module).__name__)
-                filter_result.append(pair)
-        logger.debug(f"Get model info: {filter_result}")
-        return filter_result
-
-    @classmethod
-    def get_config_set_for_tuning(cls) -> Union[None, "MixedPrecisionConfig", List["MixedPrecisionConfig"]]:
-        """Get a default config set for tuning."""
-        return MixedPrecisionConfig(dtype=["fp16", "bf16", "fp32"])
-
-
-def get_default_mixed_precision_config() -> MixedPrecisionConfig:
-    """Generate the default mixed-precision config.
-
-    Returns:
-        the default mixed-precision config.
-    """
-    return MixedPrecisionConfig()
-
-
-def get_default_mixed_precision_config_set() -> MixedPrecisionConfig:
-    """Generate the default mixed-precision config set.
-
-    Returns:
-        the default mixed-precision config.
-    """
-    return MixedPrecisionConfig.get_config_set_for_tuning()
-
-
 ##################### Algo Configs End ###################################
 
 
@@ -1984,13 +1485,14 @@ def get_woq_tuning_config() -> list:
 CONFIGS_FOR_STATIC_QUANT_MAPPING = OrderedDict(
     [
         # Configs for static quant mapping
-        (STATIC_QUANT, INT8StaticQuantConfig),
         (FP8_QUANT, FP8Config),
     ]
 )
 
 
 class StaticQuantConfig(TorchBaseConfig):
+    """Dispatcher for static quantization configs; only FP8 (``fp8_config=...``) is supported."""
+
     _model_mapping = CONFIGS_FOR_STATIC_QUANT_MAPPING
 
     def __new__(
@@ -1998,23 +1500,19 @@ class StaticQuantConfig(TorchBaseConfig):
         *args,
         **kwargs,
     ):
-        dtype = kwargs.get("fp8_config", None)
-        if dtype is not None:
-            config_cls = self._model_mapping[FP8_QUANT]
-        else:
-            config_cls = self._model_mapping[STATIC_QUANT]
-        return config_cls(*args, **kwargs)
+        if kwargs.get("fp8_config", None) is None:
+            raise ValueError(
+                "INT8 static quantization (IPEX backend) has been removed; "
+                "pass `fp8_config` to StaticQuantConfig or use FP8Config directly."
+            )
+        return self._model_mapping[FP8_QUANT](*args, **kwargs)
 
     @classmethod
-    def get_config_set_for_tuning(cls, dtype="int8"):
+    def get_config_set_for_tuning(cls, dtype="fp8"):
         """Map to different config set for tuning."""
-        # dtype = "fp8", "int8"
         if dtype == "fp8":
             return cls._model_mapping[FP8_QUANT].get_config_set_for_tuning()
-        elif dtype == "int8":
-            return cls._model_mapping[STATIC_QUANT].get_config_set_for_tuning()
-        else:
-            raise ValueError(f"Unsupported dtype: {dtype}, allowed values are 'fp8' and 'int8'.")
+        raise ValueError(f"Unsupported dtype: {dtype}, only 'fp8' is supported.")
 
 
 # TODO: support more mappings configurations.

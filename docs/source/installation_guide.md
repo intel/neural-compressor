@@ -19,7 +19,7 @@
 
 The following prerequisites and requirements must be satisfied for a successful installation:
 
-- Python version: 3.10 or 3.11 or 3.12 or 3.13
+- Python version: 3.11 or 3.12 or 3.13
 
 > Notes:
 > - If you get some build issues, please check [frequently asked questions](faq.md) at first.
@@ -33,8 +33,11 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 #### Use Docker Image with torch installed for HPU
 https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click 
 
-#### Install torch/intel_extension_for_pytorch for Intel GPU
-https://intel.github.io/intel-extension-for-pytorch/index.html#installation 
+#### Install torch for Intel GPU
+```Shell
+pip install torch --index-url https://download.pytorch.org/whl/xpu
+```
+Refer to [Getting Started on Intel GPU](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html) for driver requirements.
 
 #### Install torch for other platform
 https://pytorch.org/get-started/locally
@@ -108,9 +111,7 @@ INC_JAX_ONLY=1 pip install .
   <tr align="center">
     <th>Version</th>
     <td class="tg-7zrl">
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.12.0>2.12</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.11.0>2.11</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.10.0>2.10</a><br></td>
+    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.14.0>2.14</a><br></td>
     <td class="tg-7zrl">
     <a href=https://github.com/jax-ml/jax/releases/tag/jax-v0.10.2>0.10</a><br></td>
   </tr>

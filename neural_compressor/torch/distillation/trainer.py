@@ -222,6 +222,7 @@ class KDTrainer(Trainer):
     """HuggingFace ``Trainer`` subclass implementing chunked Top-K KL / Full KL + Hybrid CE distillation.
 
     Supports:
+
     * Standard ``PreTrainedModel``, VLM ``ForConditionalGeneration``, ``PeftModel``, FSDP2, and DDP.
     * Zero full-sequence ``[B, S, V]`` logit allocation via ``_identity_lm_head`` + chunked ``lm_head`` projection.
     * Three teacher modes: online external ``teacher_model``, zero-VRAM LoRA ``teacher_model="self"``, and

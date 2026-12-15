@@ -14,6 +14,7 @@
 """Hot-path Quantize-Dequantize (QDQ) kernels, STE autograd wrapper, and backend registry.
 
 Design invariants for training hot paths:
+
 1. Zero bit-packing / unpacking or ``repeat_interleave`` expansion during QDQ.
 2. Per-device lookup-table caching (zero CPU-to-device H2D transfers per forward).
 3. Zero host-device synchronization (no ``float(tensor)`` / ``.item()`` branches),

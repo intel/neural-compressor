@@ -151,7 +151,7 @@ class DataloaderPreprocessor:
 
 def get_example_inputs(model, dataloader):
     version = get_torch_version()
-    from neural_compressor.torch.algorithms.smooth_quant import move_input_to_device
+    from neural_compressor.torch.algorithms.weight_only.utility import move_input_to_device
 
     # Suggest set dataloader like calib_dataloader
     if dataloader is None:
