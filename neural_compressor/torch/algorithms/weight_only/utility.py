@@ -205,11 +205,11 @@ def qdq_weight_sym(weight, bits=4, quantile=1.0, return_int=False, full_range=Fa
         quantile (float, optional): percentile of clip. Defaults to 1.0.
         return_int (bool, optional): Choose return fp32 or int8/uint8 data.
                                      Defaults to False.
-        full_range (bool, optional): Choose sym range whether use -2**(bits-1).
-                For example: 4 bit
+        full_range (bool, optional): Choose sym range whether use -2**(bits-1). Defaults to False.
+                For example, 4 bit::
+
                     scale = amax / 8 if full_range else amax / 7
                     If True, scale = -scale if abs(min)> abs(max) else scale
-                    Defaults to False.
 
     Returns:
         output: qdq weight
@@ -1092,7 +1092,8 @@ def get_module_input_output(
     Args:
         model: torch model.
         module_hook_config (dict, optional): required module name for input/output. Defaults to {}.
-            For example:
+            For example::
+
                 module_hook_config = {
                     'fc1': ['output'],
                     'fc2': ['input', 'output']
@@ -1105,7 +1106,8 @@ def get_module_input_output(
 
     Returns:
         total_values: recorded input_values, output_values.
-            for example:
+            for example::
+
                 {'fc1':
                     {'input': [], 'output': []},
                 }

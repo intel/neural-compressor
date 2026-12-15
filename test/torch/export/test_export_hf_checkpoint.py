@@ -27,13 +27,13 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 from transformers import Qwen2Config, Qwen2ForCausalLM
 
+from neural_compressor.torch.algorithms.fake_quant import ensure_peft_torchao_compat
 from neural_compressor.torch.export import (
     dequantize_compressed_tensors_layer,
     export_hf2compressored_model,
     export_hf_checkpoint,
     pack_linear_tensors,
 )
-from neural_compressor.torch.algorithms.fake_quant import ensure_peft_torchao_compat
 from neural_compressor.torch.quantization import (
     FakeQuantConfig,
     QuantizerConfig,
@@ -270,7 +270,9 @@ def test_streaming_vlm_surgery_and_sharding(tmp_path: Path) -> None:
 
     sd = _load_all_safetensors(out_vlm)
     assert "model.language_model.layers.0.mlp.gate_proj.weight_packed" in sd
-    assert torch.equal(sd["model.visual.blocks.0.mlp.linear_fc1.weight"], vlm_tensors["model.visual.blocks.0.mlp.linear_fc1.weight"])
+    assert torch.equal(
+        sd["model.visual.blocks.0.mlp.linear_fc1.weight"], vlm_tensors["model.visual.blocks.0.mlp.linear_fc1.weight"]
+    )
     assert torch.equal(sd["mtp.layers.0.self_attn.q_proj.weight"], vlm_tensors["mtp.layers.0.self_attn.q_proj.weight"])
 
 
@@ -318,3 +320,169 @@ def test_export_autodiscovers_qat_trainer_quant_config_json(tmp_path: Path) -> N
         sd["model.layers.0.self_attn.q_proj.input_scale"],
         torch.tensor([4.48 / 448.0], dtype=torch.float32),
     )
+
+
+def test_export_hadamard_guard_and_lwc_disk_parity(tmp_path: Path) -> None:
+    # 1) Hadamard RHT must reject compressed_tensors export explicitly
+    h_model = _make_tiny_qwen2(seed=31)
+    h_cfg = FakeQuantConfig(
+        config_groups=[
+            QuantSchemeRule(
+                targets=["*gate_proj*"],
+                weights=QuantizerConfig(format="mxfp4", hadamard_block_size=32),
+                input_activations=QuantizerConfig(format="mxfp4", hadamard_block_size=32),
+            )
+        ],
+        ignore=["lm_head"],
+    )
+    prepare_qat(h_model, h_cfg)
+    with pytest.raises(NotImplementedError, match="Hadamard"):
+        export_hf_checkpoint(h_model, tmp_path / "bad_hadamard_ct", export_format="compressed_tensors")
+
+    # 2) On-disk compressed_tensors export applies learned lwc_alpha identically to in-memory export
+    lwc_model = _make_tiny_qwen2(seed=33)
+    ckpt_dir = tmp_path / "lwc_base_ckpt"
+    ckpt_dir.mkdir(parents=True)
+    lwc_model.save_pretrained(ckpt_dir, safe_serialization=True)
+
+    lwc_cfg = FakeQuantConfig(
+        config_groups=[
+            QuantSchemeRule(
+                targets=["*gate_proj*"],
+                weights=QuantizerConfig(format="mxfp4", lwc=True, lwc_init=0.5),
+                input_activations=QuantizerConfig(format="mxfp4"),
+            )
+        ],
+        ignore=["lm_head"],
+    )
+    prepare_qat(lwc_model, lwc_cfg)
+    with torch.no_grad():
+        lwc_model.model.layers[0].mlp.gate_proj.weight_quantizer.lwc_alpha.fill_(0.0)  # sigmoid(0.0) == 0.5
+    lwc_cfg.to_json_file(ckpt_dir / "quant_config.json")
+    save_quantizer_state(lwc_model, ckpt_dir / "quantizer_state.json")
+
+    out_mem = export_hf_checkpoint(lwc_model, tmp_path / "lwc_mem_ct", export_format="compressed_tensors")
+    out_disk = export_hf_checkpoint(ckpt_dir, tmp_path / "lwc_disk_ct", export_format="compressed_tensors")
+    sd_mem = _load_all_safetensors(out_mem)
+    sd_disk = _load_all_safetensors(out_disk)
+    assert torch.equal(
+        sd_mem["model.layers.0.mlp.gate_proj.weight_packed"],
+        sd_disk["model.layers.0.mlp.gate_proj.weight_packed"],
+    )
+
+
+def test_export_gathered_lora_and_moe_expert_bias_and_disk_moe_lora(tmp_path: Path) -> None:
+    from neural_compressor.torch.algorithms.fake_quant import QuantFusedMoEExperts, QuantLoraLinear
+    from neural_compressor.torch.algorithms.fake_quant.save_load import get_quantizer_state_dict
+    from neural_compressor.torch.algorithms.fake_quant.trainer import _save_moe_expert_lora_non_fsdp
+    from neural_compressor.torch.export.compressed_tensors import pack_model_to_compressed_tensors
+    from neural_compressor.torch.export.export_hf import _merge_gathered_lora_in_state_dict
+
+    # 1) QuantLoraLinear gathered_quant_state lookup + FSDP-style _merge_gathered_lora_in_state_dict
+    base = _make_tiny_qwen2(seed=41)
+    peft_m = get_peft_model(
+        base,
+        LoraConfig(r=4, lora_alpha=8, target_modules=["q_proj"], bias="none", task_type="CAUSAL_LM"),
+    )
+    with torch.no_grad():
+        peft_m.base_model.model.model.layers[0].self_attn.q_proj.lora_B["default"].weight.normal_(0, 0.05)
+    qcfg = FakeQuantConfig(
+        config_groups=[
+            QuantSchemeRule(
+                targets=["*q_proj*"],
+                weights=QuantizerConfig(format="fp8_e4m3", dynamic=False),
+                input_activations=QuantizerConfig(format="fp8_e4m3", dynamic=False),
+            )
+        ],
+        ignore=["lm_head"],
+    )
+    prepare_qat(peft_m, qcfg)
+    for layer in peft_m.base_model.model.model.layers:
+        qlora = layer.self_attn.q_proj
+        assert isinstance(qlora, QuantLoraLinear)
+        qlora.weight_quantizer.set_amax(2.24)
+        qlora.input_quantizer.set_amax(4.48)
+
+    raw_sd = {k: v.detach().cpu() for k, v in peft_m.state_dict().items()}
+    # Simulate FSDP2 DTensor presence so pack_model_to_compressed_tensors takes the unmerged QuantLoraLinear path
+    first_p = next(peft_m.parameters())
+    first_p.full_tensor = lambda: first_p  # type: ignore[attr-defined]
+    try:
+        packed, _ = pack_model_to_compressed_tensors(peft_m)
+    finally:
+        delattr(first_p, "full_tensor")
+    torch.testing.assert_close(
+        packed["model.layers.0.self_attn.q_proj.input_scale"],
+        torch.tensor([4.48 / 448.0], dtype=torch.float32),
+    )
+
+    merged_bf16 = _merge_gathered_lora_in_state_dict(peft_m, raw_sd, dtype=torch.bfloat16)
+    assert "base_model.model.model.layers.0.self_attn.q_proj.weight" in merged_bf16
+    assert not any(".base_layer." in k or ".lora_" in k for k in merged_bf16)
+
+    # 2) QuantFusedMoEExperts bias export + non-FSDP moe_expert_lora.safetensors Path B roundtrip
+    class _RawExperts(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.num_experts = 2
+            self.hidden_size = 32
+            self.intermediate_dim = 32
+            self.gate_up_proj = nn.Parameter(torch.randn(2, 64, 32, dtype=torch.bfloat16) * 0.05)
+            self.down_proj = nn.Parameter(torch.randn(2, 32, 32, dtype=torch.bfloat16) * 0.05)
+            self.gate_up_proj_bias = nn.Parameter(torch.randn(2, 64, dtype=torch.bfloat16) * 0.02)
+            self.down_proj_bias = nn.Parameter(torch.randn(2, 32, dtype=torch.bfloat16) * 0.02)
+            self.act_fn = nn.SiLU()
+
+    class _TinyMoEWrapper(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = nn.Module()
+            self.model.layers = nn.ModuleList([nn.Module()])
+            self.model.layers[0].mlp = nn.Module()
+            self.model.layers[0].mlp.experts = _RawExperts()
+
+    moe_m = _TinyMoEWrapper()
+    base_moe_dir = tmp_path / "moe_base"
+    base_moe_dir.mkdir(parents=True)
+    save_file({k: v.detach().clone() for k, v in moe_m.state_dict().items()}, str(base_moe_dir / "model.safetensors"))
+    (base_moe_dir / "config.json").write_text(
+        json.dumps({"architectures": ["Qwen3MoeForCausalLM"], "model_type": "qwen3_moe"}),
+        encoding="utf-8",
+    )
+
+    moe_qcfg = FakeQuantConfig(
+        config_groups=[QuantSchemeRule(targets=["*experts*"], weights="mxfp4", input_activations="mxfp4")]
+    )
+    prepare_qat(moe_m, moe_qcfg)
+    qexp = moe_m.model.layers[0].mlp.experts
+    assert isinstance(qexp, QuantFusedMoEExperts)
+    qexp.enable_lora(r=4, lora_alpha=8.0)
+    with torch.no_grad():
+        qexp.lora_gate_up_B.normal_(0, 0.05)
+        qexp.lora_down_B.normal_(0, 0.05)
+
+    adapter_save_dir = tmp_path / "moe_adapter_save"
+    adapter_save_dir.mkdir(parents=True)
+    save_file({}, str(adapter_save_dir / "adapter_model.safetensors"))
+    (adapter_save_dir / "adapter_config.json").write_text(
+        json.dumps({"base_model_name_or_path": str(base_moe_dir), "r": 4, "lora_alpha": 8}),
+        encoding="utf-8",
+    )
+    moe_qcfg.to_json_file(adapter_save_dir / "quant_config.json")
+    _save_moe_expert_lora_non_fsdp(moe_m, str(adapter_save_dir))
+    assert (adapter_save_dir / "moe_expert_lora.safetensors").is_file()
+
+    out_moe_mem = export_hf_checkpoint(moe_m, tmp_path / "moe_mem_ct", export_format="compressed_tensors")
+    out_moe_disk = export_hf_checkpoint(
+        adapter_save_dir,
+        tmp_path / "moe_disk_ct",
+        base_model_path=base_moe_dir,
+        export_format="compressed_tensors",
+    )
+    sd_moe_mem = _load_all_safetensors(out_moe_mem)
+    sd_moe_disk = _load_all_safetensors(out_moe_disk)
+    assert "model.layers.0.mlp.experts.0.gate_proj.bias" in sd_moe_mem
+    assert "model.layers.0.mlp.experts.1.up_proj.bias" in sd_moe_mem
+    assert "model.layers.0.mlp.experts.0.down_proj.bias" in sd_moe_mem
+    for k in sd_moe_mem:
+        assert torch.equal(sd_moe_mem[k], sd_moe_disk[k]), f"3D MoE export mismatch on {k}"

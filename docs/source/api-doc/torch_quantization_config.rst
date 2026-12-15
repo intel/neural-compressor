@@ -1,5 +1,5 @@
-Pytorch Quantization Config
-============
+PyTorch Quantization Config
+###########################
 
 .. autoapisummary::
 

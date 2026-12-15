@@ -1,5 +1,5 @@
-Pytorch Quantization Base API
-#################################
+PyTorch Quantization Base API
+#############################
 
 .. autoapisummary::
 

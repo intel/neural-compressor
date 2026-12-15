@@ -54,7 +54,8 @@ class QTensorMetaInfo:
 class QTensor:
     """Represents a quantized tensor.
 
-    Example:
+    Example::
+
         val: torch.Tensor
         scale:
             val: torch.Tensor

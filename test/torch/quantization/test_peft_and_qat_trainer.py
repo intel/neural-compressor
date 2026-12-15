@@ -45,6 +45,11 @@ def _tiny_qwen2(dtype=torch.float32):
     return Qwen2ForCausalLM(cfg).to(dtype=dtype)
 
 
+@torch.no_grad()
+def _logits(model, ids):
+    return model(ids).logits
+
+
 class TestPeftQuantLoraPlugin(unittest.TestCase):
     def test_both_workflow_orders_match_and_avoid_nested_quantizers(self):
         ensure_peft_torchao_compat()
@@ -115,20 +120,17 @@ class TestPeftQuantLoraPlugin(unittest.TestCase):
         ids = torch.randint(0, 128, (2, 8))
 
         # 1. Self-teacher toggle recovers exact float reference output
-        with torch.no_grad(), disable_fake_quant(peft_model), peft_model.disable_adapter():
-            self_teacher_logits = peft_model(ids).logits
-        with torch.no_grad():
-            ref_logits = float_ref(ids).logits
+        with disable_fake_quant(peft_model), peft_model.disable_adapter():
+            self_teacher_logits = _logits(peft_model, ids)
+        ref_logits = _logits(float_ref, ids)
         self.assertTrue(torch.equal(self_teacher_logits, ref_logits))
 
         # 2. merge_lora_into_quant_linear preserves exact Path-B quantized output
-        with torch.no_grad():
-            before_merge = peft_model(ids).logits
+        before_merge = _logits(peft_model, ids)
         merged = merge_lora_into_quant_linear(peft_model).eval()
         self.assertFalse(any(isinstance(m, QuantLoraLinear) for m in merged.modules()))
         self.assertTrue(any(isinstance(m, QuantLinear) for m in merged.modules()))
-        with torch.no_grad():
-            after_merge = merged(ids).logits
+        after_merge = _logits(merged, ids)
         torch.testing.assert_close(before_merge, after_merge, rtol=0.0, atol=0.0)
 
 
@@ -173,6 +175,14 @@ class TestStandaloneQATTrainer(unittest.TestCase):
                 calib_batches=2,
             )
             trainer.train()
+            amax_ptrs = [
+                m.amax.untyped_storage().data_ptr()
+                for m in trainer.model.modules()
+                if hasattr(m, "amax") and isinstance(m.amax, torch.Tensor)
+            ]
+            self.assertEqual(len(amax_ptrs), 8)
+            self.assertEqual(len(set(amax_ptrs)), 8)
+
             save_dir = Path(tmp) / "final"
             trainer.save_model(str(save_dir))
             self.assertTrue((save_dir / "quantizer_state.json").is_file())
@@ -180,6 +190,13 @@ class TestStandaloneQATTrainer(unittest.TestCase):
 
             fresh = _tiny_qwen2()
             prepare_qat(fresh, qcfg)
+            shared_src = torch.tensor(1.5, dtype=torch.float32)
+            fresh.model.layers[0].self_attn.q_proj.weight_quantizer.set_amax(shared_src)
+            fresh.model.layers[0].self_attn.k_proj.weight_quantizer.set_amax(shared_src)
+            self.assertNotEqual(
+                fresh.model.layers[0].self_attn.q_proj.weight_quantizer.amax.untyped_storage().data_ptr(),
+                fresh.model.layers[0].self_attn.k_proj.weight_quantizer.amax.untyped_storage().data_ptr(),
+            )
             restored = load_quantizer_state(fresh, save_dir / "quantizer_state.json")
             self.assertEqual(len(restored["loaded"]), 8)  # 2 layers * 2 projs * (weight + input)
             self.assertEqual(restored["missing"], [])

@@ -31,7 +31,7 @@ from neural_compressor.torch.utils import logger
 from .calib import calibrate_static_amax
 from .config import FakeQuantConfig
 from .plugins import merge_lora_into_quant_linear
-from .save_load import load_quantizer_state, save_quantizer_state
+from .save_load import QUANTIZER_BUFFER_MARKERS, load_quantizer_state, save_quantizer_state
 from .tensor_quantizer import TensorQuantizer
 
 
@@ -104,12 +104,12 @@ def ensure_peft_gradient_checkpointing_delegation(model: nn.Module) -> None:
 
 
 def _without_quantizer_buffers(state: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-    slots = (".weight_quantizer.", ".input_quantizer.", ".output_quantizer.")
-    return {k: v for k, v in state.items() if not any(slot in k for slot in slots)}
+    return {k: v for k, v in state.items() if not any(slot in f".{k}" for slot in QUANTIZER_BUFFER_MARKERS)}
 
 
 def save_fsdp2_peft_adapter(model: nn.Module, out_dir: Union[str, Path], *, should_save: bool) -> bool:
     """Gather sharded PEFT LoRA adapter parameters under FSDP2 and save a PEFT checkpoint."""
+    from safetensors.torch import load_file, save_file
     from torch.distributed.checkpoint.state_dict import get_model_state_dict
 
     state = get_model_state_dict(model)
@@ -123,8 +123,76 @@ def save_fsdp2_peft_adapter(model: nn.Module, out_dir: Union[str, Path], *, shou
     if should_save:
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
-        unwrap_model(model).save_pretrained(out, state_dict=gathered)
+        peft_model = unwrap_model(model)
+        peft_model.save_pretrained(out, state_dict=gathered)
+        # PyTorch FSDP2 activation checkpointing inserts `_checkpoint_wrapped_module` into
+        # `named_modules()` while `get_model_state_dict` strips it, causing PEFT >= 0.15's
+        # prefix matcher to write an empty `adapter_model.safetensors`. Repair per adapter if empty.
+        peft_cfgs = getattr(peft_model, "peft_config", {}) or {"default": None}
+        for adapter_name in peft_cfgs:
+            adapter_dir = out if adapter_name == "default" else out / adapter_name
+            st_path = adapter_dir / "adapter_model.safetensors"
+            if st_path.is_file() and len(load_file(str(st_path))) == 0:
+                needle = f".{adapter_name}."
+                repaired = {}
+                for key, tensor in gathered.items():
+                    clean_key = key.replace("._checkpoint_wrapped_module.", ".")
+                    if needle in clean_key:
+                        repaired[clean_key.replace(needle, ".")] = tensor.contiguous()
+                    elif adapter_name == "default":
+                        repaired[clean_key] = tensor.contiguous()
+                if repaired:
+                    save_file(repaired, str(st_path), metadata={"format": "pt"})
+        moe_lora = {
+            key.replace("._checkpoint_wrapped_module.", "."): tensor.contiguous()
+            for key, tensor in gathered.items()
+            if (".lora_gate_up_" in key or ".lora_down_" in key)
+        }
+        if moe_lora:
+            moe_scalings = _collect_moe_lora_scalings(model)
+            meta = {"format": "pt"}
+            if moe_scalings:
+                meta["moe_scalings"] = json.dumps(moe_scalings, sort_keys=True)
+            save_file(moe_lora, str(out / "moe_expert_lora.safetensors"), metadata=meta)
     return True
+
+
+def _collect_moe_lora_scalings(model: nn.Module) -> dict[str, float]:
+    from .plugins.moe import QuantFusedMoEExperts
+    from .save_load import canonicalize_module_name
+
+    scalings: dict[str, float] = {}
+    for mod_name, mod in unwrap_model(model).named_modules():
+        if isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            clean_name = mod_name.replace("._checkpoint_wrapped_module.", ".")
+            scalings[canonicalize_module_name(clean_name)] = float(mod.lora_scaling)
+    return scalings
+
+
+def _save_moe_expert_lora_non_fsdp(model: nn.Module, out_dir: Union[str, Path]) -> None:
+    """Persist 3D ``QuantFusedMoEExperts`` LoRA weights when PEFT ``save_pretrained`` omits non-PEFT adapters."""
+    from .plugins.moe import QuantFusedMoEExperts
+
+    base = unwrap_model(model)
+    moe_lora: dict[str, torch.Tensor] = {}
+    for mod_name, mod in base.named_modules():
+        if isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            clean_prefix = mod_name.replace("._checkpoint_wrapped_module.", ".")
+            for attr in ("lora_gate_up_A", "lora_gate_up_B", "lora_down_A", "lora_down_B"):
+                t = getattr(mod, attr, None)
+                if isinstance(t, torch.Tensor):
+                    moe_lora[f"{clean_prefix}.{attr}"] = t.detach().cpu().contiguous()
+    if not moe_lora:
+        return
+    from safetensors.torch import save_file
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    moe_scalings = _collect_moe_lora_scalings(base)
+    meta = {"format": "pt"}
+    if moe_scalings:
+        meta["moe_scalings"] = json.dumps(moe_scalings, sort_keys=True)
+    save_file(moe_lora, str(out / "moe_expert_lora.safetensors"), metadata=meta)
 
 
 def save_fsdp2_full_model(
@@ -196,10 +264,14 @@ class QATTrainer(Trainer):
         quant_config: Optional[FakeQuantConfig] = None,
         calib_batches: int = 0,
         quantizer_state_path: Optional[Union[str, Path]] = None,
+        sync_fused_amax: Optional[bool] = None,
         **kwargs,
     ) -> None:
         if calib_batches < 0:
             raise ValueError(f"calib_batches must be >= 0, got {calib_batches}")
+        resolved_sync_fused_amax = (
+            bool(getattr(args, "sync_fused_amax", True)) if sync_fused_amax is None else bool(sync_fused_amax)
+        )
 
         if isinstance(model, nn.Module):
             ensure_peft_gradient_checkpointing_delegation(model)
@@ -214,11 +286,14 @@ class QATTrainer(Trainer):
 
         resolved_quant_cfg = quant_config
         if resolved_quant_cfg is None and isinstance(model, nn.Module):
-            resolved_quant_cfg = getattr(model, "quant_config", None)
+            resolved_quant_cfg = getattr(model, "quant_config", None) or getattr(
+                unwrap_model(model), "quant_config", None
+            )
 
         super().__init__(model=model, args=args, *pos_args, **kwargs)
         self.quant_config: Optional[FakeQuantConfig] = resolved_quant_cfg
         self.calib_batches: int = int(calib_batches)
+        self.sync_fused_amax: bool = resolved_sync_fused_amax
         self._qat_ready: bool = False
 
     def _uncalibrated_static_quantizers(self) -> list[tuple[str, TensorQuantizer]]:
@@ -226,7 +301,10 @@ class QATTrainer(Trainer):
         return [
             (name, mod)
             for name, mod in base.named_modules()
-            if isinstance(mod, TensorQuantizer) and mod.is_enabled and not mod.is_dynamic and mod.amax is None
+            if isinstance(mod, TensorQuantizer)
+            and mod.is_enabled
+            and not mod.is_dynamic
+            and not mod.has_calibrated_amax
         ]
 
     def _build_calib_dataloader(self):
@@ -253,6 +331,16 @@ class QATTrainer(Trainer):
             )
         return self.get_train_dataloader()
 
+    def _run_static_calibration(self, target_model: nn.Module) -> None:
+        calibrate_static_amax(
+            target_model,
+            dataloader=self._build_calib_dataloader(),
+            num_batches=self.calib_batches,
+            distributed_sync=True,
+            sync_fused_amax=self.sync_fused_amax,
+            device=self.args.device,
+        )
+
     def _ensure_qat_calibrated_and_finalized(
         self,
         resume_from_checkpoint: Optional[Union[str, bool]] = None,
@@ -272,12 +360,7 @@ class QATTrainer(Trainer):
                 logger.info(
                     f"[QATTrainer] Calibrating {len(pending)} static quantizers using {self.calib_batches} batches."
                 )
-                calibrate_static_amax(
-                    target_model,
-                    dataloader=self._build_calib_dataloader(),
-                    num_batches=self.calib_batches,
-                    distributed_sync=True,
-                )
+                self._run_static_calibration(target_model)
             pending = self._uncalibrated_static_quantizers()
             if pending:
                 names = [n for n, _ in pending[:5]]
@@ -310,16 +393,27 @@ class QATTrainer(Trainer):
         self._ensure_qat_calibrated_and_finalized(resume_from_checkpoint=resume_from_checkpoint)
         return super().train(resume_from_checkpoint=resume_from_checkpoint, *args, **kwargs)
 
-    def _save_quant_artifacts(self, out_dir: Union[str, Path]) -> None:
-        out = Path(out_dir)
-        out.mkdir(parents=True, exist_ok=True)
+    def _save_quant_artifacts(self, out_dir: Union[str, Path], *, should_save: bool = True) -> None:
+        from .save_load import get_quantizer_state_dict
+
         base = unwrap_model(self.model)
-        has_static = any(
-            isinstance(m, TensorQuantizer) and m.is_enabled and not m.is_dynamic and m.amax is not None
+        has_state = any(
+            isinstance(m, TensorQuantizer)
+            and m.is_enabled
+            and ((not m.is_dynamic and m.has_calibrated_amax) or (m.lwc and m.lwc_alpha is not None))
             for m in base.modules()
         )
-        if has_static:
-            save_quantizer_state(base, out / self.QUANTIZER_STATE_FILENAME)
+        # Gather DTensor parameters (learnable_amax / lwc_alpha) collectively across all ranks first.
+        state_payload = get_quantizer_state_dict(base) if has_state else None
+        if not should_save:
+            return
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        if state_payload:
+            payload = {"version": 1, "quantizers": state_payload}
+            (out / self.QUANTIZER_STATE_FILENAME).write_text(
+                json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
         if self.quant_config is not None:
             self.quant_config.to_json_file(out / self.QUANT_CONFIG_FILENAME)
 
@@ -330,7 +424,7 @@ class QATTrainer(Trainer):
                 if self.args.should_save:
                     os.makedirs(out, exist_ok=True)
                     torch.save(self.args, os.path.join(out, "training_args.bin"))
-                    self._save_quant_artifacts(out)
+                self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
                 return
         if self.is_fsdp_enabled and not is_peft_model(self.model):
             dtype = torch.bfloat16 if getattr(self.args, "bf16", False) else None
@@ -338,12 +432,13 @@ class QATTrainer(Trainer):
                 if self.args.should_save:
                     os.makedirs(out, exist_ok=True)
                     torch.save(self.args, os.path.join(out, "training_args.bin"))
-                    self._save_quant_artifacts(out)
+                self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
                 return
 
         super().save_model(output_dir, _internal_call)
-        if self.args.should_save:
-            self._save_quant_artifacts(out)
+        if self.args.should_save and is_peft_model(self.model):
+            _save_moe_expert_lora_non_fsdp(self.model, out)
+        self._save_quant_artifacts(out, should_save=bool(self.args.should_save))
 
 
 @dataclass
@@ -361,6 +456,12 @@ class QuantizationTrainingArguments(TrainingArguments):
     calib_batches: int = field(
         default=0,
         metadata={"help": "Number of training batches for automatic static amax calibration."},
+    )
+    sync_fused_amax: bool = field(
+        default=True,
+        metadata={
+            "help": "Synchronize static amax across sibling projections fused by vLLM (q/k/v_proj, in_proj_qkv/z)."
+        },
     )
     quantizer_state_path: Optional[str] = field(
         default=None,

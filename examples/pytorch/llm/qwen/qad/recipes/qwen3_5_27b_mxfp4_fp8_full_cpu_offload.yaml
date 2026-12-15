@@ -15,13 +15,14 @@ quant:
       input_activations: {format: fp8_e4m3, dynamic: false}
   ignore: ['lm_head', 're:.*mlp\.gate$']
 
-calib_batches: 8
+calib_batches: 32
 
 # Distillation (teacher_model_name_or_path defaults to model_name_or_path when omitted)
 teacher_placement: shard
 kd_loss_type: topk_kl
 kd_top_k: 4096
 kd_temperature: 1.0
+kd_reverse_kl: false
 kd_loss_weight: 1.0
 ce_loss_weight: 0.0
 logits_chunk_size: 1024
@@ -42,18 +43,19 @@ max_grad_norm: 1.0
 adam_beta1: 0.9
 adam_beta2: 0.95
 adam_epsilon: 1.0e-8
-seed: 42
+seed: 1234
 logging_steps: 1
 save_strategy: steps
 save_steps: 500
-save_total_limit: 2
+save_total_limit: 3
+save_only_model: true
 fsdp: "full_shard offload auto_wrap"
 fsdp_config:
   fsdp_version: 2
   reshard_after_forward: true
   cpu_offload: true
   activation_checkpointing: true
-  state_dict_type: SHARDED_STATE_DICT
+  state_dict_type: FULL_STATE_DICT
   transformer_layer_cls_to_wrap:
     - Qwen3_5DecoderLayer
 

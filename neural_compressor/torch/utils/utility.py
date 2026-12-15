@@ -63,7 +63,8 @@ QCONFIG_NAME = "qconfig.json"
 def register_algo(name):
     """Decorator function to register algorithms in the algos_mapping dictionary.
 
-    Usage example:
+    Usage example::
+
         @register_algo(name=example_algo)
         def example_algo(model: torch.nn.Module, quant_config: RTNConfig) -> torch.nn.Module:
             ...
@@ -167,7 +168,7 @@ def get_quantizer(model, quantizer_cls, quant_config=None, *args, **kwargs):
 
     Args:
         model (torch.nn.Module): pytorch model.
-        quantizer_cls (Quantizer): quantizer class of a specific algorithm.
+        quantizer_cls (neural_compressor.torch.algorithms.base_algorithm.Quantizer): quantizer class of a specific algorithm.
         quant_config (dict, optional): Specifies how to apply the algorithm on the given model.
             Defaults to None.
 
@@ -192,7 +193,7 @@ def postprocess_model(model, mode, quantizer):
     Args:
         model (torch.nn.Module): pytorch model.
         mode (Mode): The mode of current phase, including 'prepare', 'convert' and 'quantize'.
-        quantizer (Quantizer): quantizer object.
+        quantizer (neural_compressor.torch.algorithms.base_algorithm.Quantizer): quantizer object.
     """
     if mode == Mode.PREPARE:
         model.quantizer = quantizer

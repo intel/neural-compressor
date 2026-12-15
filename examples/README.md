@@ -1,6 +1,8 @@
 # Examples
 
-Intel® Neural Compressor validated examples with multiple compression techniques, including quantization, pruning, knowledge distillation and orchestration.
+Intel® Neural Compressor validated examples with multiple compression techniques, including post-training quantization, quantization-aware training and quantization-aware distillation.
+
+For a minimal FP8 quantization walkthrough, see the [hello world FP8 example](./helloworld/fp8_example).
 
 # PyTorch Examples
 
@@ -114,6 +116,18 @@ Intel® Neural Compressor validated examples with multiple compression technique
     <td>Quantization (MXFP4/MXFP8/NVFP4)</td>
     <td><a href="./pytorch/llm/llama3/README.md#demo-mxfp4-mxfp8-nvfp4-unvfp4">link</a></td>
 </tr>
+<tr>
+    <td>meta-llama/Llama-3.1-405B-Instruct, meta-llama/Llama-2-70b-hf</td>
+    <td>Natural Language Processing</td>
+    <td>Quantization (FP8, Intel Gaudi)</td>
+    <td><a href="./pytorch/llm/others/fp8_gaudi">link</a></td>
+</tr>
+<tr>
+    <td>DLRM v2</td>
+    <td>Recommendation</td>
+    <td>Quantization (FP8)</td>
+    <td><a href="./pytorch/recommendation/dlrm_v2">link</a></td>
+</tr>
 </tbody>
 </table>
 
@@ -145,6 +159,65 @@ Intel® Neural Compressor validated examples with multiple compression technique
     <td>Natural Language Processing</td>
     <td>Weight-Only Quantization</td>
     <td><a href="./pytorch/llm/others/weight_only">link</a></td>
+</tr>
+</tbody>
+</table>
+
+## Quantization-Aware Training / Distillation
+<table>
+<thead>
+  <tr>
+    <th>Model</th>
+    <th>Domain</th>
+    <th>Method </th>
+    <th>Examples</th>
+  </tr>
+</thead>
+<tbody>
+<tr>
+    <td>meta-llama/Llama-3.1-8B</td>
+    <td>Natural Language Processing</td>
+    <td>Quantization-Aware Training (MXFP8/MXFP4)</td>
+    <td><a href="./pytorch/llm/others/qat">link</a></td>
+</tr>
+<tr>
+    <td>Qwen/Qwen3.8-27B</td>
+    <td>Natural Language Processing</td>
+    <td>Quantization-Aware Distillation</td>
+    <td><a href="./pytorch/llm/qwen/qad">link</a></td>
+</tr>
+</tbody>
+</table>
+
+# JAX Examples
+
+<table>
+<thead>
+  <tr>
+    <th>Model</th>
+    <th>Domain</th>
+    <th>Method </th>
+    <th>Examples</th>
+  </tr>
+</thead>
+<tbody>
+<tr>
+    <td>Gemma3</td>
+    <td>Natural Language Processing</td>
+    <td>Static Quantization (FP8)</td>
+    <td><a href="./jax/keras/gemma">link</a></td>
+</tr>
+<tr>
+    <td>ViT</td>
+    <td>Image Classification</td>
+    <td>Static Quantization (FP8/INT8)</td>
+    <td><a href="./jax/keras/vit">link</a></td>
+</tr>
+<tr>
+    <td>Simple Keras model</td>
+    <td>-</td>
+    <td>Static/Dynamic Quantization, Save/Load</td>
+    <td><a href="./jax/keras/simple_model">link</a></td>
 </tr>
 </tbody>
 </table>

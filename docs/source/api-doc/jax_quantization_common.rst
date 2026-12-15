@@ -1,5 +1,5 @@
 JAX Quantization Base API
-#################################
+#########################
 
 .. autoapisummary::
 

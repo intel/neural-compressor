@@ -73,13 +73,15 @@ def trace_gptq_target_blocks(module, module_types=[torch.nn.ModuleList, torch.nn
         module_types: List of torch.nn.Module.
 
     Returns:
-        gptq_related_blocks = {
-            "embeddings": {}, # Dict embedding layers before transformer stack module,
-            "transformers_pre": {}, # TODO
-            "transformers_name": string. LLMs' transformer stack module name ,
-            "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
-            "transformers": {}, Dict# TODO
-        }
+        dict: gptq_related_blocks, for example::
+
+            gptq_related_blocks = {
+                "embeddings": {}, # Dict embedding layers before transformer stack module,
+                "transformers_pre": {}, # TODO
+                "transformers_name": string. LLMs' transformer stack module name ,
+                "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
+                "transformers": {}, Dict# TODO
+            }
     """
     find_transformers = False
     if type(module).__name__ == "MixFormerSequentialForCausalLM":  # pragma: no cover

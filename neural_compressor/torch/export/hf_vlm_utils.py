@@ -198,7 +198,15 @@ def remap_text_key_to_vlm(key: str, vlm_target_prefix: str = "model.language_mod
     """Remap a standalone CausalLM parameter/module path into a VLM text-tower path."""
     if not vlm_target_prefix:
         return key
-    if key == "lm_head" or key.startswith("lm_head.") or key.startswith(vlm_target_prefix):
+    if (
+        key == "lm_head"
+        or key.startswith("lm_head.")
+        or key == "mtp"
+        or key.startswith("mtp.")
+        or key == "model.visual"
+        or key.startswith("model.visual.")
+        or key.startswith(vlm_target_prefix)
+    ):
         return key
     if key == "model":
         return vlm_target_prefix.rstrip(".")
@@ -227,11 +235,14 @@ def stream_non_text_tensors_from_vlm(
     *,
     vlm_target_prefix: str = "model.language_model.",
     dtype: Optional[torch.dtype] = None,
+    skip_prefixes: tuple[str, ...] = (),
 ) -> list[str]:
     """Stream non-text tensors (e.g. ``model.visual.*``, ``mtp.*``) from ``base_model_path`` into ``writer``."""
     copied_keys: list[str] = []
     for key, tensor in iter_safetensors_tensors(base_model_path):
         if is_vlm_text_key(key, vlm_target_prefix=vlm_target_prefix):
+            continue
+        if skip_prefixes and any(key.startswith(pfx) for pfx in skip_prefixes):
             continue
         if dtype is not None and tensor.is_floating_point():
             tensor = tensor.to(dtype=dtype)

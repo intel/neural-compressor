@@ -13,7 +13,6 @@
 # limitations under the License.
 """Intel Neural Compressor PyTorch load entry for all algorithms."""
 
-import json
 import os
 
 from neural_compressor.common.utils import FP8_QUANT, Mode, load_config_mapping, log_process
@@ -38,7 +37,7 @@ def save(model, checkpoint_dir="saved_results", format="default"):
     """Save quantized model.
 
     Args:
-        model (torch.nn.module or TorchScript model with IPEX, optional): Quantized model.
+        model (torch.nn.module): Quantized model.
         checkpoint_dir (str, optional): checkpoint directory. Defaults to "saved_results".
         format (str, optional): 'default' for saving INC quantized model.
             'huggingface' for saving huggingface WOQ causal language model.
@@ -78,10 +77,6 @@ def load(model_name_or_path, original_model=None, format="default", device="cpu"
             from neural_compressor.torch.quantization import load
             load(model_name_or_path='saved_result', original_model=fp32_model)
 
-        case 3: TorchScript (IPEX)
-            from neural_compressor.torch.quantization import load
-            load(model_name_or_path='saved_result')
-
     2. Load HuggingFace quantized model, including GPTQ models and upstreamed INC quantized models in HF model hub.
         case 1: WOQ
             from neural_compressor.torch.quantization import load
@@ -93,8 +88,8 @@ def load(model_name_or_path, original_model=None, format="default", device="cpu"
             If 'format' is set to 'default', it means the 'checkpoint_dir'.
             Parameter should not be None. it co-works with 'original_model' parameter to load INC
             quantized model in local.
-        original_model (torch.nn.module or TorchScript model with IPEX, optional):
-            original model before quantization. Needed if 'format' is set to 'default' and not TorchScript model.
+        original_model (torch.nn.module, optional):
+            original model before quantization. Needed if 'format' is set to 'default'.
             Defaults to None.
         format (str, optional): 'default' for loading INC quantized model.
             'huggingface' for loading huggingface WOQ causal language model. Defaults to "default".
@@ -114,27 +109,17 @@ def load(model_name_or_path, original_model=None, format="default", device="cpu"
         qconfig_file_path = os.path.join(os.path.abspath(os.path.expanduser(model_name_or_path)), "qconfig.json")
         if not os.path.exists(qconfig_file_path):
             raise ValueError("qconfig.json file is necessary for the default format.")
-        with open(qconfig_file_path, "r") as f:
-            per_op_qconfig = json.load(f)
+        config_mapping = load_config_mapping(qconfig_file_path, ConfigRegistry.get_all_configs()["torch"])
+        # select load function
+        config_object = config_mapping[next(iter(config_mapping))]
 
-        if " " in per_op_qconfig.keys():  # ipex qconfig format: {' ': {'q_op_infos': {'0': {'op_type': ...
-            from neural_compressor.torch.algorithms import static_quant
+        if isinstance(config_object, (RTNConfig, GPTQConfig, AWQConfig, TEQConfig, AutoRoundConfig, HQQConfig)):  # WOQ
+            from neural_compressor.torch.algorithms import weight_only
 
-            return static_quant.load(model_name_or_path)
-        else:
-            config_mapping = load_config_mapping(qconfig_file_path, ConfigRegistry.get_all_configs()["torch"])
-            # select load function
-            config_object = config_mapping[next(iter(config_mapping))]
-
-            if isinstance(
-                config_object, (RTNConfig, GPTQConfig, AWQConfig, TEQConfig, AutoRoundConfig, HQQConfig)
-            ):  # WOQ
-                from neural_compressor.torch.algorithms import weight_only
-
-                qmodel = weight_only.load(
-                    model_name_or_path, original_model, format=SaveLoadFormat.DEFAULT, device=device, **kwargs
-                )
-                return qmodel.to(device)
+            qmodel = weight_only.load(
+                model_name_or_path, original_model, format=SaveLoadFormat.DEFAULT, device=device, **kwargs
+            )
+            return qmodel.to(device)
     elif format == SaveLoadFormat.HUGGINGFACE:
         import transformers
 
