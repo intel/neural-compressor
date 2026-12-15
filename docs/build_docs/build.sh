@@ -83,29 +83,26 @@ source env_sphinx/bin/activate
 cp -rf ../docs/ ./source
 cp -f "../README.md" "./source/docs/source/Welcome.md"
 cp -f "../SECURITY.md" "./source/docs/source/SECURITY.md"
-cp -rf ../examples ./source/docs/source/
-
-all_md_files=`find ./source/docs -name "*.md"`
-for md_file in ${all_md_files}
-do
-  sed -i 's/.md/.html/g' ${md_file}
-done
-
-
-sed -i 's/.\/docs\/source\/_static/./g' ./source/docs/source/Welcome.md
-sed -i 's/.md/.html/g; s/.\/docs\/source\//.\//g' ./source/docs/source/Welcome.md
-sed -i 's/https\:\/\/intel.github.io\/neural-compressor\/lates.\/api-doc\/apis.html/https\:\/\/intel.github.io\/neural-compressor\/latest\/docs\/source\/api-doc\/apis.html/g' ./source/docs/source/Welcome.md
-sed -i 's/\/examples\/pytorch/https:\/\/github.com\/intel\/neural-compressor\/blob\/main\/examples\/pytorch/g' ./source/docs/source/Welcome.md
-sed -i 's/examples\/README.html/https:\/\/github.com\/intel\/neural-compressor\/blob\/main\/examples\/README.md/g' ./source/docs/source/Welcome.md
-sed -i 's/\/examples\/README.md/https:\/\/github.com\/intel\/neural-compressor\/blob\/main\/examples\/README.md/g' ./source/docs/source/get_started.md
+python prepare_docs.py ./source/docs/source
 
 make clean
-make html
+# Keep going on errors so that all warnings are collected, then check them below.
+make html SPHINXOPTS="--keep-going -w sphinx_warnings.log"
 
 if [[ $? -eq 0 ]]; then
   echo "Sphinx build online documents successfully!"
 else
   echo "Sphinx build online documents fault!"
+  exit 1
+fi
+
+# Warnings of the hand-written documents (broken links, ...) fail the build.
+# Warnings of the auto-generated API pages come from code docstrings and are only reported.
+# Documents that are not in any toctree are allowed, they are still built and can be linked from other pages.
+DOC_WARNINGS=$(grep -v -e "/autoapi/" -e "\[autoapi" -e "\[toc.not_included\]" sphinx_warnings.log)
+if [[ -n "${DOC_WARNINGS}" ]]; then
+  echo "Found warnings in the documents:"
+  echo "${DOC_WARNINGS}"
   exit 1
 fi
 

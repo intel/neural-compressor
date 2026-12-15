@@ -77,7 +77,8 @@ class Evaluator:
 
     Note: will deprecate this class in the future.
 
-    Examples:
+    Example::
+
         def eval_acc(model):
             ...
 
@@ -375,26 +376,27 @@ class ConfigLoader:
 class TuningConfig:
     """Config for auto tuning pipeline.
 
-    Examples:
+    Example::
+
         from neural_compressor.torch.quantization import TuningConfig
+
         tune_config = TuningConfig(
             config_set=[config1, config2, ...],
             max_trials=3,
             tolerable_loss=0.01)
 
-        The tuning process stops when either of the following conditions is met:
-            1) The number of trials reaches the maximum trials.
-            2) The metric loss is within the tolerable loss.
+    The tuning process stops when either of the following conditions is met:
 
-        For condition 2), we calculate the metric loss as follows:
-            relative_loss = (fp32_baseline - eval_result_of_q_model) / fp32_baseline
-            If relative_loss <= tolerable_loss, we stop the tuning process.
-            For example:
-                tolerable_loss = 0.01
-                fp32_baseline = 100
-                eval_result_of_q_model = 99
-                relative_loss = (100 - 99) / 100 = 0.01
-                The metric loss is within the tolerable loss, so the tuning process is stopped.
+    1) The number of trials reaches the maximum trials.
+    2) The metric loss is within the tolerable loss.
+
+    For condition 2), we calculate the metric loss as follows::
+
+        relative_loss = (fp32_baseline - eval_result_of_q_model) / fp32_baseline
+        # If relative_loss <= tolerable_loss, we stop the tuning process. For example:
+        # tolerable_loss = 0.01, fp32_baseline = 100, eval_result_of_q_model = 99
+        # relative_loss = (100 - 99) / 100 = 0.01, the metric loss is within the tolerable loss,
+        # so the tuning process is stopped.
     """
 
     def __init__(

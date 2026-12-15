@@ -26,7 +26,7 @@ import keras_hub.layers
 import numpy as np
 from jax import numpy as jnp
 from keras import ops
-from keras.src.backend import set_keras_mask
+from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
 from keras_hub.src.vllm.context import get_vllm_context
@@ -278,10 +278,10 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
             None: Initializes the layer instance.
         """
         super().__init__(name=name, dtype=dtype)
+        self._is_quantized = None
         self.activation_dtype = activation_dtype
         self._is_asymmetric = asymmetric
         self.supports_masking = True
-        self._is_quantized = None
         self.const_scale = const_scale
         self.fixed_range = fixed_range
         if fixed_range is not None:
@@ -564,12 +564,12 @@ class QStaticDenseMixin(SaveableLayerMixin):
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig.const_scale = const_scale
         orig.const_weight = const_weight
         orig.w_quant_granularity = w_quant_granularity
-        orig._is_quantized = None
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.kernel_shape = orig.kernel.shape
         if const_scale:
@@ -1686,6 +1686,7 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
@@ -1695,7 +1696,6 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
         orig.inputs_qdq = StaticQDQLayer(
             "inputs_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, orig.const_scale
         )
-        orig._is_quantized = None
         if const_scale:
             orig._const_variables = ["w_scale"]
         else:

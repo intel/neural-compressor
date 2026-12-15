@@ -22,7 +22,7 @@ quantization, and AbsMaxObserver otherwise (fp8 and symmetric int8).
 
 import pytest
 from jax import numpy as jnp
-from keras.src import backend
+from keras.src.backend.common.masking import set_keras_mask
 
 from neural_compressor.jax.quantization.layers_static import (
     AbsMaxObserver,
@@ -76,7 +76,7 @@ def test_abs_max_observer_respects_mask():
     assert float(calibrated_range[0]) == pytest.approx(2.0)
 
     observer, inputs, mask = _get_fields()
-    backend.set_keras_mask(inputs, mask)
+    set_keras_mask(inputs, mask)
     observer(inputs)
 
     calibrated_range = observer.get_calibrated_range()

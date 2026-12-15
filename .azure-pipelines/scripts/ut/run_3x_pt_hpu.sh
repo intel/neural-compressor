@@ -12,6 +12,8 @@ echo "##[section]import check pass"
 # install requirements
 echo "##[group]set up UT env..."
 export LD_LIBRARY_PATH=/usr/local/lib/:$LD_LIBRARY_PATH
+# transformers enables hub kernels by default, but the kernels library doesn't support 'hpu' device
+export USE_HUB_KERNELS=NO
 sed -i '/^auto-round/d;/^torchvision/d' /neural-compressor/test/torch/requirements.txt
 pip install compressed-tensors==0.15.0.1 # to limit pytorch version requested by compressed_tensors
 pip install -r /neural-compressor/test/torch/requirements.txt
