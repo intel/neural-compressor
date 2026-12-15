@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Design" href="design.html" />
+    <link rel="prev" title="AutoTune" href="autotune.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,64 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">JAX</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introduction">Introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#quantization-api">Quantization API</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#common-configuration">Common Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#dynamic-quantization">Dynamic Quantization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#post-training-static-quantization">Post-Training Static Quantization</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#smoothquant">SmoothQuant</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#backend-and-device">Backend and Device</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,20 +140,44 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="jax">
+  <section class="tex2jax_ignore mathjax_ignore" id="jax">
 <h1>JAX<a class="headerlink" href="#jax" title="Link to this heading"></a></h1>
 <ul class="simple">
-<li><p><a class="reference external" href="#introduction">Introduction</a></p></li>
-<li><p><a class="reference external" href="#quantization-api">Quantization API</a></p></li>
-<li><p><a class="reference external" href="#post-training-static-quantization">Post-Training Static Quantization</a></p></li>
-<li><p><a class="reference external" href="#examples">Examples</a></p></li>
-<li><p><a class="reference external" href="#backend-and-device">Backend and Device</a></p></li>
+<li><p><a class="reference internal" href="#introduction">Introduction</a></p></li>
+<li><p><a class="reference internal" href="#quantization-api">Quantization API</a></p></li>
+<li><p><a class="reference internal" href="#common-configuration">Common Configuration</a></p></li>
+<li><p><a class="reference internal" href="#dynamic-quantization">Dynamic Quantization</a></p></li>
+<li><p><a class="reference internal" href="#post-training-static-quantization">Post-Training Static Quantization</a></p></li>
+<li><p><a class="reference internal" href="#examples">Examples</a></p></li>
+<li><p><a class="reference internal" href="#backend-and-device">Backend and Device</a></p></li>
 </ul>
 <section id="introduction">
 <h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">neural_compressor.jax</span></code> provides an API for applying quantization to Keras models such as ViT and Gemma3.
 Since only JAX is supported as the Keras backend, the environment variable <code class="docutils literal notranslate"><span class="pre">KERAS_BACKEND</span></code> should be set to <code class="docutils literal notranslate"><span class="pre">jax</span></code>.
-The following 8-bit floating-point formats are supported: <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> and <code class="docutils literal notranslate"><span class="pre">fp8_e5m2</span></code>.</p>
+The following 8-bit data types are supported for weights and activations:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>dtype</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> (default)</p></td>
+<td><p>FP8 E4M3 (<code class="docutils literal notranslate"><span class="pre">ml_dtypes.float8_e4m3fn</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fp8_e5m2</span></code></p></td>
+<td><p>FP8 E5M2 (<code class="docutils literal notranslate"><span class="pre">ml_dtypes.float8_e5m2</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fp8</span></code></p></td>
+<td><p>FP8 E4M3 with IEEE-style special values (<code class="docutils literal notranslate"><span class="pre">ml_dtypes.float8_e4m3</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">int8</span></code></p></td>
+<td><p>8-bit integer</p></td>
+</tr>
+</tbody>
+</table>
+<p>Mixing floating-point and integer dtypes (e.g. <code class="docutils literal notranslate"><span class="pre">fp8</span></code> weights with <code class="docutils literal notranslate"><span class="pre">int8</span></code> activations) is not supported.</p>
 <p>Quantized models can be saved and loaded using standard Keras APIs
 (<a class="reference external" href="https://keras.io/api/models/model_saving_apis/model_saving_and_loading/#savemodel-function">save_model</a> and
 <a class="reference external" href="https://keras.io/api/models/model_saving_apis/model_saving_and_loading/#loadmodel-function">load_model</a>)
@@ -126,17 +203,77 @@ but it can potentially be used on other platforms as well.</p>
 
 <span class="sd">    Args:</span>
 <span class="sd">        model:          FP32/BF16 Keras model to be quantized.</span>
-<span class="sd">        quant_config:   Quantization configuration.</span>
+<span class="sd">        quant_config:   Quantization configuration, a single config (`StaticQuantConfig` or `DynamicQuantConfig`)</span>
+<span class="sd">                        or a composable config created with `config1 + config2`.</span>
 <span class="sd">        calib_function: Function used for model calibration, required for static quantization.</span>
 <span class="sd">        inplace:        When True, the original model is modified in-place and should not be used</span>
-<span class="sd">                        afterward. A value of False is not yet supported.</span>
+<span class="sd">                        afterward. When False, a copy of the original model is quantized.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The quantized model.</span>
 <span class="sd">    """</span>
 </pre></div>
 </div>
-<p>Complete usage example: <a class="reference external" href="../../examples/jax/keras/helloworld.py">helloworld.py</a></p>
+<p>Complete usage example: <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/helloworld.py">helloworld.py</a></p>
+</section>
+<section id="common-configuration">
+<h2>Common Configuration<a class="headerlink" href="#common-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">StaticQuantConfig</span></code> and <code class="docutils literal notranslate"><span class="pre">DynamicQuantConfig</span></code> share the following parameters:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">weight_dtype</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;fp8_e4m3&quot;</span></code></p></td>
+<td><p>Data type of the weights, see the dtype table above.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">activation_dtype</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;fp8_e4m3&quot;</span></code></p></td>
+<td><p>Data type of the activations, see the dtype table above.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">weight_scale_granularity</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;per_tensor&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;per_tensor&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;per_channel&quot;</span></code> weight scales.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">const_scale</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Use constant scale factors for quantization.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">const_weight</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Use constant quantized weights.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dot_product_attention_enable</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Allow quantized attention layers to use the fused dot-product-attention path.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">white_list</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;*&quot;</span></code></p></td>
+<td><p>Layers to quantize: layer classes, class names or path regexes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">exclude_list</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>Layer class names or path regexes to skip.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Configs can be combined to apply different settings to different layers, e.g.
+<code class="docutils literal notranslate"><span class="pre">StaticQuantConfig()</span> <span class="pre">+</span> <span class="pre">StaticQuantConfig(weight_dtype=&quot;fp8_e5m2&quot;,</span> <span class="pre">white_list=[r&quot;decoder_block_0/&quot;])</span></code>.</p>
+</section>
+<section id="dynamic-quantization">
+<h2>Dynamic Quantization<a class="headerlink" href="#dynamic-quantization" title="Link to this heading"></a></h2>
+<p>Weights are quantized offline, while activation scales are computed on the fly during inference, so no calibration
+data is needed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.jax</span><span class="w"> </span><span class="kn">import</span> <span class="n">DynamicQuantConfig</span><span class="p">,</span> <span class="n">quantize_model</span>
+
+<span class="n">config</span> <span class="o">=</span> <span class="n">DynamicQuantConfig</span><span class="p">(</span><span class="n">weight_dtype</span><span class="o">=</span><span class="s2">"fp8_e4m3"</span><span class="p">,</span> <span class="n">activation_dtype</span><span class="o">=</span><span class="s2">"fp8_e4m3"</span><span class="p">)</span>
+<span class="n">qmodel</span> <span class="o">=</span> <span class="n">quantize_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+</pre></div>
+</div>
 </section>
 <section id="post-training-static-quantization">
 <h2>Post-Training Static Quantization<a class="headerlink" href="#post-training-static-quantization" title="Link to this heading"></a></h2>
@@ -144,6 +281,18 @@ but it can potentially be used on other platforms as well.</p>
 This dataset should be representative of the data distribution expected during inference.
 The calibration process runs on the original FP32/BF16 model and records tensor distributions for scale calculations.
 Typically, preparing several dozen samples is sufficient for calibration.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.jax</span><span class="w"> </span><span class="kn">import</span> <span class="n">StaticQuantConfig</span><span class="p">,</span> <span class="n">quantize_model</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">calib_function</span><span class="p">(</span><span class="n">model</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">batch</span> <span class="ow">in</span> <span class="n">calibration_data</span><span class="p">:</span>
+        <span class="n">model</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+
+
+<span class="n">config</span> <span class="o">=</span> <span class="n">StaticQuantConfig</span><span class="p">(</span><span class="n">weight_dtype</span><span class="o">=</span><span class="s2">"fp8_e4m3"</span><span class="p">,</span> <span class="n">activation_dtype</span><span class="o">=</span><span class="s2">"fp8_e4m3"</span><span class="p">)</span>
+<span class="n">qmodel</span> <span class="o">=</span> <span class="n">quantize_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">calib_function</span><span class="p">)</span>
+</pre></div>
+</div>
 <section id="smoothquant">
 <h3>SmoothQuant<a class="headerlink" href="#smoothquant" title="Link to this heading"></a></h3>
 <p><a class="reference external" href="https://arxiv.org/abs/2211.10438">SmoothQuant</a> moves activation outliers into the weights before static quantization,
@@ -169,37 +318,33 @@ stored with the model like the other options (loading does not smooth or calibra
 same input share one smoothing factor, so a group is smoothed only if all of its quantized projections enable
 SmoothQuant with the same <code class="docutils literal notranslate"><span class="pre">smooth_quant_alpha</span></code>; otherwise it is skipped with a warning.</p>
 <p>Supported blocks (<code class="docutils literal notranslate"><span class="pre">SMOOTH_RULES</span></code> in <code class="docutils literal notranslate"><span class="pre">neural_compressor/jax/algorithms/smooth_quant.py</span></code>):</p>
-<table border="1" class="docutils">
+<table class="docutils align-default">
 <thead>
-<tr>
-<th>Block</th>
-<th>Smoothed inputs</th>
-<th>Folded into</th>
+<tr class="row-odd"><th class="head"><p>Block</p></th>
+<th class="head"><p>Smoothed inputs</p></th>
+<th class="head"><p>Folded into</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>keras-hub <code>Gemma3DecoderBlock</code></td>
-<td>q/k/v projections</td>
-<td><code>pre_attention_norm</code></td>
+<tr class="row-even"><td><p>keras-hub <code class="docutils literal notranslate"><span class="pre">Gemma3DecoderBlock</span></code></p></td>
+<td><p>q/k/v projections</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pre_attention_norm</span></code></p></td>
 </tr>
-<tr>
-<td></td>
-<td>gate / up projections</td>
-<td><code>pre_ffw_norm</code></td>
+<tr class="row-odd"><td><p></p></td>
+<td><p>gate / up projections</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pre_ffw_norm</span></code></p></td>
 </tr>
-<tr>
-<td></td>
-<td>down projection</td>
-<td>up projection output channels</td>
+<tr class="row-even"><td><p></p></td>
+<td><p>down projection</p></td>
+<td><p>up projection output channels</p></td>
 </tr>
-<tr>
-<td></td>
-<td>attention output projection</td>
-<td>value projection output channels (shared by the query heads of a kv head)</td>
+<tr class="row-odd"><td><p></p></td>
+<td><p>attention output projection</p></td>
+<td><p>value projection output channels (shared by the query heads of a kv head)</p></td>
 </tr>
 </tbody>
-</table><p>SmoothQuant is applied to <code class="docutils literal notranslate"><span class="pre">Gemma3CausalLM</span></code> models only; for other models a warning is logged and the model is
+</table>
+<p>SmoothQuant is applied to <code class="docutils literal notranslate"><span class="pre">Gemma3CausalLM</span></code> models only; for other models a warning is logged and the model is
 quantized without it.</p>
 <p>SmoothQuant increases the accuracy of static quantization: for example, for Gemma3-4B-instruct with fp8 e4m3 and
 per-tensor weight scales, BoolQ accuracy goes from 81.07% to 82.14% with <code class="docutils literal notranslate"><span class="pre">smooth_quant_alpha=0.5</span></code>.</p>
@@ -211,13 +356,13 @@ per-tensor weight scales, BoolQ accuracy goes from 81.07% to 82.14% with <code c
 <ul class="simple">
 <li><p>Usage examples shown on simple Keras model:</p>
 <ul>
-<li><p><a class="reference external" href="../../examples/jax/keras/simple_model/README.html">Simple model</a></p></li>
+<li><p><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/simple_model/README.md">Simple model</a></p></li>
 </ul>
 </li>
 <li><p>Examples of quantizing real Keras models using Neural Compressor</p>
 <ul>
-<li><p><a class="reference external" href="../../examples/jax/keras/gemma/README.html">Gemma3</a></p></li>
-<li><p><a class="reference external" href="../../examples/jax/keras/vit/README.html">ViT</a></p></li>
+<li><p><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/gemma/README.md">Gemma3</a></p></li>
+<li><p><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/jax/keras/vit/README.md">ViT</a></p></li>
 </ul>
 </li>
 </ul>
@@ -226,7 +371,7 @@ per-tensor weight scales, BoolQ accuracy goes from 81.07% to 82.14% with <code c
 <h2>Backend and Device<a class="headerlink" href="#backend-and-device" title="Link to this heading"></a></h2>
 <p>Although Intel® Neural Compressor can run on any platform supporting 8-bit floating point with Keras using the JAX backend,
 performance improvements from quantization will be visible on Intel® Xeon® processors
-(with AMX-FP8 extension) with JAX version greater than <a class="reference external" href="https://github.com/jax-ml/jax/releases/tag/jax-v0.9.0">v0.9</a>
+(with AMX-FP8 extension) with JAX version <a class="reference external" href="https://github.com/jax-ml/jax/releases/tag/jax-v0.10.0">v0.10</a> or later
 (see the full <a class="reference external" href="https://github.com/jax-ml/jax/releases">JAX releases</a> page).</p>
 </section>
 </section>
@@ -234,18 +379,21 @@ performance improvements from quantization will be visible on Intel® Xeon® pro
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="autotune.html" class="btn btn-neutral float-left" title="AutoTune" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="design.html" class="btn btn-neutral float-right" title="Design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc3072a50> 
+   <jinja2.runtime.BlockReference object at 0x704e028ce510> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pytorch Quantization Base API &mdash; Intel® Neural Compressor 3.11 documentation</title>
+  <title>PyTorch Quantization Base API &mdash; Intel® Neural Compressor 3.11 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=e59714d7" />
       <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
@@ -29,7 +29,7 @@
 
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
-    <link rel="next" title="Pytorch Quantization Config" href="torch_quantization_config.html" />
+    <link rel="next" title="PyTorch Quantization Config" href="torch_quantization_config.html" />
     <link rel="prev" title="API" href="apis.html" /> 
 </head>
 
@@ -56,20 +56,64 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="../get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul class="current">
 <li class="toctree-l1 current"><a class="reference internal" href="apis.html">API</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">Pytorch Quantization Base API</a></li>
-<li class="toctree-l2"><a class="reference internal" href="torch_quantization_config.html">Pytorch Quantization Config</a></li>
-<li class="toctree-l2"><a class="reference internal" href="torch_quantization_autotune.html">Pytorch Quantization AutoTune</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">PyTorch Quantization Base API</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_quantization_config.html">PyTorch Quantization Config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_quantization_autotune.html">PyTorch Quantization AutoTune</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_quantization_save_load.html">PyTorch Quantization Save and Load</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_fake_quant.html">PyTorch Fake Quantization (QAT)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_distillation.html">PyTorch Knowledge Distillation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_qad.html">PyTorch Quantization-Aware Distillation (QAD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="torch_export.html">PyTorch Export</a></li>
 <li class="toctree-l2"><a class="reference internal" href="jax_quantization_common.html">JAX Quantization Base API</a></li>
 <li class="toctree-l2"><a class="reference internal" href="jax_quantization_config.html">JAX Quantization Config</a></li>
 </ul>
 </li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,7 +131,7 @@
   <ul class="wy-breadcrumbs">
       <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
           <li class="breadcrumb-item"><a href="apis.html">API</a></li>
-      <li class="breadcrumb-item active">Pytorch Quantization Base API</li>
+      <li class="breadcrumb-item active">PyTorch Quantization Base API</li>
       <li class="wy-breadcrumbs-aside">
             <a href="../../../_sources/docs/source/api-doc/torch_quantization_common.rst.txt" rel="nofollow"> View page source</a>
       </li>
@@ -98,7 +142,7 @@
            <div itemprop="articleBody">
              
   <section id="pytorch-quantization-base-api">
-<h1>Pytorch Quantization Base API<a class="headerlink" href="#pytorch-quantization-base-api" title="Link to this heading"></a></h1>
+<h1>PyTorch Quantization Base API<a class="headerlink" href="#pytorch-quantization-base-api" title="Link to this heading"></a></h1>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="../../../autoapi/neural_compressor/torch/quantization/quantize/index.html#module-neural_compressor.torch.quantization.quantize" title="neural_compressor.torch.quantization.quantize"><code class="xref py py-obj docutils literal notranslate"><span class="pre">quantize</span></code></a>(→ torch.nn.Module)</p></td>
@@ -113,19 +157,19 @@
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="apis.html" class="btn btn-neutral float-left" title="API" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="torch_quantization_config.html" class="btn btn-neutral float-right" title="Pytorch Quantization Config" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="torch_quantization_config.html" class="btn btn-neutral float-right" title="PyTorch Quantization Config" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2c3eba0> 
+   <jinja2.runtime.BlockReference object at 0x704e0201ac10> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

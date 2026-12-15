@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="API" href="api-doc/apis.html" />
+    <link rel="prev" title="Design" href="design.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,78 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Quantization</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introduction">Introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#quantization-fundamentals">Quantization Fundamentals</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#symmetric-asymmetric">Symmetric &amp; Asymmetric</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#quantization-scheme-in-pytorch">Quantization Scheme in PyTorch</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#per-tensor-per-channel">Per-tensor &amp; Per-channel</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#per-tensor-example">Per-tensor example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#per-channel-example">Per-channel example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#matmul-quantization-example">Matmul quantization example</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#dynamic-quantization">Dynamic Quantization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#static-quantization">Static Quantization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#smooth-quantization">Smooth Quantization</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#per-channel-limitation">Per-channel limitation</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#weight-only-quantization">Weight Only Quantization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#quantization-aware-training">Quantization Aware Training</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#accuracy-aware-tuning">Accuracy Aware Tuning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,19 +154,19 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="quantization">
+  <section class="tex2jax_ignore mathjax_ignore" id="quantization">
 <h1>Quantization<a class="headerlink" href="#quantization" title="Link to this heading"></a></h1>
-<ol class="simple">
+<ol class="arabic simple">
 <li><p>Introduction</p></li>
 <li><p>Quantization Fundamentals</p></li>
 <li><p>Quantization methods</p>
 <ul class="simple">
-<li><p><a class="reference external" href="#dynamic-quantization">Dynamic Quantization</a></p></li>
-<li><p><a class="reference external" href="#static-quantization">Static Quantization</a></p></li>
-<li><p><a class="reference external" href="#smooth-quantization">Smooth Quantization</a></p></li>
-<li><p><a class="reference external" href="#weight-only-quantization">Weight Only Quantization</a></p></li>
-<li><p><a class="reference external" href="#quantization-aware-training">Quantization Aware Training</a></p></li>
-<li><p><a class="reference external" href="#accuracy-aware-tuning">Accuracy Aware Tuning</a></p></li>
+<li><p><a class="reference internal" href="#dynamic-quantization">Dynamic Quantization</a></p></li>
+<li><p><a class="reference internal" href="#static-quantization">Static Quantization</a></p></li>
+<li><p><a class="reference internal" href="#smooth-quantization">Smooth Quantization</a></p></li>
+<li><p><a class="reference internal" href="#weight-only-quantization">Weight Only Quantization</a></p></li>
+<li><p><a class="reference internal" href="#quantization-aware-training">Quantization Aware Training</a></p></li>
+<li><p><a class="reference internal" href="#accuracy-aware-tuning">Accuracy Aware Tuning</a></p></li>
 </ul>
 </li>
 </ol>
@@ -110,25 +177,24 @@
 <section id="quantization-fundamentals">
 <h2>Quantization Fundamentals<a class="headerlink" href="#quantization-fundamentals" title="Link to this heading"></a></h2>
 <p>The equation of quantization is as follows:</p>
-<p>$$
+<div class="math notranslate nohighlight">
+\[
 X_{int8} = round(X_{fp32}/S) + Z \tag{1}
-$$</p>
-<p>where $X_{fp32}$ is the input matrix, $S$ is the scale factor,  $Z$ is the integer zero point.</p>
+\]</div>
+<p>where <span class="math notranslate nohighlight">\(X_{fp32}\)</span> is the input matrix, <span class="math notranslate nohighlight">\(S\)</span> is the scale factor,  <span class="math notranslate nohighlight">\(Z\)</span> is the integer zero point.</p>
 <section id="symmetric-asymmetric">
 <h3>Symmetric &amp; Asymmetric<a class="headerlink" href="#symmetric-asymmetric" title="Link to this heading"></a></h3>
 <p>asymmetric quantization, in which we map the min/max range in the float tensor to the integer range. Here int8 range is [-128, 127], uint8 range is [0, 255].</p>
 <p>here:</p>
-<p>If INT8 is specified, $Scale = (|X_{f_{max}} - X_{f_{min}}|) / 127$ and $ZeroPoint = -128 - X_{f_{min}} / Scale$.</p>
+<p>If INT8 is specified, <span class="math notranslate nohighlight">\(Scale = (|X_{f_{max}} - X_{f_{min}}|) / 127\)</span> and <span class="math notranslate nohighlight">\(ZeroPoint = -128 - X_{f_{min}} / Scale\)</span>.</p>
 <p>or</p>
-<p>If UINT8 is specified, $Scale = (|X_{f_{max}} - X_{f_{min}}|) / 255$ and $ZeroPoint = - X_{f_{min}} / Scale$.</p>
+<p>If UINT8 is specified, <span class="math notranslate nohighlight">\(Scale = (|X_{f_{max}} - X_{f_{min}}|) / 255\)</span> and <span class="math notranslate nohighlight">\(ZeroPoint = - X_{f_{min}} / Scale\)</span>.</p>
 <p>Symmetric quantization, in which we use the maximum absolute value in the float tensor as float range and map to the corresponding integer range.</p>
 <p>The math equation is like:</p>
 <p>here:</p>
-<p>If INT8 is specified, $Scale = max(abs(X_{f_{max}}), abs(X_{f_{min}})) / 127$ and $ZeroPoint = 0$.</p>
+<p>If INT8 is specified, <span class="math notranslate nohighlight">\(Scale = max(abs(X_{f_{max}}), abs(X_{f_{min}})) / 127\)</span> and <span class="math notranslate nohighlight">\(ZeroPoint = 0\)</span>.</p>
 <p>or</p>
-<p>If UINT8 is specified, $Scale = max(abs(X_{f_{max}}), abs(X_{f_{min}})) / 255$ and $ZeroPoint = 128$.</p>
-<p><em>NOTE</em></p>
-<p>Sometimes the reduce_range feature, that’s using 7 bit width (1 sign bit + 6 data bits) to represent int8 range, may be needed on some early Xeon platforms, it’s because those platforms may have overflow issues due to fp16 intermediate calculation result when executing int8 dot product operation. After AVX512_VNNI instruction is introduced, this issue gets solved by supporting fp32 intermediate data.</p>
+<p>If UINT8 is specified, <span class="math notranslate nohighlight">\(Scale = max(abs(X_{f_{max}}), abs(X_{f_{min}})) / 255\)</span> and <span class="math notranslate nohighlight">\(ZeroPoint = 128\)</span>.</p>
 <section id="quantization-scheme-in-pytorch">
 <h4>Quantization Scheme in PyTorch<a class="headerlink" href="#quantization-scheme-in-pytorch" title="Link to this heading"></a></h4>
 <ul class="simple">
@@ -141,17 +207,6 @@ $$</p>
 <li><p>Asymmetric Quantization</p>
 <ul>
 <li><p>uint8: scale = (rmax - rmin) / (max(uint8) - min(uint8)); zero_point = min(uint8)  - round(rmin / scale)</p></li>
-</ul>
-</li>
-</ul>
-</section>
-<section id="quantization-scheme-in-ipex">
-<h4>Quantization Scheme in IPEX<a class="headerlink" href="#quantization-scheme-in-ipex" title="Link to this heading"></a></h4>
-<ul class="simple">
-<li><p>Symmetric Quantization</p>
-<ul>
-<li><p>int8: scale = 2 * max(abs(rmin), abs(rmax)) / (max(int8) - min(int8) - 1)</p></li>
-<li><p>uint8: scale = max(rmin, rmax) / (max(uint8) - min(uint8))</p></li>
 </ul>
 </li>
 </ul>
@@ -174,13 +229,15 @@ $$</p>
 <span class="p">)</span>
 </pre></div>
 </div>
-<p>According to the formula (1), we need scale $S$ and zero point $Z$ to calculate the integer matrix.</p>
-<p>$$
+<p>According to the formula (1), we need scale <span class="math notranslate nohighlight">\(S\)</span> and zero point <span class="math notranslate nohighlight">\(Z\)</span> to calculate the integer matrix.</p>
+<div class="math notranslate nohighlight">
+\[
 S = \frac{X_{max} - X{min}}{2^b -1} \tag{2}
-$$</p>
-<p>$$
+\]</div>
+<div class="math notranslate nohighlight">
+\[
 Z = -round(X_{min/}/S) \tag{3}
-$$</p>
+\]</div>
 <p>The per-tensor quantization function is:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">quantize</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">num_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">):</span>
     <span class="n">q_min</span><span class="p">,</span> <span class="n">q_max</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">2.0</span><span class="o">**</span><span class="n">num_bits</span> <span class="o">-</span> <span class="mf">1.0</span>
@@ -193,7 +250,7 @@ $$</p>
     <span class="k">return</span> <span class="n">q_x</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">zp</span>
 </pre></div>
 </div>
-<p>Then we can get the quantized $W_{q}$</p>
+<p>Then we can get the quantized <span class="math notranslate nohighlight">\(W_{q}\)</span></p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>&gt;&gt;&gt;<span class="w"> </span>W_q,<span class="w"> </span>scale,<span class="w"> </span><span class="nv">zp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>quantize<span class="o">(</span>W<span class="o">)</span>
 <span class="nv">scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span>.00296431384049356,<span class="w"> </span><span class="nv">zp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>-59.0
 &gt;&gt;&gt;<span class="w"> </span>W_q
@@ -223,7 +280,7 @@ tensor<span class="o">([[</span><span class="m">0</span>.6848,<span class="w"> <
 <span class="m">7</span>.385297635664756e-07
 </pre></div>
 </div>
-<p>The difference between $W$ and $W_{dq}$ shows that quantization affects precision and appropriate values of scale and zero point will reduce the loss of precision.</p>
+<p>The difference between <span class="math notranslate nohighlight">\(W\)</span> and <span class="math notranslate nohighlight">\(W_{dq}\)</span> shows that quantization affects precision and appropriate values of scale and zero point will reduce the loss of precision.</p>
 </section>
 <section id="per-channel-example">
 <h4>Per-channel example<a class="headerlink" href="#per-channel-example" title="Link to this heading"></a></h4>
@@ -270,7 +327,7 @@ tensor<span class="o">([[</span><span class="m">0</span>.6837,<span class="w"> <
 </section>
 <section id="matmul-quantization-example">
 <h4>Matmul quantization example<a class="headerlink" href="#matmul-quantization-example" title="Link to this heading"></a></h4>
-<p>For a linear layer in most model, $Y=X \cdot W$, we can quantize both the weights and activations in order to reduce the storage and accelerate inference.
+<p>For a linear layer in most model, <span class="math notranslate nohighlight">\(Y=X \cdot W\)</span>, we can quantize both the weights and activations in order to reduce the storage and accelerate inference.
 Using per-tensor scale quantization to show the process.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">quantize_per_tensor_absmax</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">n_bits</span><span class="o">=</span><span class="mi">8</span><span class="p">):</span>
     <span class="n">scales</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
@@ -285,7 +342,7 @@ Using per-tensor scale quantization to show the process.</p>
     <span class="k">return</span> <span class="n">scale</span> <span class="o">*</span> <span class="n">q_x</span>
 </pre></div>
 </div>
-<p>Randomly initialize the $W$ and $Y$, then calculate the result of $Y=X \cdot W$</p>
+<p>Randomly initialize the <span class="math notranslate nohighlight">\(W\)</span> and <span class="math notranslate nohighlight">\(Y\)</span>, then calculate the result of <span class="math notranslate nohighlight">\(Y=X \cdot W\)</span></p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>&gt;&gt;&gt;W<span class="w"> </span><span class="o">=</span><span class="w"> </span>torch.rand<span class="o">(</span><span class="m">2</span>,<span class="w"> </span><span class="m">3</span>,<span class="w"> </span><span class="nv">dtype</span><span class="o">=</span>torch.float32<span class="o">)</span>
 &gt;&gt;&gt;X<span class="w"> </span><span class="o">=</span><span class="w"> </span>torch.rand<span class="o">(</span><span class="m">3</span>,<span class="w"> </span><span class="m">4</span>,<span class="w"> </span><span class="nv">dtype</span><span class="o">=</span>torch.float32<span class="o">)</span>
 &gt;&gt;&gt;W
@@ -342,33 +399,37 @@ tensor<span class="o">([[</span><span class="m">0</span>.6836,<span class="w"> <
 <section id="per-channel-limitation">
 <h3>Per-channel limitation<a class="headerlink" href="#per-channel-limitation" title="Link to this heading"></a></h3>
 <p>Though per-channel quantization could bring lower quantization error, we could not apply it for activations due to the difficulty of the dequantization. We would prove it in the following image and the zero point of quantization would be ignored for simplicity.</p>
-<p>The image on the left presents a normal linear forward  with 1x2 input $x$ and 2x2 weight $w$. The results $y$ could be easily obtained by simple mathematics. In the middle image, we apply per-tensor quantization for activations and per-channel quantization for weights; the results after quantization that are denoted by $y_1$ and $y_2$, could be easily dequantized to the float results $y_{fp1}$ and $y_{fp2}$ by per channel scale $1.0/s_1s_x$ and $1.0/s_2s_x$. However, after applying per-channel quantization for activation (right image), we could not dequantize the  $y_1$ and  $y_2$ to float results.</p>
+<p>The image on the left presents a normal linear forward  with 1x2 input <span class="math notranslate nohighlight">\(x\)</span> and 2x2 weight <span class="math notranslate nohighlight">\(w\)</span>. The results <span class="math notranslate nohighlight">\(y\)</span> could be easily obtained by simple mathematics. In the middle image, we apply per-tensor quantization for activations and per-channel quantization for weights; the results after quantization that are denoted by <span class="math notranslate nohighlight">\(y_1\)</span> and <span class="math notranslate nohighlight">\(y_2\)</span>, could be easily dequantized to the float results <span class="math notranslate nohighlight">\(y_{fp1}\)</span> and <span class="math notranslate nohighlight">\(y_{fp2}\)</span> by per channel scale <span class="math notranslate nohighlight">\(1.0/s_1s_x\)</span> and <span class="math notranslate nohighlight">\(1.0/s_2s_x\)</span>. However, after applying per-channel quantization for activation (right image), we could not dequantize the  <span class="math notranslate nohighlight">\(y_1\)</span> and  <span class="math notranslate nohighlight">\(y_2\)</span> to float results.</p>
 <div align="center">
     <img src="./imgs/sq_pc.png"/>
-</div><p>In the previous subsection, we have explained why per-channel quantization could not be applied for activation, even though it could lead to lower quantization loss. However, the quantization error loss of activation plays an important role in the accuracy loss of model quantization[1][6][7].</p>
+</div>
+<p>In the previous subsection, we have explained why per-channel quantization could not be applied for activation, even though it could lead to lower quantization loss. However, the quantization error loss of activation plays an important role in the accuracy loss of model quantization[1][6][7].</p>
 <p>To reduce the quantization loss of activations, lots of methods have been proposed. In the following, we briefly introduce SPIQ[6], Outlier Suppression[7] and Smoothquant[1]. All these three methods share a similar idea to migrate the difficulty from activation quantization to weight quantization but differ in how much difficulty to be transferred.</p>
 <p>So <strong>the first question is how to migrate the difficulty from activation to weights?</strong> The solution is straightforward, that is to convert the network to an output equivalent network that is presented in the image below and apply quantization to this equivalent network. The intuition is that each channel of activation could be scaled to make it more quantization-friendly, similar to a fake per-channel activation quantization.</p>
 <div align="center">
     <img src="./imgs/sq_convert.png"/>
-</div><p>Please note that this conversion will make the quantization of weights more difficult, because the scales attached to weights shown above are per-input-channel, while quantization of weights is per-output-channel or per-tensor.</p>
-<p>So <strong>the second question is how much difficulty to be migrated</strong>, that is how to choose the <strong>conversion per-channel scale</strong> $s_{x1}$ and $s_{x2}$ from the above image. Different works adopt different ways.</p>
+</div>
+<p>Please note that this conversion will make the quantization of weights more difficult, because the scales attached to weights shown above are per-input-channel, while quantization of weights is per-output-channel or per-tensor.</p>
+<p>So <strong>the second question is how much difficulty to be migrated</strong>, that is how to choose the <strong>conversion per-channel scale</strong> <span class="math notranslate nohighlight">\(s_{x1}\)</span> and <span class="math notranslate nohighlight">\(s_{x2}\)</span> from the above image. Different works adopt different ways.</p>
 <p><em>SPIQ</em> just adopts the quantization scale of activations as the conversion per-channel scale.</p>
 <p><em>Outlier suppression</em> adopts the scale of the preceding layernorm as the conversion per-channel scale.</p>
-<p><em>Smoothquant</em> introduces a hyperparameter $\alpha$ as a smooth factor to calculate the conversion per-channel scale and balance the quantization difficulty of activation and weight.</p>
-<p>$$
+<p><em>Smoothquant</em> introduces a hyperparameter <span class="math notranslate nohighlight">\(\alpha\)</span> as a smooth factor to calculate the conversion per-channel scale and balance the quantization difficulty of activation and weight.</p>
+<div class="math notranslate nohighlight">
+\[
 s_j = max(|X_j|)^\alpha/max(|W_j|)^{1-\alpha} \tag{4}
-$$</p>
+\]</div>
 <p>j is the index of the input channels.</p>
 <div align="center">
     <img src="./imgs/smoothquant.png" height="250"/>
-</div><p>For most of the models such as OPT and BLOOM, $\alpha = 0.5$ is a well-balanced value to split the difficulty of weight and activation quantization. A larger $\alpha$ value could be used on models with more significant activation outliers to migrate more quantization difficulty to weights.</p>
+</div>
+<p>For most of the models such as OPT and BLOOM, <span class="math notranslate nohighlight">\(\alpha = 0.5\)</span> is a well-balanced value to split the difficulty of weight and activation quantization. A larger <span class="math notranslate nohighlight">\(\alpha\)</span> value could be used on models with more significant activation outliers to migrate more quantization difficulty to weights.</p>
 </section>
 </section>
 <section id="weight-only-quantization">
 <h2>Weight Only Quantization<a class="headerlink" href="#weight-only-quantization" title="Link to this heading"></a></h2>
 <p>As large language models (LLMs) become more prevalent, there is a growing need for new and improved quantization methods that can meet the computational demands of these modern architectures while maintaining the accuracy.  Compared to normal quantization like W8A8,  weight only quantization is probably a better trade-off to balance the performance and the accuracy, since we will see below that the bottleneck of deploying LLMs is the memory bandwidth and normally weight only quantization could lead to better accuracy.</p>
-<p>Model inference: Roughly speaking , two key steps are required to get the model’s result. The first one is moving the model from the memory to the cache piece by piece, in which, memory bandwidth $B$ and parameter count $P$ are the key factors, theoretically the time cost is  $P*4 /B$. The second one is  computation, in which, the device’s computation capacity  $C$  measured in FLOPS and the forward FLOPs $F$ play the key roles, theoretically the cost is $F/C$.</p>
-<p>Text generation:  The most famous application of LLMs is text generation, which predicts the next token/word  based on the inputs/context. To generate a sequence of texts, we need to predict them one by one. In this scenario,  $F\approx P$  if some operations like bmm are ignored and past key values have been saved. However, the  $C/B$ of the modern device could be to <strong>100X,</strong> that makes the memory bandwidth as the bottleneck in this scenario.</p>
+<p>Model inference: Roughly speaking , two key steps are required to get the model’s result. The first one is moving the model from the memory to the cache piece by piece, in which, memory bandwidth <span class="math notranslate nohighlight">\(B\)</span> and parameter count <span class="math notranslate nohighlight">\(P\)</span> are the key factors, theoretically the time cost is  <span class="math notranslate nohighlight">\(P*4 /B\)</span>. The second one is  computation, in which, the device’s computation capacity  <span class="math notranslate nohighlight">\(C\)</span>  measured in FLOPS and the forward FLOPs <span class="math notranslate nohighlight">\(F\)</span> play the key roles, theoretically the cost is <span class="math notranslate nohighlight">\(F/C\)</span>.</p>
+<p>Text generation:  The most famous application of LLMs is text generation, which predicts the next token/word  based on the inputs/context. To generate a sequence of texts, we need to predict them one by one. In this scenario,  <span class="math notranslate nohighlight">\(F\approx P\)</span>  if some operations like bmm are ignored and past key values have been saved. However, the  <span class="math notranslate nohighlight">\(C/B\)</span> of the modern device could be to <strong>100X,</strong> that makes the memory bandwidth as the bottleneck in this scenario.</p>
 <p>Besides, as mentioned in many papers[1][2], activation quantization is the main reason to cause the accuracy drop. So for text generation task,  weight only quantization is a preferred option in most cases.</p>
 <p>Theoretically, round-to-nearest (RTN) is the most straightforward way to quantize weight using scale maps. However, when the number of bits is small (e.g. 3), the MSE loss is larger than expected. A group size is introduced to reduce elements using the same scale to improve accuracy.</p>
 <p>There are many excellent works for weight only quantization to improve its accuracy performance, such as AWQ[3], GPTQ[4], AutoRound[8]. Neural compressor integrates these popular algorithms in time to help customers leverage them and deploy them to their own tasks.</p>
@@ -380,11 +441,12 @@ $$</p>
 <section id="accuracy-aware-tuning">
 <h2>Accuracy Aware Tuning<a class="headerlink" href="#accuracy-aware-tuning" title="Link to this heading"></a></h2>
 <p>Accuracy aware tuning is one of unique features provided by Intel(R) Neural Compressor, compared with other 3rd party model compression tools. This feature can be used to solve accuracy loss pain points brought by applying low precision quantization and other lossy optimization methods.</p>
-<p>This tuning algorithm creates a tuning space by querying framework quantization capability and model structure, selects the ops to be quantized by the tuning strategy, generates quantized graph, and evaluates the accuracy of this quantized graph. The optimal model will be yielded if the pre-defined accuracy goal is met. The <code class="docutils literal notranslate"><span class="pre">autotune</span></code> serves as a main interface of this algorithm.</p>
-<p>Neural compressor also support to quantize all quantizable ops without accuracy tuning, using <code class="docutils literal notranslate"><span class="pre">quantize_model</span></code> interface to achieve that.</p>
-<p>For supported quantization methods for <code class="docutils literal notranslate"><span class="pre">accuracy</span> <span class="pre">aware</span> <span class="pre">tuning</span></code> and the detailed API usage, please refer to the documentation for <a class="reference external" href="PyTorch.html">PyTorch</a> or <a class="reference external" href="JAX.html">JAX</a>.</p>
+<p>This tuning algorithm builds a tuning space from the given quantization configuration set, quantizes the model with each candidate configuration in turn, and evaluates the accuracy of the quantized model. The optimal model will be yielded if the pre-defined accuracy goal is met. The <code class="docutils literal notranslate"><span class="pre">autotune</span></code> serves as a main interface of this algorithm.</p>
+<p>Neural compressor also supports quantizing the model without accuracy tuning, using the <code class="docutils literal notranslate"><span class="pre">prepare</span></code>/<code class="docutils literal notranslate"><span class="pre">convert</span></code> (or <code class="docutils literal notranslate"><span class="pre">quantize</span></code>) interface for PyTorch and the <code class="docutils literal notranslate"><span class="pre">quantize_model</span></code> interface for JAX.</p>
+<p>For supported quantization methods for <code class="docutils literal notranslate"><span class="pre">accuracy</span> <span class="pre">aware</span> <span class="pre">tuning</span></code> and the detailed API usage, please refer to the documentation for <a class="reference internal" href="PyTorch.html"><span class="std std-doc">PyTorch</span></a> or <a class="reference internal" href="JAX.html"><span class="std std-doc">JAX</span></a>.</p>
 <p>User could refer to below chart to understand the whole tuning flow.</p>
-<img src="./imgs/workflow.png" alt="accuracy aware tuning working flow"></section>
+<img alt="accuracy aware tuning working flow" src="../../_images/workflow.png" />
+</section>
 <section id="reference">
 <h2>Reference<a class="headerlink" href="#reference" title="Link to this heading"></a></h2>
 <p>[1]. Xiao, Guangxuan, et al. “Smoothquant: Accurate and efficient post-training quantization for large language models.” arXiv preprint arXiv:2211.10438 (2022).</p>
@@ -401,18 +463,21 @@ $$</p>
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="design.html" class="btn btn-neutral float-left" title="Design" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="api-doc/apis.html" class="btn btn-neutral float-right" title="API" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc25b6a50> 
+   <jinja2.runtime.BlockReference object at 0x704e01cc0280> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

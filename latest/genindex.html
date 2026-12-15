@@ -53,13 +53,52 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="docs/source/get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="docs/source/installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="docs/source/api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="docs/source/gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="docs/source/legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="docs/source/SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -132,8 +171,6 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/auto_accelerator/index.html#neural_compressor.torch.utils.auto_accelerator.auto_detect_accelerator">auto_detect_accelerator() (in module neural_compressor.torch.utils.auto_accelerator)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.AutoAlpha">AutoAlpha (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.autoround_quantize_entry">autoround_quantize_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
@@ -166,8 +203,6 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/utils/block_wise/index.html#neural_compressor.torch.utils.block_wise.block_wise_calibration">block_wise_calibration() (in module neural_compressor.torch.utils.block_wise)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.build_captured_dataloader">build_captured_dataloader() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/export/compressed_tensors/index.html#neural_compressor.torch.export.compressed_tensors.build_compressed_tensors_config">build_compressed_tensors_config() (in module neural_compressor.torch.export.compressed_tensors)</a>
 </li>
   </ul></td>
@@ -176,13 +211,9 @@
 <h2 id="C">C</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.cal_scale">cal_scale() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/calib/index.html#neural_compressor.torch.algorithms.fake_quant.calib.calibrate">calibrate() (in module neural_compressor.torch.algorithms.fake_quant.calib)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/calib/index.html#neural_compressor.torch.algorithms.fake_quant.calib.calibrate_static_amax">calibrate_static_amax() (in module neural_compressor.torch.algorithms.fake_quant.calib)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.Calibration">Calibration (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.call_counter">call_counter() (in module neural_compressor.common.utils.utility)</a>
 </li>
@@ -198,28 +229,16 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.ce_weight">ce_weight (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.cfg_to_qconfig">cfg_to_qconfig() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.cfg_to_qconfig">(in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.change_config_to_hf_format">change_config_to_hf_format() (in module neural_compressor.torch.algorithms.weight_only.save_load)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.ChannelAbsMaxObserver">ChannelAbsMaxObserver (class in neural_compressor.jax.algorithms.smooth_quant)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.check_backend">check_backend() (in module neural_compressor.jax.utils.utility)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.check_cfg_and_qconfig">check_cfg_and_qconfig() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.check_cfg_and_qconfig">(in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.chunk_size">chunk_size (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#neural_compressor.torch.algorithms.layer_wise.utils.clean_module_weight">clean_module_weight() (in module neural_compressor.torch.algorithms.layer_wise.utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_config/index.html#neural_compressor.common.base_config.ComposableConfig">ComposableConfig (class in neural_compressor.common.base_config)</a>
@@ -237,8 +256,6 @@
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.ConfigSet">ConfigSet (class in neural_compressor.common.base_tuning)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/quantize/index.html#neural_compressor.torch.quantization.quantize.convert">convert() (in module neural_compressor.torch.quantization.quantize)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.convert_peft_lora_to_quant_lora">convert_peft_lora_to_quant_lora() (in module neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/conversion/index.html#neural_compressor.torch.algorithms.fake_quant.conversion.convert_to_quantized_model">convert_to_quantized_model() (in module neural_compressor.torch.algorithms.fake_quant.conversion)</a>
 </li>
@@ -272,10 +289,10 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/tensor_quantizer/index.html#neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.disable_fake_quant">disable_fake_quant() (in module neural_compressor.torch.algorithms.fake_quant.tensor_quantizer)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig">DistillationConfig (class in neural_compressor.torch.distillation.config)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig">DistillationConfig (class in neural_compressor.torch.distillation.config)</a>
+</li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationTrainingArguments">DistillationTrainingArguments (class in neural_compressor.torch.distillation.config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.dowload_hf_model">dowload_hf_model() (in module neural_compressor.torch.utils.utility)</a>
@@ -285,10 +302,6 @@
       <li><a href="autoapi/neural_compressor/torch/algorithms/autoround/autoround/index.html#neural_compressor.torch.algorithms.autoround.autoround.dump_model_op_stats">dump_model_op_stats() (in module neural_compressor.torch.algorithms.autoround.autoround)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.dump_model_op_stats">(in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.dump_model_op_stats">(in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.dump_model_op_stats">(in module neural_compressor.torch.utils.utility)</a>
 </li>
       </ul></li>
@@ -306,20 +319,14 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat.element_bits">element_bits (neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat attribute)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#neural_compressor.torch.algorithms.mx_quant.utils.ElemFormat">ElemFormat (class in neural_compressor.torch.algorithms.mx_quant.utils)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.enough_memo_store_scale">enough_memo_store_scale() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/trainer/index.html#neural_compressor.torch.algorithms.fake_quant.trainer.ensure_peft_gradient_checkpointing_delegation">ensure_peft_gradient_checkpointing_delegation() (in module neural_compressor.torch.algorithms.fake_quant.trainer)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.ensure_peft_torchao_compat">ensure_peft_torchao_compat() (in module neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.EvaluationFuncWrapper">EvaluationFuncWrapper (class in neural_compressor.common.base_tuning)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.Evaluator">Evaluator (class in neural_compressor.common.base_tuning)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat.exponent_bits">exponent_bits (neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat attribute)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/export/export_hf/index.html#neural_compressor.torch.export.export_hf.export_compressed_tensors">export_compressed_tensors() (in module neural_compressor.torch.export.export_hf)</a>
@@ -356,10 +363,10 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/quantize/index.html#neural_compressor.torch.quantization.quantize.finalize_calibration">finalize_calibration() (in module neural_compressor.torch.quantization.quantize)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.find_all_layers">find_all_layers() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.find_all_layers">find_all_layers() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
+</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.find_layers">find_layers() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.find_layers_name">find_layers_name() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
@@ -368,11 +375,9 @@
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.find_smooth_groups">find_smooth_groups() (in module neural_compressor.jax.algorithms.smooth_quant)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.forward_wrapper">forward_wrapper() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.forward_wrapper">forward_wrapper() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.forward_wrapper">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.forward_wrapper">(in module neural_compressor.torch.utils.utility)</a>
 </li>
       </ul></li>
@@ -389,10 +394,6 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.gemma3_decoder_block_groups">gemma3_decoder_block_groups() (in module neural_compressor.jax.algorithms.smooth_quant)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.generate_activation_observer">generate_activation_observer() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.generate_xpu_qconfig">generate_xpu_qconfig() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.get_absorb_layers">get_absorb_layers() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
@@ -440,48 +441,28 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_hqq_config">get_default_hqq_config() (in module neural_compressor.torch.quantization.config)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_mixed_precision_config">get_default_mixed_precision_config() (in module neural_compressor.torch.quantization.config)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_mixed_precision_config_set">get_default_mixed_precision_config_set() (in module neural_compressor.torch.quantization.config)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_mx_config">get_default_mx_config() (in module neural_compressor.torch.quantization.config)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_qat_module_mappings">get_default_qat_module_mappings() (in module neural_compressor.torch.quantization.config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_rtn_config">get_default_rtn_config() (in module neural_compressor.torch.quantization.config)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_sq_config">get_default_sq_config() (in module neural_compressor.torch.quantization.config)</a>
-</li>
       <li><a href="autoapi/neural_compressor/jax/quantization/config/index.html#neural_compressor.jax.quantization.config.get_default_static_config">get_default_static_config() (in module neural_compressor.jax.quantization.config)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_static_config">(in module neural_compressor.torch.quantization.config)</a>
 </li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.get_default_teq_config">get_default_teq_config() (in module neural_compressor.torch.quantization.config)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.get_depth">get_depth() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.get_dequantize_fun">get_dequantize_fun() (in module neural_compressor.jax.utils.utility)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.get_dict_at_depth">get_dict_at_depth() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_double_quant_config_dict">get_double_quant_config_dict() (in module neural_compressor.torch.utils.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.get_element_under_depth">get_element_under_depth() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_enum_from_format">get_enum_from_format() (in module neural_compressor.torch.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.get_format">get_format() (in module neural_compressor.torch.algorithms.fake_quant.formats)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.get_ipex_version">get_ipex_version() (in module neural_compressor.torch.utils.environ)</a>
-</li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_layer_names_in_block">get_layer_names_in_block() (in module neural_compressor.torch.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/autoround/autoround/index.html#neural_compressor.torch.algorithms.autoround.autoround.get_mllm_dataloader">get_mllm_dataloader() (in module neural_compressor.torch.algorithms.autoround.autoround)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_model_device">get_model_device() (in module neural_compressor.torch.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_model_info">get_model_info() (in module neural_compressor.torch.utils.utility)</a>
@@ -489,8 +470,6 @@
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#neural_compressor.torch.algorithms.layer_wise.utils.get_module">get_module() (in module neural_compressor.torch.algorithms.layer_wise.utils)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.get_module">(in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.get_module">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_module">(in module neural_compressor.torch.utils.utility)</a>
@@ -504,29 +483,13 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_non_persistent_buffers">get_non_persistent_buffers() (in module neural_compressor.torch.utils.utility)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.get_parent">get_parent() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.get_parent">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.get_parent">get_parent() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.get_processor_type_from_user_config">get_processor_type_from_user_config() (in module neural_compressor.torch.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.get_q_params">get_q_params() (in module neural_compressor.jax.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/functional/index.html#neural_compressor.torch.algorithms.fake_quant.functional.get_quant_backend">get_quant_backend() (in module neural_compressor.torch.algorithms.fake_quant.functional)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_utils/index.html#neural_compressor.torch.algorithms.qat.quant_utils.get_quant_config">get_quant_config() (in module neural_compressor.torch.algorithms.qat.quant_utils)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.get_quantizable_ops_from_cfgs">get_quantizable_ops_from_cfgs() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.get_quantizable_ops_recursively">get_quantizable_ops_recursively() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.get_quantizable_ops_recursively">(in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      </ul></li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_utils/index.html#neural_compressor.torch.algorithms.qat.quant_utils.get_quantization_format">get_quantization_format() (in module neural_compressor.torch.algorithms.qat.quant_utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.get_quantize_fun">get_quantize_fun() (in module neural_compressor.jax.utils.utility)</a>
 </li>
@@ -562,12 +525,8 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/qad/utils/index.html#neural_compressor.torch.qad.utils.GradDebugCallback">GradDebugCallback (class in neural_compressor.torch.qad.utils)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.GraphTrace">GraphTrace (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.GraphTrace">(class in neural_compressor.torch.algorithms.weight_only.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.GraphTrace">GraphTrace (class in neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/qtensor/index.html#neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo.group_size">group_size (neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo attribute)</a>
 </li>
   </ul></td>
@@ -576,10 +535,6 @@
 <h2 id="H">H</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/half_precision_convert/index.html#neural_compressor.torch.algorithms.mixed_precision.half_precision_convert.HalfPrecisionConverter">HalfPrecisionConverter (class in neural_compressor.torch.algorithms.mixed_precision.half_precision_convert)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/module_wrappers/index.html#neural_compressor.torch.algorithms.mixed_precision.module_wrappers.HalfPrecisionModuleWrapper">HalfPrecisionModuleWrapper (class in neural_compressor.torch.algorithms.mixed_precision.module_wrappers)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat.has_global_scale">has_global_scale (neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat attribute)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/auto_accelerator/index.html#neural_compressor.torch.utils.auto_accelerator.HPU_Accelerator">HPU_Accelerator (class in neural_compressor.torch.utils.auto_accelerator)</a>
@@ -588,10 +543,10 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.hqq_entry">hqq_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.HQQConfig">HQQConfig (class in neural_compressor.torch.quantization.config)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/core/index.html#neural_compressor.torch.algorithms.weight_only.hqq.core.HQQLinear">HQQLinear (class in neural_compressor.torch.algorithms.weight_only.hqq.core)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/config/index.html#neural_compressor.torch.algorithms.weight_only.hqq.config.HQQModuleConfig">HQQModuleConfig (class in neural_compressor.torch.algorithms.weight_only.hqq.config)</a>
@@ -618,8 +573,6 @@
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.input_axes">input_axes() (in module neural_compressor.jax.algorithms.smooth_quant)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.INT8StaticQuantConfig">INT8StaticQuantConfig (class in neural_compressor.torch.quantization.config)</a>
-</li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.is_fp8_kv_cache_enabled_by_env">is_fp8_kv_cache_enabled_by_env() (in module neural_compressor.jax.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_hpex_available">is_hpex_available() (in module neural_compressor.torch.utils.environ)</a>
@@ -627,10 +580,6 @@
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_hpex_support_g_idx">is_hpex_support_g_idx() (in module neural_compressor.torch.utils.environ)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_hpu_available">is_hpu_available() (in module neural_compressor.torch.utils.environ)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_ipex_available">is_ipex_available() (in module neural_compressor.torch.utils.environ)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_ipex_imported">is_ipex_imported() (in module neural_compressor.torch.utils.environ)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.is_leaf">is_leaf() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
 </li>
@@ -644,19 +593,13 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_package_available">is_package_available() (in module neural_compressor.torch.utils.environ)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.is_peft_available">is_peft_available() (in module neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/trainer/index.html#neural_compressor.torch.algorithms.fake_quant.trainer.is_peft_model">is_peft_model() (in module neural_compressor.torch.algorithms.fake_quant.trainer)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_utils/index.html#neural_compressor.torch.algorithms.qat.quant_utils.is_quantlinear">is_quantlinear() (in module neural_compressor.torch.algorithms.qat.quant_utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/conversion/index.html#neural_compressor.torch.algorithms.fake_quant.conversion.is_supported_module">is_supported_module() (in module neural_compressor.torch.algorithms.fake_quant.conversion)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_tbb_available">is_tbb_available() (in module neural_compressor.torch.utils.environ)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/environ/index.html#neural_compressor.torch.utils.environ.is_transformers_imported">is_transformers_imported() (in module neural_compressor.torch.utils.environ)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/triton_kernels/index.html#neural_compressor.torch.algorithms.fake_quant.triton_kernels.is_triton_qdq_available">is_triton_qdq_available() (in module neural_compressor.torch.algorithms.fake_quant.triton_kernels)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/export/hf_vlm_utils/index.html#neural_compressor.torch.export.hf_vlm_utils.is_vlm_checkpoint">is_vlm_checkpoint() (in module neural_compressor.torch.export.hf_vlm_utils)</a>
 </li>
@@ -721,8 +664,6 @@
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/load/index.html#neural_compressor.torch.algorithms.layer_wise.load.load">load() (in module neural_compressor.torch.algorithms.layer_wise.load)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/save_load/index.html#neural_compressor.torch.algorithms.static_quant.save_load.load">(in module neural_compressor.torch.algorithms.static_quant.save_load)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.load">(in module neural_compressor.torch.algorithms.weight_only.save_load)</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/quantization/save_load_entry/index.html#neural_compressor.torch.quantization.save_load_entry.load">(in module neural_compressor.torch.quantization.save_load_entry)</a>
@@ -740,10 +681,10 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#neural_compressor.torch.algorithms.layer_wise.utils.load_model_from_shards_with_safetensors">load_model_from_shards_with_safetensors() (in module neural_compressor.torch.algorithms.layer_wise.utils)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#neural_compressor.torch.algorithms.layer_wise.utils.load_module">load_module() (in module neural_compressor.torch.algorithms.layer_wise.utils)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.load_non_persistent_buffers">load_non_persistent_buffers() (in module neural_compressor.torch.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/save_load/index.html#neural_compressor.torch.algorithms.fake_quant.save_load.load_quantizer_state">load_quantizer_state() (in module neural_compressor.torch.algorithms.fake_quant.save_load)</a>
@@ -790,23 +731,11 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/qad/utils/index.html#neural_compressor.torch.qad.utils.memory_report">memory_report() (in module neural_compressor.torch.qad.utils)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.merge_lora_into_quant_linear">merge_lora_into_quant_linear() (in module neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
-</li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.MinMaxObserver">MinMaxObserver (class in neural_compressor.jax.quantization.layers_static)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.mixed_precision_entry">mixed_precision_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.MixedPrecisionConfig">MixedPrecisionConfig (class in neural_compressor.torch.quantization.config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/utils/constants/index.html#neural_compressor.common.utils.constants.Mode">Mode (class in neural_compressor.common.utils.constants)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.model_forward">model_forward() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.model_forward">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
-</li>
-      </ul></li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.model_forward_per_sample">model_forward_per_sample() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.model_forward">model_forward() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/tuning_param/index.html#neural_compressor.common.tuning_param.ParamLevel.MODEL_LEVEL">MODEL_LEVEL (neural_compressor.common.tuning_param.ParamLevel attribute)</a>
 </li>
@@ -886,10 +815,6 @@
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/pack/index.html#module-neural_compressor.torch.algorithms.fake_quant.pack">neural_compressor.torch.algorithms.fake_quant.pack</a>
 </li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/index.html#module-neural_compressor.torch.algorithms.fake_quant.plugins">neural_compressor.torch.algorithms.fake_quant.plugins</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#module-neural_compressor.torch.algorithms.fake_quant.plugins.peft">neural_compressor.torch.algorithms.fake_quant.plugins.peft</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/quant_linear/index.html#module-neural_compressor.torch.algorithms.fake_quant.quant_linear">neural_compressor.torch.algorithms.fake_quant.quant_linear</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/save_load/index.html#module-neural_compressor.torch.algorithms.fake_quant.save_load">neural_compressor.torch.algorithms.fake_quant.save_load</a>
@@ -898,16 +823,6 @@
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/trainer/index.html#module-neural_compressor.torch.algorithms.fake_quant.trainer">neural_compressor.torch.algorithms.fake_quant.trainer</a>
 </li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/triton_kernels/index.html#module-neural_compressor.torch.algorithms.fake_quant.triton_kernels">neural_compressor.torch.algorithms.fake_quant.triton_kernels</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/index.html#module-neural_compressor.torch.algorithms.fp8_quant">neural_compressor.torch.algorithms.fp8_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/observer/index.html#module-neural_compressor.torch.algorithms.fp8_quant.observer">neural_compressor.torch.algorithms.fp8_quant.observer</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/patched_module_base/index.html#module-neural_compressor.torch.algorithms.fp8_quant.patched_module_base">neural_compressor.torch.algorithms.fp8_quant.patched_module_base</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/scaling_method_base/index.html#module-neural_compressor.torch.algorithms.fp8_quant.scaling_method_base">neural_compressor.torch.algorithms.fp8_quant.scaling_method_base</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/index.html#module-neural_compressor.torch.algorithms.layer_wise">neural_compressor.torch.algorithms.layer_wise</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/load/index.html#module-neural_compressor.torch.algorithms.layer_wise.load">neural_compressor.torch.algorithms.layer_wise.load</a>
@@ -915,42 +830,6 @@
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/modified_pickle/index.html#module-neural_compressor.torch.algorithms.layer_wise.modified_pickle">neural_compressor.torch.algorithms.layer_wise.modified_pickle</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#module-neural_compressor.torch.algorithms.layer_wise.utils">neural_compressor.torch.algorithms.layer_wise.utils</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/index.html#module-neural_compressor.torch.algorithms.mixed_precision">neural_compressor.torch.algorithms.mixed_precision</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/half_precision_convert/index.html#module-neural_compressor.torch.algorithms.mixed_precision.half_precision_convert">neural_compressor.torch.algorithms.mixed_precision.half_precision_convert</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/module_wrappers/index.html#module-neural_compressor.torch.algorithms.mixed_precision.module_wrappers">neural_compressor.torch.algorithms.mixed_precision.module_wrappers</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/index.html#module-neural_compressor.torch.algorithms.mx_quant">neural_compressor.torch.algorithms.mx_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/mx/index.html#module-neural_compressor.torch.algorithms.mx_quant.mx">neural_compressor.torch.algorithms.mx_quant.mx</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#module-neural_compressor.torch.algorithms.mx_quant.utils">neural_compressor.torch.algorithms.mx_quant.utils</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/index.html#module-neural_compressor.torch.algorithms.qat">neural_compressor.torch.algorithms.qat</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_linear/index.html#module-neural_compressor.torch.algorithms.qat.quant_linear">neural_compressor.torch.algorithms.qat.quant_linear</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_utils/index.html#module-neural_compressor.torch.algorithms.qat.quant_utils">neural_compressor.torch.algorithms.qat.quant_utils</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/tensor_quantizer/index.html#module-neural_compressor.torch.algorithms.qat.tensor_quantizer">neural_compressor.torch.algorithms.qat.tensor_quantizer</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/index.html#module-neural_compressor.torch.algorithms.smooth_quant">neural_compressor.torch.algorithms.smooth_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/save_load/index.html#module-neural_compressor.torch.algorithms.smooth_quant.save_load">neural_compressor.torch.algorithms.smooth_quant.save_load</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/smooth_quant/index.html#module-neural_compressor.torch.algorithms.smooth_quant.smooth_quant">neural_compressor.torch.algorithms.smooth_quant.smooth_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#module-neural_compressor.torch.algorithms.smooth_quant.utility">neural_compressor.torch.algorithms.smooth_quant.utility</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/index.html#module-neural_compressor.torch.algorithms.static_quant">neural_compressor.torch.algorithms.static_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/save_load/index.html#module-neural_compressor.torch.algorithms.static_quant.save_load">neural_compressor.torch.algorithms.static_quant.save_load</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/static_quant/index.html#module-neural_compressor.torch.algorithms.static_quant.static_quant">neural_compressor.torch.algorithms.static_quant.static_quant</a>
-</li>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#module-neural_compressor.torch.algorithms.static_quant.utility">neural_compressor.torch.algorithms.static_quant.utility</a>
 </li>
         <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/index.html#module-neural_compressor.torch.algorithms.weight_only">neural_compressor.torch.algorithms.weight_only</a>
 </li>
@@ -1045,21 +924,9 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.move_input_device">move_input_device() (in module neural_compressor.torch.utils.utility)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.move_input_to_device">move_input_to_device() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.move_input_to_device">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.move_input_to_device">move_input_to_device() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/modules/index.html#neural_compressor.torch.algorithms.weight_only.modules.MulLinear">MulLinear (class in neural_compressor.torch.algorithms.weight_only.modules)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.mx_quant_entry">mx_quant_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/mx/index.html#neural_compressor.torch.algorithms.mx_quant.mx.MXLinear">MXLinear (class in neural_compressor.torch.algorithms.mx_quant.mx)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.MXQuantConfig">MXQuantConfig (class in neural_compressor.torch.quantization.config)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/mx/index.html#neural_compressor.torch.algorithms.mx_quant.mx.MXQuantizer">MXQuantizer (class in neural_compressor.torch.algorithms.mx_quant.mx)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -1334,20 +1201,6 @@
 </li>
       </ul></li>
       <li>
-    neural_compressor.torch.algorithms.fake_quant.plugins
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/index.html#module-neural_compressor.torch.algorithms.fake_quant.plugins">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.fake_quant.plugins.peft
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#module-neural_compressor.torch.algorithms.fake_quant.plugins.peft">module</a>
-</li>
-      </ul></li>
-      <li>
     neural_compressor.torch.algorithms.fake_quant.quant_linear
 
       <ul>
@@ -1376,41 +1229,6 @@
 </li>
       </ul></li>
       <li>
-    neural_compressor.torch.algorithms.fake_quant.triton_kernels
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/triton_kernels/index.html#module-neural_compressor.torch.algorithms.fake_quant.triton_kernels">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.fp8_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/index.html#module-neural_compressor.torch.algorithms.fp8_quant">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.fp8_quant.observer
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/observer/index.html#module-neural_compressor.torch.algorithms.fp8_quant.observer">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.fp8_quant.patched_module_base
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/patched_module_base/index.html#module-neural_compressor.torch.algorithms.fp8_quant.patched_module_base">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.fp8_quant.scaling_method_base
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/scaling_method_base/index.html#module-neural_compressor.torch.algorithms.fp8_quant.scaling_method_base">module</a>
-</li>
-      </ul></li>
-      <li>
     neural_compressor.torch.algorithms.layer_wise
 
       <ul>
@@ -1431,139 +1249,13 @@
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/modified_pickle/index.html#module-neural_compressor.torch.algorithms.layer_wise.modified_pickle">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     neural_compressor.torch.algorithms.layer_wise.utils
 
       <ul>
         <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#module-neural_compressor.torch.algorithms.layer_wise.utils">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.mixed_precision
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/index.html#module-neural_compressor.torch.algorithms.mixed_precision">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.mixed_precision.half_precision_convert
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/half_precision_convert/index.html#module-neural_compressor.torch.algorithms.mixed_precision.half_precision_convert">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.mixed_precision.module_wrappers
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mixed_precision/module_wrappers/index.html#module-neural_compressor.torch.algorithms.mixed_precision.module_wrappers">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.mx_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/index.html#module-neural_compressor.torch.algorithms.mx_quant">module</a>
-</li>
-      </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
-      <li>
-    neural_compressor.torch.algorithms.mx_quant.mx
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/mx/index.html#module-neural_compressor.torch.algorithms.mx_quant.mx">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.mx_quant.utils
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#module-neural_compressor.torch.algorithms.mx_quant.utils">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.qat
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/index.html#module-neural_compressor.torch.algorithms.qat">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.qat.quant_linear
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_linear/index.html#module-neural_compressor.torch.algorithms.qat.quant_linear">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.qat.quant_utils
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/quant_utils/index.html#module-neural_compressor.torch.algorithms.qat.quant_utils">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.qat.tensor_quantizer
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/tensor_quantizer/index.html#module-neural_compressor.torch.algorithms.qat.tensor_quantizer">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.smooth_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/index.html#module-neural_compressor.torch.algorithms.smooth_quant">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.smooth_quant.save_load
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/save_load/index.html#module-neural_compressor.torch.algorithms.smooth_quant.save_load">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.smooth_quant.smooth_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/smooth_quant/index.html#module-neural_compressor.torch.algorithms.smooth_quant.smooth_quant">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.smooth_quant.utility
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#module-neural_compressor.torch.algorithms.smooth_quant.utility">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.static_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/index.html#module-neural_compressor.torch.algorithms.static_quant">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.static_quant.save_load
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/save_load/index.html#module-neural_compressor.torch.algorithms.static_quant.save_load">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.static_quant.static_quant
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/static_quant/index.html#module-neural_compressor.torch.algorithms.static_quant.static_quant">module</a>
-</li>
-      </ul></li>
-      <li>
-    neural_compressor.torch.algorithms.static_quant.utility
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#module-neural_compressor.torch.algorithms.static_quant.utility">module</a>
 </li>
       </ul></li>
       <li>
@@ -1875,8 +1567,6 @@
 <h2 id="O">O</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/observer/index.html#neural_compressor.torch.algorithms.fp8_quant.observer.ObserverBase">ObserverBase (class in neural_compressor.torch.algorithms.fp8_quant.observer)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.offline_topk_dir">offline_topk_dir (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/tuning_param/index.html#neural_compressor.common.tuning_param.ParamLevel.OP_LEVEL">OP_LEVEL (neural_compressor.common.tuning_param.ParamLevel attribute)</a>
@@ -1939,23 +1629,19 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/bitpack/index.html#neural_compressor.torch.algorithms.weight_only.hqq.bitpack.Packer">Packer (class in neural_compressor.torch.algorithms.weight_only.hqq.bitpack)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/qtensor/index.html#neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo.packing">packing (neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo attribute)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/qtensor/index.html#neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo.packing">packing (neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo attribute)</a>
+</li>
       <li><a href="autoapi/neural_compressor/torch/qad/utils/index.html#neural_compressor.torch.qad.utils.param_counts">param_counts() (in module neural_compressor.torch.qad.utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/tuning_param/index.html#neural_compressor.common.tuning_param.ParamLevel">ParamLevel (class in neural_compressor.common.tuning_param)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_config/index.html#neural_compressor.common.base_config.BaseConfig.params_list">params_list (neural_compressor.common.base_config.BaseConfig attribute)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.parse_cfgs">parse_cfgs() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/export/hf_vlm_utils/index.html#neural_compressor.torch.export.hf_vlm_utils.parse_shard_size_bytes">parse_shard_size_bytes() (in module neural_compressor.torch.export.hf_vlm_utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/quantizer/index.html#neural_compressor.torch.algorithms.weight_only.hqq.quantizer.patch_hqq_moduile">patch_hqq_moduile() (in module neural_compressor.torch.algorithms.weight_only.hqq.quantizer)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/patched_module_base/index.html#neural_compressor.torch.algorithms.fp8_quant.patched_module_base.PatchedModuleBase">PatchedModuleBase (class in neural_compressor.torch.algorithms.fp8_quant.patched_module_base)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/qad/utils/index.html#neural_compressor.torch.qad.utils.per_token_flops">per_token_flops() (in module neural_compressor.torch.qad.utils)</a>
 </li>
@@ -1995,8 +1681,6 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/trainer/index.html#neural_compressor.torch.algorithms.fake_quant.trainer.QATTrainer">QATTrainer (class in neural_compressor.torch.algorithms.fake_quant.trainer)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/smooth_quant/index.html#neural_compressor.torch.algorithms.smooth_quant.smooth_quant.qdq_quantize">qdq_quantize() (in module neural_compressor.torch.algorithms.smooth_quant.smooth_quant)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.qdq_weight_actor">qdq_weight_actor() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.qdq_weight_asym">qdq_weight_asym() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
@@ -2035,12 +1719,12 @@
 </li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.QStaticDense">QStaticDense (class in neural_compressor.jax.quantization.layers_static)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.QStaticDenseMixin">QStaticDenseMixin (class in neural_compressor.jax.quantization.layers_static)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.QStaticEinsumDense">QStaticEinsumDense (class in neural_compressor.jax.quantization.layers_static)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.QStaticGemma3VisionAttention">QStaticGemma3VisionAttention (class in neural_compressor.jax.quantization.layers_static)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.QStaticMultiHeadAttention">QStaticMultiHeadAttention (class in neural_compressor.jax.quantization.layers_static)</a>
@@ -2052,10 +1736,6 @@
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/config/index.html#neural_compressor.torch.algorithms.weight_only.hqq.config.QTensorConfig">QTensorConfig (class in neural_compressor.torch.algorithms.weight_only.hqq.config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/hqq/qtensor/index.html#neural_compressor.torch.algorithms.weight_only.hqq.qtensor.QTensorMetaInfo">QTensorMetaInfo (class in neural_compressor.torch.algorithms.weight_only.hqq.qtensor)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.quant_dequant_w_v1">quant_dequant_w_v1() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.quant_dequant_x_v1">quant_dequant_x_v1() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.quant_tensor">quant_tensor() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
@@ -2071,13 +1751,9 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.quantize_4bit">quantize_4bit() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#neural_compressor.torch.algorithms.mx_quant.utils.quantize_elemwise_op">quantize_elemwise_op() (in module neural_compressor.torch.algorithms.mx_quant.utils)</a>
-</li>
       <li><a href="autoapi/neural_compressor/jax/quantization/quantize/index.html#neural_compressor.jax.quantization.quantize.quantize_model">quantize_model() (in module neural_compressor.jax.quantization.quantize)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/conversion/index.html#neural_compressor.torch.algorithms.fake_quant.conversion.quantize_module">quantize_module() (in module neural_compressor.torch.algorithms.fake_quant.conversion)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#neural_compressor.torch.algorithms.mx_quant.utils.quantize_mx_op">quantize_mx_op() (in module neural_compressor.torch.algorithms.mx_quant.utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/base_algorithm/index.html#neural_compressor.torch.algorithms.base_algorithm.Quantizer">Quantizer (class in neural_compressor.torch.algorithms.base_algorithm)</a>
 
@@ -2088,8 +1764,6 @@
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/config/index.html#neural_compressor.torch.algorithms.fake_quant.config.QuantizerConfig">QuantizerConfig (class in neural_compressor.torch.algorithms.fake_quant.config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/quant_linear/index.html#neural_compressor.torch.algorithms.fake_quant.quant_linear.QuantLinear">QuantLinear (class in neural_compressor.torch.algorithms.fake_quant.quant_linear)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.QuantLoraLinear">QuantLoraLinear (class in neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/config/index.html#neural_compressor.torch.algorithms.fake_quant.config.QuantSchemeRule">QuantSchemeRule (class in neural_compressor.torch.algorithms.fake_quant.config)</a>
 </li>
@@ -2109,8 +1783,6 @@
         <li><a href="autoapi/neural_compressor/torch/utils/block_wise/index.html#neural_compressor.torch.utils.block_wise.recover_forward">(in module neural_compressor.torch.utils.block_wise)</a>
 </li>
       </ul></li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/save_load/index.html#neural_compressor.torch.algorithms.smooth_quant.save_load.recover_model_from_json">recover_model_from_json() (in module neural_compressor.torch.algorithms.smooth_quant.save_load)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/utils/auto_accelerator/index.html#neural_compressor.torch.utils.auto_accelerator.register_accelerator">register_accelerator() (in module neural_compressor.torch.utils.auto_accelerator)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.register_algo">register_algo() (in module neural_compressor.jax.utils.utility)</a>
@@ -2119,21 +1791,13 @@
         <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.register_algo">(in module neural_compressor.torch.utils.utility)</a>
 </li>
       </ul></li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.register_autotune">register_autotune() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/common/base_config/index.html#neural_compressor.common.base_config.register_config">register_config() (in module neural_compressor.common.base_config)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_dynamic/index.html#neural_compressor.jax.quantization.layers_dynamic.register_dynamic_quantized_layer">register_dynamic_quantized_layer() (in module neural_compressor.jax.quantization.layers_dynamic)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.register_format">register_format() (in module neural_compressor.torch.algorithms.fake_quant.formats)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/observer/index.html#neural_compressor.torch.algorithms.fp8_quant.observer.register_observer">register_observer() (in module neural_compressor.torch.algorithms.fp8_quant.observer)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/utils/bit_packer/index.html#neural_compressor.torch.utils.bit_packer.register_pack_func">register_pack_func() (in module neural_compressor.torch.utils.bit_packer)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/patched_module_base/index.html#neural_compressor.torch.algorithms.fp8_quant.patched_module_base.register_patched_module">register_patched_module() (in module neural_compressor.torch.algorithms.fp8_quant.patched_module_base)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/plugins/peft/index.html#neural_compressor.torch.algorithms.fake_quant.plugins.peft.register_peft_quant_modules">register_peft_quant_modules() (in module neural_compressor.torch.algorithms.fake_quant.plugins.peft)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/functional/index.html#neural_compressor.torch.algorithms.fake_quant.functional.register_quant_backend">register_quant_backend() (in module neural_compressor.torch.algorithms.fake_quant.functional)</a>
 </li>
@@ -2141,8 +1805,6 @@
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/scaling_method_base/index.html#neural_compressor.torch.algorithms.fp8_quant.scaling_method_base.register_scaling_methods">register_scaling_methods() (in module neural_compressor.torch.algorithms.fp8_quant.scaling_method_base)</a>
-</li>
       <li><a href="autoapi/neural_compressor/jax/quantization/layers_static/index.html#neural_compressor.jax.quantization.layers_static.register_static_quantized_layer">register_static_quantized_layer() (in module neural_compressor.jax.quantization.layers_static)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_config/index.html#neural_compressor.common.base_config.register_supported_configs_for_fwk">register_supported_configs_for_fwk() (in module neural_compressor.common.base_config)</a>
@@ -2165,15 +1827,7 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/qad/utils/index.html#neural_compressor.torch.qad.utils.reset_peak_memory">reset_peak_memory() (in module neural_compressor.torch.qad.utils)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.reshape_in_channel_to_last">reshape_in_channel_to_last() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.reshape_scale_as_input">reshape_scale_as_input() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.reshape_scale_as_weight">reshape_scale_as_weight() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.reverse">reverse (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/mx_quant/utils/index.html#neural_compressor.torch.algorithms.mx_quant.utils.RoundingMode">RoundingMode (class in neural_compressor.torch.algorithms.mx_quant.utils)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.rtn_entry">rtn_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
 </li>
@@ -2189,11 +1843,9 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.Sampler">Sampler (class in neural_compressor.common.base_tuning)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/save_load/index.html#neural_compressor.torch.algorithms.static_quant.save_load.save">save() (in module neural_compressor.torch.algorithms.static_quant.save_load)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.save">save() (in module neural_compressor.torch.algorithms.weight_only.save_load)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.save">(in module neural_compressor.torch.algorithms.weight_only.save_load)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/quantization/save_load_entry/index.html#neural_compressor.torch.quantization.save_load_entry.save">(in module neural_compressor.torch.quantization.save_load_entry)</a>
 </li>
       </ul></li>
@@ -2217,30 +1869,26 @@
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.scale_kernel">scale_kernel() (in module neural_compressor.jax.algorithms.smooth_quant)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fp8_quant/scaling_method_base/index.html#neural_compressor.torch.algorithms.fp8_quant.scaling_method_base.ScalingMethodBase">ScalingMethodBase (class in neural_compressor.torch.algorithms.fp8_quant.scaling_method_base)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.search_clip">search_clip() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/utils/utility/index.html#neural_compressor.jax.utils.utility.select_kv_cache_dtype">select_kv_cache_dtype() (in module neural_compressor.jax.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.SequentialSampler">SequentialSampler (class in neural_compressor.common.base_tuning)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.set_module">set_module() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.set_module">set_module() (in module neural_compressor.torch.algorithms.weight_only.utility)</a>
 
       <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/utility/index.html#neural_compressor.torch.algorithms.weight_only.utility.set_module">(in module neural_compressor.torch.algorithms.weight_only.utility)</a>
-</li>
         <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.set_module">(in module neural_compressor.torch.utils.utility)</a>
 </li>
       </ul></li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/functional/index.html#neural_compressor.torch.algorithms.fake_quant.functional.set_quant_backend">set_quant_backend() (in module neural_compressor.torch.algorithms.fake_quant.functional)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.set_random_seed">set_random_seed() (in module neural_compressor.common.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.set_resume_from">set_resume_from() (in module neural_compressor.common.utils.utility)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.set_tensorboard">set_tensorboard() (in module neural_compressor.common.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.set_workspace">set_workspace() (in module neural_compressor.common.utils.utility)</a>
@@ -2249,23 +1897,11 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index.html#neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat.signed">signed (neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat attribute)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.simple_inference">simple_inference() (in module neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.singleton">singleton() (in module neural_compressor.common.utils.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.smooth_quant_entry">smooth_quant_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.SmoothGroup">SmoothGroup (class in neural_compressor.jax.algorithms.smooth_quant)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/smooth_quant/index.html#neural_compressor.jax.algorithms.smooth_quant.smoothing_factors">smoothing_factors() (in module neural_compressor.jax.algorithms.smooth_quant)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.SmoothQuantConfig">SmoothQuantConfig (class in neural_compressor.torch.quantization.config)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/smooth_quant/index.html#neural_compressor.torch.algorithms.smooth_quant.smooth_quant.SmoothQuantQuantizer">SmoothQuantQuantizer (class in neural_compressor.torch.algorithms.smooth_quant.smooth_quant)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.SQLinearWrapper">SQLinearWrapper (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.static_quant_entry">static_quant_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
 </li>
       <li><a href="autoapi/neural_compressor/jax/algorithms/static/index.html#neural_compressor.jax.algorithms.static.static_quantize">static_quantize() (in module neural_compressor.jax.algorithms.static)</a>
 </li>
@@ -2277,8 +1913,6 @@
         <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.StaticQuantConfig">(class in neural_compressor.torch.quantization.config)</a>
 </li>
       </ul></li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/static_quant/index.html#neural_compressor.torch.algorithms.static_quant.static_quant.StaticQuantQuantizer">StaticQuantQuantizer (class in neural_compressor.torch.algorithms.static_quant.static_quant)</a>
-</li>
       <li><a href="autoapi/neural_compressor/common/utils/utility/index.html#neural_compressor.common.utils.utility.Statistics">Statistics (class in neural_compressor.common.utils.utility)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/functional/index.html#neural_compressor.torch.algorithms.fake_quant.functional.ste_fake_quant">ste_fake_quant() (in module neural_compressor.torch.algorithms.fake_quant.functional)</a>
@@ -2310,11 +1944,7 @@
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.temperature">temperature (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/tensor_quantizer/index.html#neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.TensorQuantizer">TensorQuantizer (class in neural_compressor.torch.algorithms.fake_quant.tensor_quantizer)</a>
-
-      <ul>
-        <li><a href="autoapi/neural_compressor/torch/algorithms/qat/tensor_quantizer/index.html#neural_compressor.torch.algorithms.qat.tensor_quantizer.TensorQuantizer">(class in neural_compressor.torch.algorithms.qat.tensor_quantizer)</a>
 </li>
-      </ul></li>
       <li><a href="autoapi/neural_compressor/torch/quantization/algorithm_entry/index.html#neural_compressor.torch.quantization.algorithm_entry.teq_quantize_entry">teq_quantize_entry() (in module neural_compressor.torch.quantization.algorithm_entry)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.TEQConfig">TEQConfig (class in neural_compressor.torch.quantization.config)</a>
@@ -2327,10 +1957,10 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.to_device">to_device() (in module neural_compressor.torch.utils.utility)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.to_dtype">to_dtype() (in module neural_compressor.torch.utils.utility)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.to_dtype">to_dtype() (in module neural_compressor.torch.utils.utility)</a>
+</li>
       <li><a href="autoapi/neural_compressor/torch/distillation/config/index.html#neural_compressor.torch.distillation.config.DistillationConfig.top_k">top_k (neural_compressor.torch.distillation.config.DistillationConfig attribute)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/distillation/losses/index.html#neural_compressor.torch.distillation.losses.topk_kl">topk_kl() (in module neural_compressor.torch.distillation.losses)</a>
@@ -2341,17 +1971,9 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/quantization/config/index.html#neural_compressor.torch.quantization.config.TorchBaseConfig">TorchBaseConfig (class in neural_compressor.torch.quantization.config)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.TorchSmoothQuant">TorchSmoothQuant (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/gptq/index.html#neural_compressor.torch.algorithms.weight_only.gptq.trace_gptq_target_blocks">trace_gptq_target_blocks() (in module neural_compressor.torch.algorithms.weight_only.gptq)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/teq/index.html#neural_compressor.torch.algorithms.weight_only.teq.TrainableEquivalentTransformation">TrainableEquivalentTransformation (class in neural_compressor.torch.algorithms.weight_only.teq)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/static_quant/utility/index.html#neural_compressor.torch.algorithms.static_quant.utility.TransformerBasedModelBlockPatternDetector">TransformerBasedModelBlockPatternDetector (class in neural_compressor.torch.algorithms.static_quant.utility)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/triton_kernels/index.html#neural_compressor.torch.algorithms.fake_quant.triton_kernels.triton_dynamic_qdq">triton_dynamic_qdq() (in module neural_compressor.torch.algorithms.fake_quant.triton_kernels)</a>
-</li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/fake_quant/triton_kernels/index.html#neural_compressor.torch.algorithms.fake_quant.triton_kernels.triton_fp8_static_amax_qdq">triton_fp8_static_amax_qdq() (in module neural_compressor.torch.algorithms.fake_quant.triton_kernels)</a>
 </li>
       <li><a href="autoapi/neural_compressor/common/base_tuning/index.html#neural_compressor.common.base_tuning.TuningConfig">TuningConfig (class in neural_compressor.common.base_tuning)</a>
 </li>
@@ -2381,8 +2003,6 @@
 </li>
       <li><a href="autoapi/neural_compressor/torch/algorithms/layer_wise/utils/index.html#neural_compressor.torch.algorithms.layer_wise.utils.update_module">update_module() (in module neural_compressor.torch.algorithms.layer_wise.utils)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.update_sq_scale">update_sq_scale() (in module neural_compressor.torch.algorithms.smooth_quant.utility)</a>
-</li>
   </ul></td>
 </tr></table>
 
@@ -2407,11 +2027,9 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/modules/index.html#neural_compressor.torch.algorithms.weight_only.modules.WeightOnlyLinear">WeightOnlyLinear (class in neural_compressor.torch.algorithms.weight_only.modules)</a>
 </li>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.WOQModelLoader">WOQModelLoader (class in neural_compressor.torch.algorithms.weight_only.save_load)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autoapi/neural_compressor/torch/algorithms/smooth_quant/utility/index.html#neural_compressor.torch.algorithms.smooth_quant.utility.WrapperLayer">WrapperLayer (class in neural_compressor.torch.algorithms.smooth_quant.utility)</a>
+      <li><a href="autoapi/neural_compressor/torch/algorithms/weight_only/save_load/index.html#neural_compressor.torch.algorithms.weight_only.save_load.WOQModelLoader">WOQModelLoader (class in neural_compressor.torch.algorithms.weight_only.save_load)</a>
 </li>
       <li><a href="autoapi/neural_compressor/torch/utils/utility/index.html#neural_compressor.torch.utils.utility.write_json_file">write_json_file() (in module neural_compressor.torch.utils.utility)</a>
 </li>
@@ -2435,13 +2053,13 @@
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc24ec750> 
+   <jinja2.runtime.BlockReference object at 0x704e01a60750> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

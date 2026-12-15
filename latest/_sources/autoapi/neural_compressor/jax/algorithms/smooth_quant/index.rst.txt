@@ -71,7 +71,7 @@ Module Contents
 
 .. py:function:: kernel_input_abs_max(layer) -> numpy.ndarray
 
-   Per-input-channel max |W| of a layer's kernel, shape = input channel shape.
+   Per-input-channel max ``|W|`` of a layer's kernel, shape = input channel shape.
 
 
 .. py:function:: scale_kernel(layer, s: numpy.ndarray, axes: Tuple[int, Ellipsis])

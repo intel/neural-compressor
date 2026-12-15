@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="NVFP4 Quantization" href="PT_NVFP4Quant.html" />
+    <link rel="prev" title="FP8 Quantization" href="PT_FP8Quant.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,80 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Microscaling Quantization</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introduction">Introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#get-started-with-microscaling-quantization-api">Get Started with Microscaling Quantization API</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#basic-usage">Basic Usage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#advantages-of-mx-quantization">Advantages of MX Quantization</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#mix-precision-mxfp4-mxfp8">Mix Precision (MXFP4 + MXFP8)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#benefits-of-mix-precision">Benefits of Mix Precision</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#target-bits-configuration">Target Bits Configuration</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#usage-example">Usage Example</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#autotune-with-multiple-target-bits">AutoTune with Multiple Target Bits</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#key-parameters-for-mix-precision">Key Parameters for Mix Precision</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#pytorch-examples">PyTorch Examples</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#best-practices-and-tips">Best Practices and Tips</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#choosing-the-right-data-type">Choosing the Right Data Type</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#common-issues-and-solutions">Common Issues and Solutions</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,13 +156,15 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="microscaling-quantization">
+  <section class="tex2jax_ignore mathjax_ignore" id="microscaling-quantization">
 <h1>Microscaling Quantization<a class="headerlink" href="#microscaling-quantization" title="Link to this heading"></a></h1>
-<ol class="simple">
-<li><p><a class="reference external" href="#introduction">Introduction</a></p></li>
-<li><p><a class="reference external" href="#get-start-with-microscaling-quantization-api">Get Started with Microscaling Quantization API</a></p></li>
-<li><p><a class="reference external" href="#examples">Examples</a></p></li>
-<li><p><a class="reference external" href="#reference">Reference</a></p></li>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#introduction">Introduction</a></p></li>
+<li><p><a class="reference internal" href="#get-started-with-microscaling-quantization-api">Get Started with Microscaling Quantization API</a></p></li>
+<li><p><a class="reference internal" href="#mix-precision-mxfp4-mxfp8">Mix Precision (MXFP4 + MXFP8)</a></p></li>
+<li><p><a class="reference internal" href="#examples">Examples</a></p></li>
+<li><p><a class="reference internal" href="#best-practices-and-tips">Best Practices and Tips</a></p></li>
+<li><p><a class="reference internal" href="#reference">Reference</a></p></li>
 </ol>
 <section id="introduction">
 <h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading"></a></h2>
@@ -145,43 +216,42 @@
     <td>E8M0</td> 
     <td>8</td>
   </tr>
-</table><p>At an equivalent accuracy level, the MX data type demonstrates the ability to occupy a smaller area and incur lower energy costs for multiply-accumulate compared to other conventional data types on the same silicon [1].</p>
+</table>
+<p>At an equivalent accuracy level, the MX data type demonstrates the ability to occupy a smaller area and incur lower energy costs for multiply-accumulate compared to other conventional data types on the same silicon [1].</p>
 <p>Neural Compressor seamlessly applies the MX data type to post-training quantization, offering meticulously crafted recipes to empower users to quantize LLMs without sacrificing accuracy. The workflow is shown as below.</p>
 <a target="_blank" href="./imgs/mx_workflow.png" text-align:left>
     <left> 
         <img src="./imgs/mx_workflow.png" alt="Workflow of MX Quant (source [3])" height=120> 
     </left>
-</a><p>The memory and computational limits of LLMs are more severe than other general neural networks, so our exploration focuses on LLMs first. The following table shows the basic MX quantization recipes in Neural Compressor and enumerates distinctions among various data types. The MX data type replaces general float scale with powers of two to be more hardware-friendly.</p>
-<table border="1" class="docutils">
+</a>
+<p>The memory and computational limits of LLMs are more severe than other general neural networks, so our exploration focuses on LLMs first. The following table shows the basic MX quantization recipes in Neural Compressor and enumerates distinctions among various data types. The MX data type replaces general float scale with powers of two to be more hardware-friendly.</p>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th></th>
-<th>MX Format</th>
-<th>INT8</th>
-<th>FP8</th>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p>MX Format</p></th>
+<th class="head"><p>INT8</p></th>
+<th class="head"><p>FP8</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>Scale</td>
-<td>$2^{exp}$</td>
-<td>$\frac{MAX}{amax}$</td>
-<td>$\frac{MAX}{amax}$</td>
+<tr class="row-even"><td><p>Scale</p></td>
+<td><p><span class="math notranslate nohighlight">\(2^{exp}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\frac{MAX}{amax}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\frac{MAX}{amax}\)</span></p></td>
 </tr>
-<tr>
-<td>Zero point</td>
-<td>0 (None)</td>
-<td>$2^{bits - 1}$ or $-min * scale$</td>
-<td>0 (None)</td>
+<tr class="row-odd"><td><p>Zero point</p></td>
+<td><p>0 (None)</p></td>
+<td><p><span class="math notranslate nohighlight">\(2^{bits - 1}\)</span> or <span class="math notranslate nohighlight">\(-min * scale\)</span></p></td>
+<td><p>0 (None)</p></td>
 </tr>
-<tr>
-<td>Granularity</td>
-<td>per-block (default blocksize is 32)</td>
-<td>per-channel or per-tensor</td>
-<td>per-channel or per-tensor</td>
+<tr class="row-even"><td><p>Granularity</p></td>
+<td><p>per-block (default blocksize is 32)</p></td>
+<td><p>per-channel or per-tensor</p></td>
+<td><p>per-channel or per-tensor</p></td>
 </tr>
 </tbody>
-</table><p>The exponent (exp) is equal to clamp(floor(log2(amax)) - maxExp, -127, 127), MAX is the representation range of the data type, amax is the max absolute value of per-block tensor, and rmin is the minimum value of the per-block tensor.</p>
+</table>
+<p>The exponent (exp) is equal to clamp(floor(log2(amax)) - maxExp, -127, 127), MAX is the representation range of the data type, amax is the max absolute value of per-block tensor, and min is the minimum value of the tensor.</p>
 </section>
 <section id="get-started-with-microscaling-quantization-api">
 <h2>Get Started with Microscaling Quantization API<a class="headerlink" href="#get-started-with-microscaling-quantization-api" title="Link to this heading"></a></h2>
@@ -225,7 +295,7 @@
 </section>
 <section id="advantages-of-mx-quantization">
 <h3>Advantages of MX Quantization<a class="headerlink" href="#advantages-of-mx-quantization" title="Link to this heading"></a></h3>
-<ol class="simple">
+<ol class="arabic simple">
 <li><p><strong>Hardware-Friendly</strong>: Uses power-of-2 scaling factors for efficient hardware implementation</p></li>
 <li><p><strong>Fine-Grained Quantization</strong>: Per-block scaling (block size = 32) provides better accuracy than per-tensor or per-channel methods</p></li>
 <li><p><strong>Zero-Point Free</strong>: No zero-point overhead, simplifying computation</p></li>
@@ -324,8 +394,7 @@
 <section id="pytorch-examples">
 <h3>PyTorch Examples<a class="headerlink" href="#pytorch-examples" title="Link to this heading"></a></h3>
 <ul class="simple">
-<li><p><strong>Multimodal Models</strong>: <a class="reference external" href="/examples/pytorch/multimodal/llama4">Llama-4-Scout-17B-16E-Instruct with MXFP4</a></p></li>
-<li><p><strong>Language Models</strong>: <a class="reference external" href="/examples/pytorch/llm/llama3">Llama3 series with MXFP4/MXFP8 and Mix Precision</a></p>
+<li><p><strong>Language Models</strong>: <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/llama3">Llama3 series with MXFP4/MXFP8 and Mix Precision</a></p>
 <ul>
 <li><p>Llama 3.1 8B: MXFP8, MXFP4, and Mix Precision (target_bits=7.8)</p></li>
 <li><p>Llama 3.3 70B: MXFP8, MXFP4, and Mix Precision (target_bits=5.8)</p></li>
@@ -338,45 +407,42 @@
 <h2>Best Practices and Tips<a class="headerlink" href="#best-practices-and-tips" title="Link to this heading"></a></h2>
 <section id="choosing-the-right-data-type">
 <h3>Choosing the Right Data Type<a class="headerlink" href="#choosing-the-right-data-type" title="Link to this heading"></a></h3>
-<table border="1" class="docutils">
+<table class="docutils align-default">
 <thead>
-<tr>
-<th>Data Type</th>
-<th>Compression</th>
-<th>Accuracy</th>
-<th>Use Case</th>
-<th>Export Format</th>
+<tr class="row-odd"><th class="head"><p>Data Type</p></th>
+<th class="head"><p>Compression</p></th>
+<th class="head"><p>Accuracy</p></th>
+<th class="head"><p>Use Case</p></th>
+<th class="head"><p>Export Format</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><strong>MXFP8</strong></td>
-<td>Moderate (8-bit)</td>
-<td>High</td>
-<td>Production models where accuracy is critical</td>
-<td><code>auto_round</code></td>
+<tr class="row-even"><td><p><strong>MXFP8</strong></p></td>
+<td><p>Moderate (8-bit)</p></td>
+<td><p>High</p></td>
+<td><p>Production models where accuracy is critical</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">auto_round</span></code></p></td>
 </tr>
-<tr>
-<td><strong>MXFP4</strong></td>
-<td>High (4-bit)</td>
-<td>Moderate</td>
-<td>Aggressive compression with acceptable accuracy loss</td>
-<td><code>auto_round</code></td>
+<tr class="row-odd"><td><p><strong>MXFP4</strong></p></td>
+<td><p>High (4-bit)</p></td>
+<td><p>Moderate</p></td>
+<td><p>Aggressive compression with acceptable accuracy loss</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">auto_round</span></code></p></td>
 </tr>
-<tr>
-<td><strong>MXFP4+MXFP8 Mix</strong></td>
-<td>Configurable (4.25-8.25 bits)</td>
-<td>High</td>
-<td>Best balance between compression and accuracy</td>
-<td><code>auto_round</code></td>
+<tr class="row-even"><td><p><strong>MXFP4+MXFP8 Mix</strong></p></td>
+<td><p>Configurable (4.25-8.25 bits)</p></td>
+<td><p>High</p></td>
+<td><p>Best balance between compression and accuracy</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">auto_round</span></code></p></td>
 </tr>
 </tbody>
-</table></section>
+</table>
+</section>
 <section id="common-issues-and-solutions">
 <h3>Common Issues and Solutions<a class="headerlink" href="#common-issues-and-solutions" title="Link to this heading"></a></h3>
 <p><strong>Issue</strong>: Out of Memory (OOM) during quantization</p>
 <ul class="simple">
-<li><p><strong>Solution</strong>: Use <code class="docutils literal notranslate"><span class="pre">low_gpu_mem_usage=True</span></code>, enable <code class="docutils literal notranslate"><span class="pre">enable_torch_compile</span></code>, reduce <code class="docutils literal notranslate"><span class="pre">nsamples</span></code>, or use smaller <code class="docutils literal notranslate"><span class="pre">seqlen</span></code></p></li>
+<li><p><strong>Solution</strong>: Use <code class="docutils literal notranslate"><span class="pre">low_gpu_mem_usage=True</span></code>, enable <code class="docutils literal notranslate"><span class="pre">enable_torch_compile</span></code>, reduce <code class="docutils literal notranslate"><span class="pre">nsamples</span></code> or <code class="docutils literal notranslate"><span class="pre">batch_size</span></code>, or use smaller <code class="docutils literal notranslate"><span class="pre">seqlen</span></code></p></li>
 </ul>
 <p><strong>Issue</strong>: Accuracy drop is too large</p>
 <ul class="simple">
@@ -388,7 +454,7 @@
 </ul>
 <p><strong>Issue</strong>: Model loading fails after quantization</p>
 <ul class="simple">
-<li><p><strong>Solution</strong>: Refer to <a class="reference external" href="/examples/pytorch/llm/llama3/README.html#inference">llm/llama3/inference</a></p></li>
+<li><p><strong>Solution</strong>: Refer to <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/llama3/README.md#inference">llm/llama3/inference</a></p></li>
 </ul>
 </section>
 </section>
@@ -403,18 +469,21 @@
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="PT_FP8Quant.html" class="btn btn-neutral float-left" title="FP8 Quantization" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PT_NVFP4Quant.html" class="btn btn-neutral float-right" title="NVFP4 Quantization" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2f8e190> 
+   <jinja2.runtime.BlockReference object at 0x704e026792b0> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

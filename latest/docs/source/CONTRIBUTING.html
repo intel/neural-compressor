@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="INC Coding Conventions" href="coding_style.html" />
+    <link rel="prev" title="JAX Quantization Config" href="api-doc/jax_quantization_config.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,64 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Contribution Guidelines</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#create-pull-request">Create Pull Request</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#step-by-step-guidelines">Step-by-Step guidelines</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#pull-request-checklist">Pull Request Checklist</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pull-request-template">Pull Request Template</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pull-request-acceptance-criteria">Pull Request Acceptance Criteria</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pull-request-status-checks-overview">Pull Request Status Checks Overview</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#support">Support</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#contributor-covenant-code-of-conduct">Contributor Covenant Code of Conduct</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,16 +140,16 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="contribution-guidelines">
+  <section class="tex2jax_ignore mathjax_ignore" id="contribution-guidelines">
 <h1>Contribution Guidelines<a class="headerlink" href="#contribution-guidelines" title="Link to this heading"></a></h1>
-<ol class="simple">
-<li><p><a class="reference external" href="#create-pull-request">Create Pull Request</a></p></li>
-<li><p><a class="reference external" href="#pull-request-checklist">Pull Request Checklist</a></p></li>
-<li><p><a class="reference external" href="#pull-request-template">Pull Request Template</a></p></li>
-<li><p><a class="reference external" href="#pull-request-acceptance-criteria">Pull Request Acceptance Criteria</a></p></li>
-<li><p><a class="reference external" href="#pull-request-status-checks-overview">Pull Request Status Checks Overview</a></p></li>
-<li><p><a class="reference external" href="#support">Support</a></p></li>
-<li><p><a class="reference external" href="#contributor-covenant-code-of-conduct">Contributor Covenant Code of Conduct</a></p></li>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#create-pull-request">Create Pull Request</a></p></li>
+<li><p><a class="reference internal" href="#pull-request-checklist">Pull Request Checklist</a></p></li>
+<li><p><a class="reference internal" href="#pull-request-template">Pull Request Template</a></p></li>
+<li><p><a class="reference internal" href="#pull-request-acceptance-criteria">Pull Request Acceptance Criteria</a></p></li>
+<li><p><a class="reference internal" href="#pull-request-status-checks-overview">Pull Request Status Checks Overview</a></p></li>
+<li><p><a class="reference internal" href="#support">Support</a></p></li>
+<li><p><a class="reference internal" href="#contributor-covenant-code-of-conduct">Contributor Covenant Code of Conduct</a></p></li>
 </ol>
 <section id="create-pull-request">
 <h2>Create Pull Request<a class="headerlink" href="#create-pull-request" title="Link to this heading"></a></h2>
@@ -121,14 +174,14 @@ If you are new to GitHub, view the pull request <a class="reference external" hr
 <h2>Pull Request Checklist<a class="headerlink" href="#pull-request-checklist" title="Link to this heading"></a></h2>
 <p>Before sending your pull requests, follow the information below:</p>
 <ul class="simple">
-<li><p>Changes are consistent with the <a class="reference external" href="./coding_style.html">coding conventions</a>.</p></li>
+<li><p>Changes are consistent with the <a class="reference internal" href="coding_style.html"><span class="std std-doc">coding conventions</span></a>.</p></li>
 <li><p>Add unit tests in <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/test">Unit Tests</a> to cover the code you would like to contribute.</p></li>
 <li><p>Intel® Neural Compressor has adopted the <a class="reference external" href="https://en.wikipedia.org/wiki/Developer_Certificate_of_Origin">Developer Certificate of Origin</a>, you must agree to the terms of Developer Certificate of Origin by signing off each of your commits with <code class="docutils literal notranslate"><span class="pre">-s</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">commit</span> <span class="pre">-s</span> <span class="pre">-m</span> <span class="pre">'This</span> <span class="pre">is</span> <span class="pre">my</span> <span class="pre">commit</span> <span class="pre">message'</span></code>.</p></li>
 </ul>
 </section>
 <section id="pull-request-template">
 <h2>Pull Request Template<a class="headerlink" href="#pull-request-template" title="Link to this heading"></a></h2>
-<p>See <a class="reference external" href="/.github/pull_request_template.html">PR template</a></p>
+<p>See <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/.github/pull_request_template.md">PR template</a></p>
 </section>
 <section id="pull-request-acceptance-criteria">
 <h2>Pull Request Acceptance Criteria<a class="headerlink" href="#pull-request-acceptance-criteria" title="Link to this heading"></a></h2>
@@ -143,37 +196,33 @@ If you are new to GitHub, view the pull request <a class="reference external" hr
 <h2>Pull Request Status Checks Overview<a class="headerlink" href="#pull-request-status-checks-overview" title="Link to this heading"></a></h2>
 <p>Intel® Neural Compressor use <a class="reference external" href="https://learn.microsoft.com/en-us/azure/devops/pipelines/?view=azure-devops">Azure DevOps</a> for CI test.
 And generally use <a class="reference external" href="https://azure.microsoft.com/en-us">Azure Cloud Instance</a> to deploy pipelines.</p>
-<table border="1" class="docutils">
+<table class="docutils align-default">
 <thead>
-<tr>
-<th>Test Name</th>
-<th>Test Scope</th>
-<th>Test Pass Criteria</th>
+<tr class="row-odd"><th class="head"><p>Test Name</p></th>
+<th class="head"><p>Test Scope</p></th>
+<th class="head"><p>Test Pass Criteria</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>Code Scan</td>
-<td>Bandit/CopyRight/DocStyle/SpellCheck</td>
-<td>PASS</td>
+<tr class="row-even"><td><p>Code Scan</p></td>
+<td><p>Bandit/CopyRight/DocStyle/SpellCheck</p></td>
+<td><p>PASS</p></td>
 </tr>
-<tr>
-<td><a href="https://github.com/apps/dco/">DCO</a></td>
-<td>Use <code>git commit -s</code> to sign off</td>
-<td>PASS</td>
+<tr class="row-odd"><td><p><a class="reference external" href="https://github.com/apps/dco/">DCO</a></p></td>
+<td><p>Use <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">commit</span> <span class="pre">-s</span></code> to sign off</p></td>
+<td><p>PASS</p></td>
 </tr>
-<tr>
-<td>Unit Test</td>
-<td>Pytest scripts under <a href="/test">test</a></td>
-<td>PASS (No failure, No core dump, No segmentation fault, No coverage drop)</td>
+<tr class="row-even"><td><p>Unit Test</p></td>
+<td><p>Pytest scripts under <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/test">test</a></p></td>
+<td><p>PASS (No failure, No core dump, No segmentation fault, No coverage drop)</p></td>
 </tr>
-<tr>
-<td>Model Test</td>
-<td>Pytorch models</td>
-<td>PASS (Functionality pass, FP32/INT8 No accuracy regression)</td>
+<tr class="row-odd"><td><p>Model Test</p></td>
+<td><p>Pytorch models</p></td>
+<td><p>PASS (Functionality pass, FP32/INT8 No accuracy regression)</p></td>
 </tr>
 </tbody>
-</table></section>
+</table>
+</section>
 <section id="support">
 <h2>Support<a class="headerlink" href="#support" title="Link to this heading"></a></h2>
 <p>Submit your questions, feature requests, and bug reports to the
@@ -181,25 +230,28 @@ And generally use <a class="reference external" href="https://azure.microsoft.co
 </section>
 <section id="contributor-covenant-code-of-conduct">
 <h2>Contributor Covenant Code of Conduct<a class="headerlink" href="#contributor-covenant-code-of-conduct" title="Link to this heading"></a></h2>
-<p>This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the <a class="reference external" href="./CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a>.</p>
+<p>This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the <a class="reference internal" href="CODE_OF_CONDUCT.html"><span class="std std-doc">Contributor Covenant Code of Conduct</span></a>.</p>
 </section>
 </section>
 
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="api-doc/jax_quantization_config.html" class="btn btn-neutral float-left" title="JAX Quantization Config" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="coding_style.html" class="btn btn-neutral float-right" title="INC Coding Conventions" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc3032660> 
+   <jinja2.runtime.BlockReference object at 0x704e028579a0> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

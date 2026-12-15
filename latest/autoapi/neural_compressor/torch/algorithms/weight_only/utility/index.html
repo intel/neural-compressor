@@ -54,13 +54,52 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -223,13 +262,12 @@ Defaults to False.</p></li>
 <li><p><strong>quantile</strong> (<em>float</em><em>, </em><em>optional</em>) – percentile of clip. Defaults to 1.0.</p></li>
 <li><p><strong>return_int</strong> (<em>bool</em><em>, </em><em>optional</em>) – Choose return fp32 or int8/uint8 data.
 Defaults to False.</p></li>
-<li><p><strong>full_range</strong> (<em>bool</em><em>, </em><em>optional</em>) – <p>Choose sym range whether use -2**(bits-1).
-For example: 4 bit</p>
-<blockquote>
-<div><p>scale = amax / 8 if full_range else amax / 7
-If True, scale = -scale if abs(min)&gt; abs(max) else scale
-Defaults to False.</p>
-</div></blockquote>
+<li><p><strong>full_range</strong> (<em>bool</em><em>, </em><em>optional</em>) – <p>Choose sym range whether use -2**(bits-1). Defaults to False.
+For example, 4 bit:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">scale</span> <span class="o">=</span> <span class="n">amax</span> <span class="o">/</span> <span class="mi">8</span> <span class="k">if</span> <span class="n">full_range</span> <span class="k">else</span> <span class="n">amax</span> <span class="o">/</span> <span class="mi">7</span>
+<span class="n">If</span> <span class="kc">True</span><span class="p">,</span> <span class="n">scale</span> <span class="o">=</span> <span class="o">-</span><span class="n">scale</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">min</span><span class="p">)</span><span class="o">&gt;</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">max</span><span class="p">)</span> <span class="k">else</span> <span class="n">scale</span>
+</pre></div>
+</div>
 </p></li>
 </ul>
 </dd>
@@ -505,14 +543,12 @@ block_num(int): number of block in block_list</p>
 <li><p><strong>model</strong> – torch model.</p></li>
 <li><p><strong>module_hook_config</strong> (<em>dict</em><em>, </em><em>optional</em>) – <p>required module name for input/output. Defaults to {}.
 For example:</p>
-<blockquote>
-<div><dl class="simple">
-<dt>module_hook_config = {</dt><dd><p>‘fc1’: [‘output’],
-‘fc2’: [‘input’, ‘output’]</p>
-</dd>
-</dl>
-<p>}</p>
-</div></blockquote>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">module_hook_config</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s1">'fc1'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'output'</span><span class="p">],</span>
+    <span class="s1">'fc2'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'input'</span><span class="p">,</span> <span class="s1">'output'</span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
 </p></li>
 <li><p><strong>dataloader</strong> – dataloader for model input.</p></li>
 <li><p><strong>iters</strong> – iterations for inference.</p></li>
@@ -523,14 +559,12 @@ For example:</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p><dl>
-<dt>recorded input_values, output_values.</dt><dd><dl>
-<dt>for example:</dt><dd><dl class="simple">
-<dt>{‘fc1’:</dt><dd><p>{‘input’: [], ‘output’: []},</p>
-</dd>
-</dl>
-<p>}</p>
-</dd>
-</dl>
+<dt>recorded input_values, output_values.</dt><dd><p>for example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s1">'fc1'</span><span class="p">:</span>
+    <span class="p">{</span><span class="s1">'input'</span><span class="p">:</span> <span class="p">[],</span> <span class="s1">'output'</span><span class="p">:</span> <span class="p">[]},</span>
+<span class="p">}</span>
+</pre></div>
+</div>
 </dd>
 </dl>
 </p>
@@ -552,13 +586,13 @@ For example:</p>
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc38c8050> 
+   <jinja2.runtime.BlockReference object at 0x704e035789f0> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

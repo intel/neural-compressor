@@ -54,13 +54,52 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../../../docs/source/SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -165,16 +204,20 @@
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><dl class="simple">
-<dt>gptq_related_blocks = {</dt><dd><p>“embeddings”: {}, # Dict embedding layers before transformer stack module,
-“transformers_pre”: {}, # TODO
-“transformers_name”: string. LLMs’ transformer stack module name ,
-“transformers”: torch.nn.ModuleList. LLMs’ transformer stack module,
-“transformers”: {}, Dict# TODO</p>
-</dd>
-</dl>
-<p>}</p>
+<dd class="field-even"><p><p>gptq_related_blocks, for example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">gptq_related_blocks</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"embeddings"</span><span class="p">:</span> <span class="p">{},</span> <span class="c1"># Dict embedding layers before transformer stack module,</span>
+    <span class="s2">"transformers_pre"</span><span class="p">:</span> <span class="p">{},</span> <span class="c1"># TODO</span>
+    <span class="s2">"transformers_name"</span><span class="p">:</span> <span class="n">string</span><span class="o">.</span> <span class="n">LLMs</span><span class="s1">' transformer stack module name ,</span>
+    <span class="s2">"transformers"</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">ModuleList</span><span class="o">.</span> <span class="n">LLMs</span><span class="s1">' transformer stack module,</span>
+    <span class="s2">"transformers"</span><span class="p">:</span> <span class="p">{},</span> <span class="n">Dict</span><span class="c1"># TODO</span>
+<span class="p">}</span>
+</pre></div>
+</div>
 </p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict</p>
 </dd>
 </dl>
 </dd></dl>
@@ -242,13 +285,13 @@ url: <a class="reference external" href="https://arxiv.org/abs/2210.17323">https
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc3d4b150> 
+   <jinja2.runtime.BlockReference object at 0x704e03918910> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

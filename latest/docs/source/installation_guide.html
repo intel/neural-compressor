@@ -29,8 +29,8 @@
 
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="API" href="api-doc/apis.html" />
-    <link rel="prev" title="Getting Started" href="get_started.html" /> 
+    <link rel="next" title="Getting Started" href="get_started.html" />
+    <link rel="prev" title="Intel® Neural Compressor" href="Welcome.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -56,15 +56,16 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Installation</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#id1">Installation</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#prerequisites">Prerequisites</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#install-framework-for-pytorch-backend-on-demand">Install Framework for PyTorch Backend (on-demand)</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#install-torch-for-cpu">Install torch for CPU</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#use-docker-image-with-torch-installed-for-hpu">Use Docker Image with torch installed for HPU</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#install-torch-intel-extension-for-pytorch-for-intel-gpu">Install torch/intel_extension_for_pytorch for Intel GPU</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#install-torch-for-intel-gpu">Install torch for Intel GPU</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#install-torch-for-other-platform">Install torch for other platform</a></li>
 </ul>
 </li>
@@ -84,10 +85,48 @@
 </li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -114,17 +153,17 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="installation">
+  <section class="tex2jax_ignore mathjax_ignore" id="installation">
 <h1>Installation<a class="headerlink" href="#installation" title="Link to this heading"></a></h1>
-<ol>
-<li><p><a class="reference external" href="#installation">Installation</a></p>
-<p>1.1. <a class="reference external" href="#prerequisites">Prerequisites</a></p>
-<p>1.2. <a class="reference external" href="#install-from-binary">Install from Binary</a></p>
-<p>1.3. <a class="reference external" href="#install-from-source">Install from Source</a></p>
+<ol class="arabic">
+<li><p><a class="reference internal" href="#installation">Installation</a></p>
+<p>1.1. <a class="reference internal" href="#prerequisites">Prerequisites</a></p>
+<p>1.2. <a class="reference internal" href="#install-from-binary">Install from Binary</a></p>
+<p>1.3. <a class="reference internal" href="#install-from-source">Install from Source</a></p>
 </li>
-<li><p><a class="reference external" href="#system-requirements">System Requirements</a></p>
-<p>2.1. <a class="reference external" href="#validated-hardware-environment">Validated Hardware Environment</a></p>
-<p>2.2. <a class="reference external" href="#validated-software-environment">Validated Software Environment</a></p>
+<li><p><a class="reference internal" href="#system-requirements">System Requirements</a></p>
+<p>2.1. <a class="reference internal" href="#validated-hardware-environment">Validated Hardware Environment</a></p>
+<p>2.2. <a class="reference internal" href="#validated-software-environment">Validated Software Environment</a></p>
 </li>
 </ol>
 <section id="id1">
@@ -133,12 +172,12 @@
 <h3>Prerequisites<a class="headerlink" href="#prerequisites" title="Link to this heading"></a></h3>
 <p>The following prerequisites and requirements must be satisfied for a successful installation:</p>
 <ul class="simple">
-<li><p>Python version: 3.10 or 3.11 or 3.12 or 3.13</p></li>
+<li><p>Python version: 3.11 or 3.12 or 3.13</p></li>
 </ul>
 <blockquote>
 <div><p>Notes:</p>
 <ul class="simple">
-<li><p>If you get some build issues, please check <a class="reference external" href="faq.html">frequently asked questions</a> at first.</p></li>
+<li><p>If you get some build issues, please check <a class="reference internal" href="faq.html"><span class="std std-doc">frequently asked questions</span></a> at first.</p></li>
 </ul>
 </div></blockquote>
 </section>
@@ -155,9 +194,12 @@
 <h4>Use Docker Image with torch installed for HPU<a class="headerlink" href="#use-docker-image-with-torch-installed-for-hpu" title="Link to this heading"></a></h4>
 <p>https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click</p>
 </section>
-<section id="install-torch-intel-extension-for-pytorch-for-intel-gpu">
-<h4>Install torch/intel_extension_for_pytorch for Intel GPU<a class="headerlink" href="#install-torch-intel-extension-for-pytorch-for-intel-gpu" title="Link to this heading"></a></h4>
-<p>https://intel.github.io/intel-extension-for-pytorch/index.html#installation</p>
+<section id="install-torch-for-intel-gpu">
+<h4>Install torch for Intel GPU<a class="headerlink" href="#install-torch-for-intel-gpu" title="Link to this heading"></a></h4>
+<div class="highlight-Shell notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>torch<span class="w"> </span>--index-url<span class="w"> </span>https://download.pytorch.org/whl/xpu
+</pre></div>
+</div>
+<p>Refer to <a class="reference external" href="https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html">Getting Started on Intel GPU</a> for driver requirements.</p>
 </section>
 <section id="install-torch-for-other-platform">
 <h4>Install torch for other platform<a class="headerlink" href="#install-torch-for-other-platform" title="Link to this heading"></a></h4>
@@ -245,14 +287,13 @@ git<span class="w"> </span>fetch<span class="w"> </span>--tags<span class="w"> <
   <tr align="center">
     <th>Version</th>
     <td class="tg-7zrl">
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.12.0>2.12</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.11.0>2.11</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.10.0>2.10</a><br></td>
+    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.14.0>2.14</a><br></td>
     <td class="tg-7zrl">
     <a href=https://github.com/jax-ml/jax/releases/tag/jax-v0.10.2>0.10</a><br></td>
   </tr>
 </tbody>
-</table></section>
+</table>
+</section>
 </section>
 </section>
 
@@ -260,20 +301,20 @@ git<span class="w"> </span>fetch<span class="w"> </span>--tags<span class="w"> <
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="get_started.html" class="btn btn-neutral float-left" title="Getting Started" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="api-doc/apis.html" class="btn btn-neutral float-right" title="API" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="Welcome.html" class="btn btn-neutral float-left" title="Intel® Neural Compressor" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="get_started.html" class="btn btn-neutral float-right" title="Getting Started" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc26f3d90> 
+   <jinja2.runtime.BlockReference object at 0x704e01d80750> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

@@ -29,8 +29,8 @@
 
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="Installation" href="installation_guide.html" />
-    <link rel="prev" title="Intel® Neural Compressor Documentation" href="../../index.html" /> 
+    <link rel="next" title="Frequently Asked Questions" href="faq.html" />
+    <link rel="prev" title="Installation" href="installation_guide.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -56,17 +56,56 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul class="current">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Getting Started</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#quick-samples">Quick Samples</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#feature-matrix">Feature Matrix</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -93,107 +132,85 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="getting-started">
+  <section class="tex2jax_ignore mathjax_ignore" id="getting-started">
 <h1>Getting Started<a class="headerlink" href="#getting-started" title="Link to this heading"></a></h1>
-<ol class="simple">
-<li><p><a class="reference external" href="#quick-samples">Quick Samples</a></p></li>
-<li><p><a class="reference external" href="#feature-matrix">Feature Matrix</a></p></li>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#quick-samples">Quick Samples</a></p></li>
+<li><p><a class="reference internal" href="#feature-matrix">Feature Matrix</a></p></li>
 </ol>
 <section id="quick-samples">
 <h2>Quick Samples<a class="headerlink" href="#quick-samples" title="Link to this heading"></a></h2>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span><span class="c1"># Install Intel Neural Compressor</span>
-pip<span class="w"> </span>install<span class="w"> </span>neural-compressor-pt
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span><span class="c1"># Install Intel Neural Compressor and AutoRound</span>
+pip<span class="w"> </span>install<span class="w"> </span>neural-compressor-pt<span class="w"> </span>auto-round
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoModelForCausalLM</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">RTNConfig</span><span class="p">,</span> <span class="n">prepare</span><span class="p">,</span> <span class="n">convert</span>
+<p>The following example quantizes an LLM to <strong>MXFP4</strong> in model-free mode, which quantizes the checkpoint weights directly without loading the model, and then runs inference with the quantized model.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoTokenizer</span>
 
-<span class="n">user_model</span> <span class="o">=</span> <span class="n">AutoModelForCausalLM</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"EleutherAI/gpt-neo-125m"</span><span class="p">)</span>
-<span class="n">quant_config</span> <span class="o">=</span> <span class="n">RTNConfig</span><span class="p">()</span>
-<span class="n">prepared_model</span> <span class="o">=</span> <span class="n">prepare</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">user_model</span><span class="p">,</span> <span class="n">quant_config</span><span class="o">=</span><span class="n">quant_config</span><span class="p">)</span>
-<span class="n">quantized_model</span> <span class="o">=</span> <span class="n">convert</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">prepared_model</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoRoundConfig</span><span class="p">,</span> <span class="n">convert</span><span class="p">,</span> <span class="n">prepare</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+    <span class="n">model_name</span> <span class="o">=</span> <span class="s2">"Qwen/Qwen3-0.6B"</span>
+    <span class="c1"># Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model</span>
+    <span class="n">quant_config</span> <span class="o">=</span> <span class="n">AutoRoundConfig</span><span class="p">(</span>
+        <span class="n">model_free</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"MXFP4"</span><span class="p">,</span> <span class="n">export_format</span><span class="o">=</span><span class="s2">"auto_round"</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"./qwen3-0.6b-mxfp4"</span>
+    <span class="p">)</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">convert</span><span class="p">(</span><span class="n">prepare</span><span class="p">(</span><span class="n">model_name</span><span class="p">,</span> <span class="n">quant_config</span><span class="p">))</span>  <span class="c1"># saved to output_dir, then reloaded for inference</span>
+
+    <span class="n">tokenizer</span> <span class="o">=</span> <span class="n">AutoTokenizer</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">model_name</span><span class="p">)</span>
+    <span class="n">inputs</span> <span class="o">=</span> <span class="n">tokenizer</span><span class="p">(</span><span class="s2">"There is a girl who likes adventure,"</span><span class="p">,</span> <span class="n">return_tensors</span><span class="o">=</span><span class="s2">"pt"</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="o">**</span><span class="n">inputs</span><span class="p">,</span> <span class="n">max_new_tokens</span><span class="o">=</span><span class="mi">20</span><span class="p">)[</span><span class="mi">0</span><span class="p">]))</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>  <span class="c1"># required: model-free mode uses multiprocessing</span>
+    <span class="n">main</span><span class="p">()</span>
 </pre></div>
 </div>
+<p>For better accuracy, load the model and use AutoRound tuning (<code class="docutils literal notranslate"><span class="pre">iters&gt;0</span></code>) instead, see <a class="reference internal" href="PT_MXQuant.html"><span class="std std-doc">MX Quantization</span></a>.</p>
 </section>
 <section id="feature-matrix">
 <h2>Feature Matrix<a class="headerlink" href="#feature-matrix" title="Link to this heading"></a></h2>
 <p>Intel Neural Compressor extends PyTorch and JAX’s APIs to support compression techniques.
-The below table provides a quick overview of the APIs available in Intel Neural Compressor 3.X.
 The project mainly focuses on quantization-related features, especially for algorithms that benefit LLM accuracy and inference.
-It also provides some common modules across different frameworks. For example, Auto-tune support accuracy driven quantization and mixed precision, benchmark aimed to measure the multiple instances performance of the quantized model.</p>
-<table class="docutils">
-  <thead>
-  <tr>
-    <th colspan="8">Overview</th>
-  </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td colspan="2" align="center"><a href="design.html#architecture">Architecture</a></td>
-      <td colspan="2" align="center"><a href="design.html#workflow">Workflow</a></td>
-      <td colspan="2" align="center"><a href="https://intel.github.io/neural-compressor/latest/docs/source/api-doc/apis.html">APIs</a></td>
-      <td colspan="2" align="center"><a href="/examples/README.html">Examples</a></td>
-    </tr>
-  </tbody>
-  <thead>
-    <tr>
-      <th colspan="8">PyTorch Extension APIs</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-        <td colspan="2" align="center"><a href="PyTorch.html">Overview</a></td>
-        <td colspan="2" align="center"><a href="PT_StaticQuant.html">Static Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_DynamicQuant.html">Dynamic Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_SmoothQuant.html">Smooth Quantization</a></td>
-    </tr>
-    <tr>
-        <td colspan="3" align="center"><a href="PT_WeightOnlyQuant.html">Weight-Only Quantization</a></td>
-        <td colspan="3" align="center"><a href="PT_MXQuant.html">MX Quantization</a></td>
-        <td colspan="2" align="center"><a href="PT_MixedPrecision.html">Mixed Precision</a></td>
-    </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">JAX Extension APIs</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="8" align="center"><a href="JAX.html">Overview</a></td>
-      </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">Other Modules</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="8" align="center"><a href="autotune.html">Auto Tune</a></td>
-      </tr>
-  </tbody>
-</table></section>
+It also provides some common modules across different frameworks. For example, Auto-tune supports accuracy-driven quantization.</p>
+<ul class="simple">
+<li><p><strong>Overview</strong>: <a class="reference internal" href="design.html#architecture"><span class="std std-ref">Architecture</span></a>, <a class="reference internal" href="design.html#workflows"><span class="std std-ref">Workflow</span></a>, <a class="reference internal" href="api-doc/apis.html"><span class="std std-doc">APIs</span></a>, <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/README.md">Examples</a></p></li>
+<li><p><strong>PyTorch Extension APIs</strong>: <a class="reference internal" href="PyTorch.html"><span class="std std-doc">Overview</span></a></p>
+<ul>
+<li><p><a class="reference internal" href="PT_WeightOnlyQuant.html"><span class="std std-doc">Weight-Only Quantization</span></a></p></li>
+<li><p><a class="reference internal" href="PT_AutoRound.html"><span class="std std-doc">AutoRound</span></a></p></li>
+<li><p><a class="reference internal" href="PT_FP8Quant.html"><span class="std std-doc">FP8 Quantization</span></a></p></li>
+<li><p><a class="reference internal" href="PT_MXQuant.html"><span class="std std-doc">MX Quantization</span></a></p></li>
+<li><p><a class="reference internal" href="PT_NVFP4Quant.html"><span class="std std-doc">NVFP4 Quantization</span></a></p></li>
+<li><p><a class="reference internal" href="PT_QAT.html"><span class="std std-doc">Quantization-Aware Training</span></a></p></li>
+<li><p><a class="reference internal" href="PT_QAT.html#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export"><span class="std std-ref">Quantization-Aware Distillation</span></a></p></li>
+</ul>
+</li>
+<li><p><strong>JAX Extension APIs</strong>: <a class="reference internal" href="JAX.html"><span class="std std-doc">Overview</span></a></p></li>
+<li><p><strong>Other Modules</strong>: <a class="reference internal" href="autotune.html"><span class="std std-doc">Auto Tune</span></a></p></li>
+</ul>
+</section>
 </section>
 
 
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="../../index.html" class="btn btn-neutral float-left" title="Intel® Neural Compressor Documentation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="installation_guide.html" class="btn btn-neutral float-right" title="Installation" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="installation_guide.html" class="btn btn-neutral float-left" title="Installation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="faq.html" class="btn btn-neutral float-right" title="Frequently Asked Questions" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc26adc50> 
+   <jinja2.runtime.BlockReference object at 0x704e01d04440> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

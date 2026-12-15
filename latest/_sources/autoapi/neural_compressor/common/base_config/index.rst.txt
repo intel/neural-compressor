@@ -45,7 +45,8 @@ Module Contents
 
    The register the configuration classes for different algorithms within specific frameworks.
 
-   Usage example:
+   Usage example::
+
        @register_config(framework_name=FRAMEWORK_NAME, algo_name=ExampleAlgorithm, priority=100)
        class ExampleAlgorithmConfig:
            # Configuration details for the ExampleAlgorithm

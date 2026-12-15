@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Contributor Covenant Code of Conduct" href="CODE_OF_CONDUCT.html" />
+    <link rel="prev" title="Contribution Guidelines" href="CONTRIBUTING.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,68 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">INC Coding Conventions</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#background">Background</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#rules">Rules</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#imports">Imports</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#strings">Strings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#logger">Logger</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#type-annotations">Type Annotations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#comments">Comments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#todo-comments">TODO Comments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#public-and-internal-interfaces">Public and Internal Interfaces</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#folder-structure">Folder structure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#recommend-vs-code-settings-json">Recommend VS Code <code class="docutils literal notranslate"><span class="pre">settings.json</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,7 +144,7 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="inc-coding-conventions">
+  <section class="tex2jax_ignore mathjax_ignore" id="inc-coding-conventions">
 <h1>INC Coding Conventions<a class="headerlink" href="#inc-coding-conventions" title="Link to this heading"></a></h1>
 <p>(Mostly for Version 3 and later)</p>
 <section id="background">
@@ -124,7 +181,7 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">sub_module</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>  <span class="c1"># May lead to namespace pollution</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>  <span class="c1"># Import on separate lines</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">subprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">Popen</span>  <span class="c1"># Use import statements for packages and modules only, `Popen` is a class</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">subprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIPE</span>  <span class="c1"># Use import statements for packages and modules only, `Popen` is a constant</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">subprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIPE</span>  <span class="c1"># Use import statements for packages and modules only, `PIPE` is a constant</span>
 </pre></div>
 </div>
 </section>
@@ -197,7 +254,7 @@
 <ul class="simple">
 <li><p>Not recommend</p></li>
 </ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">xx_func</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]]]:</span> <span class="c1"># Can't improve the readability</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">xx_func</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]]]:</span> <span class="o">...</span>  <span class="c1"># Can't improve the readability</span>
 </pre></div>
 </div>
 <ul class="simple">
@@ -286,14 +343,9 @@
 │<span class="w">   </span>│<span class="w">   </span>└──<span class="w"> </span>quantize.py
 │<span class="w">   </span>├──<span class="w"> </span>algorithms
 │<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>__init__.py
-│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>smooth_quant
+│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>autoround
 │<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>__init__.py
-│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>smooth_quant.py
-│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>└──<span class="w"> </span>utility.py
-│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>static_quant
-│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>__init__.py
-│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>├──<span class="w"> </span>static_quant.py
-│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>└──<span class="w"> </span>utility.py
+│<span class="w">   </span>│<span class="w">   </span>│<span class="w">   </span>└──<span class="w"> </span>autoround.py
 │<span class="w">   </span>│<span class="w">   </span>└──<span class="w"> </span>weight_only
 │<span class="w">   </span>│<span class="w">       </span>├──<span class="w"> </span>gptq.py
 │<span class="w">   </span>│<span class="w">       </span>├──<span class="w"> </span>__init__.py
@@ -308,13 +360,16 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># * Note: some code snippets about register algorithm entry</span>
 <span class="c1"># filepath: neural_compressor/fwk_name/quantization/algorithm_entry.py</span>
 <span class="nd">@register_algo</span><span class="p">(</span><span class="n">RTN</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">rtn_algo_entry</span><span class="p">()</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.fwk_name.algorithms</span><span class="w"> </span><span class="kn">import</span> <span class="n">rtn</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">rtn_entry</span><span class="p">():</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.fwk_name.algorithms.weight_only</span><span class="w"> </span><span class="kn">import</span> <span class="n">rtn</span>
+
     <span class="o">...</span>
 
-<span class="nd">@register_algo</span><span class="p">(</span><span class="n">SMOOTH_QUANT</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">smooth_quant_entry</span><span class="p">():</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.fwk_name.algorithms</span><span class="w"> </span><span class="kn">import</span> <span class="n">smooth_quant</span>
+
+<span class="nd">@register_algo</span><span class="p">(</span><span class="n">AUTOROUND</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">autoround_quantize_entry</span><span class="p">():</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.fwk_name.algorithms.autoround</span><span class="w"> </span><span class="kn">import</span> <span class="n">autoround</span>
+
     <span class="o">...</span>
 </pre></div>
 </div>
@@ -336,18 +391,21 @@
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="CONTRIBUTING.html" class="btn btn-neutral float-left" title="Contribution Guidelines" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="CODE_OF_CONDUCT.html" class="btn btn-neutral float-right" title="Contributor Covenant Code of Conduct" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2abeac0> 
+   <jinja2.runtime.BlockReference object at 0x704e01fe01a0> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

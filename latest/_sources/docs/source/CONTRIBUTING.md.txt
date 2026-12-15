@@ -26,13 +26,13 @@ If you are new to GitHub, view the pull request [How To](https://help.github.com
 
 Before sending your pull requests, follow the information below:
 
-- Changes are consistent with the [coding conventions](./coding_style.html).
+- Changes are consistent with the [coding conventions](./coding_style.md).
 - Add unit tests in [Unit Tests](https://github.com/intel/neural-compressor/tree/main/test) to cover the code you would like to contribute.
 - Intel® Neural Compressor has adopted the [Developer Certificate of Origin](https://en.wikipedia.org/wiki/Developer_Certificate_of_Origin), you must agree to the terms of Developer Certificate of Origin by signing off each of your commits with `-s`, e.g. `git commit -s -m 'This is my commit message'`.
 
 ## Pull Request Template
 
-See [PR template](/.github/pull_request_template.html)
+See [PR template](https://github.com/intel/neural-compressor/tree/main/.github/pull_request_template.md)
 
 ## Pull Request Acceptance Criteria
 - At least two approvals from reviewers
@@ -51,7 +51,7 @@ And generally use [Azure Cloud Instance](https://azure.microsoft.com/en-us) to d
 |----------------------------------------|--------------------------------------|--------------------------------------------------------------------------|
 | Code Scan                              | Bandit/CopyRight/DocStyle/SpellCheck | PASS                                                                     |
 | [DCO](https://github.com/apps/dco/)    | Use `git commit -s` to sign off      | PASS                                                                     |
-| Unit Test                              | Pytest scripts under [test](/test)   | PASS (No failure, No core dump, No segmentation fault, No coverage drop) |
+| Unit Test                              | Pytest scripts under [test](https://github.com/intel/neural-compressor/tree/main/test)   | PASS (No failure, No core dump, No segmentation fault, No coverage drop) |
 | Model Test                             | Pytorch models                       | PASS (Functionality pass, FP32/INT8 No accuracy regression)              |
 
 ## Support
@@ -61,4 +61,4 @@ Submit your questions, feature requests, and bug reports to the
 
 ## Contributor Covenant Code of Conduct
 
-This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUCT.html).
+This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUCT.md).

@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Torch &mdash; Intel® Neural Compressor 3.11 documentation</title>
+  <title>PyTorch &mdash; Intel® Neural Compressor 3.11 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=e59714d7" />
       <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="PyTorch Weight Only Quantization" href="PT_WeightOnlyQuant.html" />
+    <link rel="prev" title="Frequently Asked Questions" href="faq.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,63 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introduction">Introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#torch-like-apis">Torch-like APIs</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#quantization-apis">Quantization APIs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#autotune-api">Autotune API</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#save-and-load-apis">Save and Load APIs</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#supported-matrix">Supported Matrix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#common-problems">Common Problems</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -77,7 +129,7 @@
           <div role="navigation" aria-label="Page navigation">
   <ul class="wy-breadcrumbs">
       <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
-      <li class="breadcrumb-item active">Torch</li>
+      <li class="breadcrumb-item active">PyTorch</li>
       <li class="wy-breadcrumbs-aside">
             <a href="../../_sources/docs/source/PyTorch.md.txt" rel="nofollow"> View page source</a>
       </li>
@@ -87,24 +139,24 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="torch">
-<h1>Torch<a class="headerlink" href="#torch" title="Link to this heading"></a></h1>
-<ol class="simple">
-<li><p><a class="reference external" href="#introduction">Introduction</a></p></li>
-<li><p><a class="reference external" href="#torch-like-apis">Torch-like APIs</a></p></li>
-<li><p><a class="reference external" href="#supported-matrix">Support matrix</a></p></li>
-<li><p><a class="reference external" href="#common-problems">Common Problems</a></p></li>
+  <section class="tex2jax_ignore mathjax_ignore" id="pytorch">
+<h1>PyTorch<a class="headerlink" href="#pytorch" title="Link to this heading"></a></h1>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#introduction">Introduction</a></p></li>
+<li><p><a class="reference internal" href="#torch-like-apis">Torch-like APIs</a></p></li>
+<li><p><a class="reference internal" href="#supported-matrix">Supported Matrix</a></p></li>
+<li><p><a class="reference internal" href="#common-problems">Common Problems</a></p></li>
 </ol>
 <section id="introduction">
 <h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading"></a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch</span></code> provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including classic INT8 quantization, SmoothQuant, and the popular weight-only quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.</p>
+<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch</span></code> provides a Torch-like API and integrates various model compression methods fine-grained to the torch.nn.Module. Supports a comprehensive range of models, including but not limited to CV models, NLP models, and large language models. A variety of quantization methods are available, including the popular weight-only quantization and FP8 quantization. Neural compressor also provides the latest research in simulation work, such as FP8 emulation quantization, MX data type emulation quantization.</p>
 <p>In terms of ease of use, neural compressor is committed to providing an easy-to-use user interface and easy to extend the structure design, on the one hand, reuse the PyTorch prepare, convert API, on the other hand, through the Quantizer base class for prepare and convert customization to provide a convenient.</p>
 <p>For more details, please refer to <a class="reference external" href="https://github.com/intel/neural-compressor/discussions/1527">link</a> in Neural Compressor discussion space.</p>
 <p>So far, <code class="docutils literal notranslate"><span class="pre">neural_compressor.torch</span></code> still relies on the backend to generate the quantized model and run it on the corresponding backend, but in the future, neural_compressor is planned to provide generalized device-agnostic Q-DQ model, so as to achieve one-time quantization and arbitrary deployment.</p>
 </section>
 <section id="torch-like-apis">
 <h2>Torch-like APIs<a class="headerlink" href="#torch-like-apis" title="Link to this heading"></a></h2>
-<p>Currently, we provide below three user scenarios, through <code class="docutils literal notranslate"><span class="pre">prepare</span></code>&amp;<code class="docutils literal notranslate"><span class="pre">convert</span></code>, <code class="docutils literal notranslate"><span class="pre">autotune</span></code> and <code class="docutils literal notranslate"><span class="pre">load</span></code> APIs.</p>
+<p>Currently, we provide below three user scenarios, through <code class="docutils literal notranslate"><span class="pre">prepare</span></code>&amp;<code class="docutils literal notranslate"><span class="pre">convert</span></code>, <code class="docutils literal notranslate"><span class="pre">autotune</span></code> and <code class="docutils literal notranslate"><span class="pre">save</span></code>&amp;<code class="docutils literal notranslate"><span class="pre">load</span></code> APIs.</p>
 <ul class="simple">
 <li><p>One-time quantization of the model</p></li>
 <li><p>Get the best quantized model by setting the search scope and target</p></li>
@@ -179,23 +231,30 @@
 </pre></div>
 </div>
 </section>
-<section id="load-api">
-<h3>Load API<a class="headerlink" href="#load-api" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch</span></code> links the save function to the quantized model. If <code class="docutils literal notranslate"><span class="pre">model.save</span></code> already exists, Neural Compressor renames the previous function to <code class="docutils literal notranslate"><span class="pre">model.orig_save</span></code>.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"./saved_results"</span><span class="p">):</span>
-<span class="sd">"""</span>
+<section id="save-and-load-apis">
+<h3>Save and Load APIs<a class="headerlink" href="#save-and-load-apis" title="Link to this heading"></a></h3>
+<p>After quantization, <code class="docutils literal notranslate"><span class="pre">neural_compressor.torch</span></code> binds the <code class="docutils literal notranslate"><span class="pre">save</span></code> function below to the quantized model as <code class="docutils literal notranslate"><span class="pre">model.save</span></code>, overriding any existing <code class="docutils literal notranslate"><span class="pre">save</span></code> attribute of the model. It can also be called directly as <code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.quantization.save(model,</span> <span class="pre">...)</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">checkpoint_dir</span><span class="o">=</span><span class="s2">"saved_results"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"default"</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Save quantized model.</span>
+
 <span class="sd">    Args:</span>
-<span class="sd">        self (torch.nn.Module): the quantized model.</span>
-<span class="sd">        output_dir (str, optional): path to save the quantized model </span>
-<span class="sd">"""</span>
+<span class="sd">        model (torch.nn.Module): Quantized model.</span>
+<span class="sd">        checkpoint_dir (str, optional): checkpoint directory. Defaults to "saved_results".</span>
+<span class="sd">        format (str, optional): 'default' for saving INC quantized model.</span>
+<span class="sd">            'huggingface' for saving huggingface WOQ causal language model.</span>
+<span class="sd">            'vllm' for saving FP8 model in the llm-compressor format. Defaults to "default".</span>
+<span class="sd">    """</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="n">output_dir</span><span class="o">=</span><span class="s2">"./saved_results"</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="n">model_name_or_path</span><span class="p">,</span> <span class="n">original_model</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The main entry of load for all algorithms.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        output_dir (str, optional): path to quantized model folder. Defaults to "./saved_results".</span>
-<span class="sd">        model (torch.nn.Module, optional): original model, suggest to use empty tensor.</span>
+<span class="sd">        model_name_or_path (str): local checkpoint directory (format="default") or Hugging Face model id/path (format="huggingface").</span>
+<span class="sd">        original_model (torch.nn.Module, optional): original model before quantization, suggest to use empty tensor.</span>
+<span class="sd">            Needed if format is "default".</span>
+<span class="sd">        format (str, optional): "default" for INC quantized model, "huggingface" for Hugging Face models. Defaults to "default".</span>
+<span class="sd">        device (str, optional): device the model will be loaded to, e.g. "cpu", "hpu". Defaults to "cpu".</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The quantized model</span>
@@ -253,34 +312,11 @@
     <td class="tg-9wq8"><a href="PT_WeightOnlyQuant.html#hqq">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8">Smooth Quantization</td>
-    <td class="tg-9wq8"><a href=https://proceedings.mlr.press/v202/xiao23c.html>SmoothQuant</a></td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/tutorials/recipes/recipes/intel_extension_for_pytorch.html>intel-extension-for-pytorch</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_SmoothQuant.html">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8" rowspan="3">Static Quantization</td>
-    <td class="tg-9wq8" rowspan="3"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
-    <td class="tg-9wq8">intel-extension-for-pytorch (INT8)</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.html">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/stable/torch.compiler_deepdive.html>TorchDynamo (INT8)</a></td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_StaticQuant.html">link</a></td>
-  <tr>
+    <td class="tg-9wq8">Static Quantization</td>
+    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-static-quantization>Post-traning Static Quantization</a></td>
     <td class="tg-9wq8"><a href=https://docs.habana.ai/en/latest/index.html>Intel Gaudi AI accelerator (FP8)</a></td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_FP8Quant.html">link</a></td>
-  </tr>
-  <tr>
-    <td class="tg-9wq8">Dynamic Quantization</td>
-    <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#post-training-dynamic-quantization>Post-traning Dynamic Quantization</a></td>
-    <td class="tg-9wq8">TorchDynamo</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_DynamicQuant.html">link</a></td>
   </tr>
   <tr>
     <td class="tg-9wq8">MX Quantization</td>
@@ -291,42 +327,17 @@ Deep Learning</a></td>
     <td class="tg-9wq8"><a href="PT_MXQuant.html">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8">Mixed Precision</td>
-    <td class="tg-9wq8"><a href=https://arxiv.org/abs/1710.03740>Mixed precision</a></td>
-    <td class="tg-9wq8">PyTorch eager mode</td>
-    <td class="tg-9wq8">&#10004</td>
-    <td class="tg-9wq8"><a href="PT_MixedPrecision.html">link</a></td>
-  </tr>
-  <tr>
     <td class="tg-9wq8">Quantization Aware Training</td>
     <td class="tg-9wq8"><a href=https://pytorch.org/docs/main/quantization.html#quantization-aware-training-for-static-quantization>Quantization Aware Training</a></td>
     <td class="tg-9wq8">PyTorch eager mode</td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_QAT.html">link</a></td>
   </tr>
-</tbody></table></section>
+</tbody></table>
+</section>
 <section id="common-problems">
 <h2>Common Problems<a class="headerlink" href="#common-problems" title="Link to this heading"></a></h2>
-<ol>
-<li><p>How to choose backend between <code class="docutils literal notranslate"><span class="pre">intel-extension-for-pytorch</span></code> and <code class="docutils literal notranslate"><span class="pre">PyTorchDynamo</span></code>?</p>
-<blockquote>
-<div><p>Neural Compressor provides automatic logic to detect which backend should be used.</p>
-<table class="tg"><thead></div></blockquote>
- <tr>
-     <th class="tg-9wq8">Environment</th>
-     <th class="tg-9wq8">Automatic Backend</th>
- </tr></thead>
- <tbody>
- <tr>
-     <td class="tg-9wq8">import torch</td>
-     <td class="tg-9wq8">torch.dynamo</td>
- </tr>
- <tr>
-     <td class="tg-9wq8">import torch<br>import intel-extension-for-pytorch</td>
-     <td class="tg-9wq8">intel-extension-for-pytorch</td>
- </tr>
- </tbody>
- </table></li>
+<ol class="arabic">
 <li><p>How to set different configuration for specific op_name or op_type?</p>
 <blockquote>
 <div><p>Neural Compressor extends a <code class="docutils literal notranslate"><span class="pre">set_local</span></code> method based on the global configuration object to set custom configuration.</p>
@@ -370,18 +381,21 @@ Deep Learning</a></td>
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="faq.html" class="btn btn-neutral float-left" title="Frequently Asked Questions" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PT_WeightOnlyQuant.html" class="btn btn-neutral float-right" title="PyTorch Weight Only Quantization" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2cfadd0> 
+   <jinja2.runtime.BlockReference object at 0x704e02489940> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

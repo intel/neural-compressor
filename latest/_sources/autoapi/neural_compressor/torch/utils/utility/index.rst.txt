@@ -51,7 +51,8 @@ Module Contents
 
    Decorator function to register algorithms in the algos_mapping dictionary.
 
-   Usage example:
+   Usage example::
+
        @register_algo(name=example_algo)
        def example_algo(model: torch.nn.Module, quant_config: RTNConfig) -> torch.nn.Module:
            ...
@@ -111,7 +112,7 @@ Module Contents
    :param model: pytorch model.
    :type model: torch.nn.Module
    :param quantizer_cls: quantizer class of a specific algorithm.
-   :type quantizer_cls: Quantizer
+   :type quantizer_cls: neural_compressor.torch.algorithms.base_algorithm.Quantizer
    :param quant_config: Specifies how to apply the algorithm on the given model.
                         Defaults to None.
    :type quant_config: dict, optional
@@ -133,7 +134,7 @@ Module Contents
    :param mode: The mode of current phase, including 'prepare', 'convert' and 'quantize'.
    :type mode: Mode
    :param quantizer: quantizer object.
-   :type quantizer: Quantizer
+   :type quantizer: neural_compressor.torch.algorithms.base_algorithm.Quantizer
 
 
 .. py:function:: dump_model_op_stats(mode, tune_cfg)

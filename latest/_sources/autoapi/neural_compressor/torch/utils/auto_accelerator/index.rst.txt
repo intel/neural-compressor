@@ -86,7 +86,8 @@ Module Contents
 
    Register new accelerator.
 
-   Usage example:
+   Usage example::
+
        @register_accelerator(name="cuda", priority=100)
        class CUDA_Accelerator:
            ...

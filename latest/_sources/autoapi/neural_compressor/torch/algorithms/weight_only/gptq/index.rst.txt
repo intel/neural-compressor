@@ -55,13 +55,16 @@ Module Contents
 
    :returns:
 
-             gptq_related_blocks = {
-                 "embeddings": {}, # Dict embedding layers before transformer stack module,
-                 "transformers_pre": {}, # TODO
-                 "transformers_name": string. LLMs' transformer stack module name ,
-                 "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
-                 "transformers": {}, Dict# TODO
-             }
+             gptq_related_blocks, for example::
+
+                 gptq_related_blocks = {
+                     "embeddings": {}, # Dict embedding layers before transformer stack module,
+                     "transformers_pre": {}, # TODO
+                     "transformers_name": string. LLMs' transformer stack module name ,
+                     "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
+                     "transformers": {}, Dict# TODO
+                 }
+   :rtype: dict
 
 
 .. py:function:: find_all_layers(module, name='')

@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="PyTorch" href="PyTorch.html" />
+    <link rel="prev" title="Getting Started" href="get_started.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,63 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Frequently Asked Questions</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#common-build-issues">Common Build Issues</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#issue-1">Issue 1:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#issue-2">Issue 2:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#issue-3">Issue 3:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#issue-4">Issue 4:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#issue-5">Issue 5:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#issue-6">Issue 6:</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,50 +139,50 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="frequently-asked-questions">
+  <section class="tex2jax_ignore mathjax_ignore" id="frequently-asked-questions">
 <h1>Frequently Asked Questions<a class="headerlink" href="#frequently-asked-questions" title="Link to this heading"></a></h1>
 <section id="common-build-issues">
 <h2>Common Build Issues<a class="headerlink" href="#common-build-issues" title="Link to this heading"></a></h2>
 <section id="issue-1">
 <h3>Issue 1:<a class="headerlink" href="#issue-1" title="Link to this heading"></a></h3>
-<p>Lack of toolchain in a bare metal linux ENV.<br /><strong>Solution:</strong></p>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>apt-get<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>python3<span class="w"> </span>python3-pip<span class="w"> </span>python3-dev<span class="w"> </span>python3-distutils<span class="w"> </span>build-essential<span class="w"> </span>git<span class="w"> </span>libgl1-mesa-glx<span class="w"> </span>libglib2.0-0<span class="w"> </span>numactl<span class="w"> </span>wget
+<p>Lack of toolchain in a bare metal linux ENV.<br />
+<strong>Solution:</strong></p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>apt-get<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>python3<span class="w"> </span>python3-pip<span class="w"> </span>python3-dev<span class="w"> </span>python3-venv<span class="w"> </span>build-essential<span class="w"> </span>git<span class="w"> </span>libgl1<span class="w"> </span>libglib2.0-0<span class="w"> </span>numactl<span class="w"> </span>wget
 ln<span class="w"> </span>-sf<span class="w"> </span><span class="k">$(</span>which<span class="w"> </span>python3<span class="k">)</span><span class="w"> </span>/usr/bin/python
 </pre></div>
 </div>
 </section>
 <section id="issue-2">
 <h3>Issue 2:<a class="headerlink" href="#issue-2" title="Link to this heading"></a></h3>
-<p>ValueError: numpy.ndarray size changed, may indicate binary incompatibility. Expected 88 from C header, got 80 from PyObject<br /><strong>Solution:</strong> reinstall pycocotools by “pip install pycocotools –no-cache-dir”</p>
+<p>ValueError: numpy.ndarray size changed, may indicate binary incompatibility. Expected 88 from C header, got 80 from PyObject<br />
+<strong>Solution:</strong> reinstall pycocotools by “pip install pycocotools –no-cache-dir”</p>
 </section>
 <section id="issue-3">
 <h3>Issue 3:<a class="headerlink" href="#issue-3" title="Link to this heading"></a></h3>
-<p>ImportError: libGL.so.1: cannot open shared object file: No such file or directory<br /><strong>Solution:</strong> apt install or yum install python3-opencv</p>
+<p>ImportError: libGL.so.1: cannot open shared object file: No such file or directory<br />
+<strong>Solution:</strong> apt install or yum install python3-opencv</p>
 </section>
 <section id="issue-4">
 <h3>Issue 4:<a class="headerlink" href="#issue-4" title="Link to this heading"></a></h3>
-<p>Conda package <em>neural-compressor-full</em> (this binary is only available from v1.13 to v2.1.1) dependency conflict may pending on conda installation for a long time.<br /><strong>Solution:</strong> run <em>conda install sqlalchemy=1.4.27 alembic=1.7.7 -c conda-forge</em> before install <em>neural-compressor-full</em>.</p>
-</section>
-<section id="issue-5">
-<h3>Issue 5:<a class="headerlink" href="#issue-5" title="Link to this heading"></a></h3>
-<p>If you run 3X torch extension API inside a docker container, then you may encounter the following error:</p>
+<p>If you run the PyTorch extension API inside a docker container, then you may encounter the following error:</p>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>ValueError:<span class="w"> </span>No<span class="w"> </span>threading<span class="w"> </span>layer<span class="w"> </span>could<span class="w"> </span>be<span class="w"> </span>loaded.
 HINT:
 Intel<span class="w"> </span>TBB<span class="w"> </span>is<span class="w"> </span>required,<span class="w"> </span>try:
 $<span class="w"> </span>conda/pip<span class="w"> </span>install<span class="w"> </span>tbb
 </pre></div>
 </div>
-<p><strong>Solution:</strong> It’s actually already installed by <code class="docutils literal notranslate"><span class="pre">requirements_pt.txt</span></code>, so just need to set up with <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">LD_LIBRARY_PATH=/usr/local/lib/:$LD_LIBRARY_PATH</span></code>.</p>
+<p><strong>Solution:</strong> Install TBB with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">tbb</span></code>, then set up the library path, e.g. <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">LD_LIBRARY_PATH=/usr/local/lib/:$LD_LIBRARY_PATH</span></code>.</p>
 </section>
-<section id="issue-6">
-<h3>Issue 6:<a class="headerlink" href="#issue-6" title="Link to this heading"></a></h3>
-<p>torch._C._LinAlgError: linalg.cholesky: The factorization could not be completed because the input is not positive-definite.<br /><strong>Solution:</strong> This is a known issue. For more details, refer to
+<section id="issue-5">
+<h3>Issue 5:<a class="headerlink" href="#issue-5" title="Link to this heading"></a></h3>
+<p>torch._C._LinAlgError: linalg.cholesky: The factorization could not be completed because the input is not positive-definite.<br />
+<strong>Solution:</strong> This is a known issue. For more details, refer to
 <a class="reference external" href="https://github.com/AutoGPTQ/AutoGPTQ/issues/196">AutoGPTQ/AutoGPTQ#196</a>.
 Try increasing <code class="docutils literal notranslate"><span class="pre">percdamp</span></code> (percent of the average Hessian diagonal to use for dampening),
 or increasing <code class="docutils literal notranslate"><span class="pre">nsamples</span></code> (the number of calibration samples).</p>
 </section>
-<section id="issue-7">
-<h3>Issue 7:<a class="headerlink" href="#issue-7" title="Link to this heading"></a></h3>
+<section id="issue-6">
+<h3>Issue 6:<a class="headerlink" href="#issue-6" title="Link to this heading"></a></h3>
 <p>UnicodeEncodeError: ‘charmap’ codec can’t encode character ‘\u2191’ in position 195: character maps to <undefined>
 <strong>Solution:</strong></p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nb">set</span> <span class="n">PYTHONIOENCODING</span><span class="o">=</span><span class="n">UTF</span><span class="o">-</span><span class="mi">8</span> <span class="c1"># for windows</span>
@@ -144,18 +196,21 @@ or increasing <code class="docutils literal notranslate"><span class="pre">nsamp
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="get_started.html" class="btn btn-neutral float-left" title="Getting Started" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PyTorch.html" class="btn btn-neutral float-right" title="PyTorch" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc286a740> 
+   <jinja2.runtime.BlockReference object at 0x704e01e52a50> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

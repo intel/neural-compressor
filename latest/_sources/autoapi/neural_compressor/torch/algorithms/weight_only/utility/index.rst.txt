@@ -91,11 +91,11 @@ Module Contents
    :param return_int: Choose return fp32 or int8/uint8 data.
                       Defaults to False.
    :type return_int: bool, optional
-   :param full_range: Choose sym range whether use -2**(bits-1).
-                      For example: 4 bit
+   :param full_range: Choose sym range whether use -2**(bits-1). Defaults to False.
+                      For example, 4 bit::
+
                           scale = amax / 8 if full_range else amax / 7
                           If True, scale = -scale if abs(min)> abs(max) else scale
-                          Defaults to False.
    :type full_range: bool, optional
 
    :returns: qdq weight
@@ -302,7 +302,8 @@ Module Contents
 
    :param model: torch model.
    :param module_hook_config: required module name for input/output. Defaults to {}.
-                              For example:
+                              For example::
+
                                   module_hook_config = {
                                       'fc1': ['output'],
                                       'fc2': ['input', 'output']
@@ -317,7 +318,8 @@ Module Contents
    :returns:
 
              recorded input_values, output_values.
-                 for example:
+                 for example::
+
                      {'fc1':
                          {'input': [], 'output': []},
                      }

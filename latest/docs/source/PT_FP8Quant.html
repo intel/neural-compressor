@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Microscaling Quantization" href="PT_MXQuant.html" />
+    <link rel="prev" title="PyTorch AutoRound" href="PT_AutoRound.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,78 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">FP8 Quantization</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#introduction">Introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#support-matrix">Support Matrix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#supported-parameters">Supported Parameters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#get-started-with-fp8-quantization">Get Started with FP8 Quantization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#optimum-habana-llm-example">Optimum-habana LLM example</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#overview">Overview</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#installation">Installation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#check-neural-compressor-code">Check neural_compressor code</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fp8-kv-cache">FP8 KV cache</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#running-with-fp8">Running with FP8</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#profiling">Profiling</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fp8-accuracy">FP8 Accuracy</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#vllm-example">vLLM example</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id1">Overview</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id2">Installation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#run-fp8-calibration">Run FP8 calibration</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#start-vllm-server">Start vLLM server</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#start-client-to-test">Start client to test</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#run-benchmark">Run benchmark</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id3">FP8 KV cache</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,47 +154,46 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="fp8-quantization">
+  <section class="tex2jax_ignore mathjax_ignore" id="fp8-quantization">
 <h1>FP8 Quantization<a class="headerlink" href="#fp8-quantization" title="Link to this heading"></a></h1>
-<ol class="simple">
-<li><p><a class="reference external" href="#introduction">Introduction</a></p></li>
-<li><p><a class="reference external" href="#support-matrix">Support Matrix</a></p></li>
-<li><p><a class="reference external" href="#supported-parameters">Supported Parameters</a></p></li>
-<li><p><a class="reference external" href="#get-start-with-fp8-quantization">Get Start with FP8 Quantization</a></p></li>
-<li><p><a class="reference external" href="#optimum-habana-LLM-example">Optimum-habana LLM example</a></p></li>
-<li><p><a class="reference external" href="#VLLM-example">VLLM example</a></p></li>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#introduction">Introduction</a></p></li>
+<li><p><a class="reference internal" href="#support-matrix">Support Matrix</a></p></li>
+<li><p><a class="reference internal" href="#supported-parameters">Supported Parameters</a></p></li>
+<li><p><a class="reference internal" href="#get-started-with-fp8-quantization">Get Started with FP8 Quantization</a></p></li>
+<li><p><a class="reference internal" href="#optimum-habana-llm-example">Optimum-habana LLM example</a></p></li>
+<li><p><a class="reference internal" href="#vllm-example">vLLM example</a></p></li>
 </ol>
 <section id="introduction">
 <h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading"></a></h2>
 <p>Float point 8 (FP8) is a promising data type for low precision quantization which provides a data distribution that is completely different from INT8 and it’s shown as below.</p>
 <div align="center">
     <img src="./imgs/fp8_dtype.png" height="250"/>
-</div><p>Intel Gaudi2, also known as HPU, provides this data type capability for low precision quantization, which includes <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> and <code class="docutils literal notranslate"><span class="pre">E5M2</span></code>. For more information about these two data type, please refer to <a class="reference external" href="https://arxiv.org/abs/2209.05433">link</a>.</p>
+</div>
+<p>Intel Gaudi AI accelerators (Gaudi2 and Gaudi3), also known as HPU, provide this data type capability for low precision quantization, which includes <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> and <code class="docutils literal notranslate"><span class="pre">E5M2</span></code>. For more information about these two data types, please refer to <a class="reference external" href="https://arxiv.org/abs/2209.05433">link</a>.</p>
 <p>To harness FP8 capabilities — offering reduced memory usage and lower computational costs — Intel Neural Compressor provides general quantization APIs to generate FP8 models.</p>
 </section>
 <section id="support-matrix">
 <h2>Support Matrix<a class="headerlink" href="#support-matrix" title="Link to this heading"></a></h2>
-<table border="1" class="docutils">
+<table class="docutils align-default">
 <thead>
-<tr>
-<th style="text-align: left;">Hardware</th>
-<th style="text-align: left;">FP8 mode</th>
-<th style="text-align: left;">FP8 QDQ mode</th>
+<tr class="row-odd"><th class="head text-left"><p>Hardware</p></th>
+<th class="head text-left"><p>FP8 mode</p></th>
+<th class="head text-left"><p>FP8 QDQ mode</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td style="text-align: left;">HPU</td>
-<td style="text-align: left;">&#10004;</td>
-<td style="text-align: left;">&#10004;</td>
+<tr class="row-even"><td class="text-left"><p>HPU</p></td>
+<td class="text-left"><p>✔</p></td>
+<td class="text-left"><p>✔</p></td>
 </tr>
-<tr>
-<td style="text-align: left;">CPU</td>
-<td style="text-align: left;">&#10005;</td>
-<td style="text-align: left;">&#10004;</td>
+<tr class="row-odd"><td class="text-left"><p>CPU</p></td>
+<td class="text-left"><p>✕</p></td>
+<td class="text-left"><p>✔</p></td>
 </tr>
 </tbody>
-</table><p>For FP8 mode, tensors are all represented in FP8 format and kernels are replaced to FP8 version explicitly.</p>
+</table>
+<p>For FP8 mode, tensors are all represented in FP8 format and kernels are replaced to FP8 version explicitly.</p>
 <p>For FP8 QDQ mode, activations are still in high precision and quant/dequant pairs are inserted. Frameworks can compile and fuse operators of FP8 QDQ model based on their own capability.</p>
 <p>During runtime, Intel Neural Compressor will detect hardware automatically and the priority is HPU &gt; CPU.</p>
 </section>
@@ -143,7 +209,7 @@
   <tr>
     <td class="tg-0pky">fp8_config</td>
     <td class="tg-0pky">The target data type of FP8 quantization.</td>
-    <td class="tg-0pky">E4M3 (default) - As Fig. 2<br>E5M2 - As Fig. 1.</td>
+    <td class="tg-0pky">E4M3 (default)<br>E5M2</td>
   </tr>
   <tr>
     <td class="tg-0pky">hp_dtype</td>
@@ -153,7 +219,7 @@
   <tr>
     <td class="tg-0pky">observer</td>
     <td class="tg-0pky">The observer to measure the statistics.</td>
-    <td class="tg-0pky">maxabs (default), saves all tensors to files.</td>
+    <td class="tg-0pky">maxabs (default) - records the max absolute value of each tensor.<br>maxabs_per_channel - records the per-channel max absolute value.<br>save - saves all measured tensors to files.<br>shape - records tensor shapes only.</td>
   </tr>
   <tr>
     <td class="tg-0pky">allowlist</td>
@@ -167,7 +233,7 @@
   </tr>
   <tr>
     <td class="tg-0pky">mode</td>
-    <td class="tg-0pky">The mode, measure or quantize, to run HQT with.</td>
+    <td class="tg-0pky">The mode, measure or quantize, to run FP8 quantization with.</td>
     <td class="tg-0pky">MEASURE - Measure statistics of all modules and emit the results to dump_stats_path.<br>QUANTIZE - Quantize and run the model according to the provided measurements.<br>AUTO (default) - Select from [MEASURE, QUANTIZE] automatically.</td>
   </tr>
   <tr>
@@ -185,24 +251,48 @@
     <td class="tg-0pky">If this attribute is not defined, the default is OUTPUT. Since most models do not require measuring output tensors, you can exclude it to speed up the measurement process.</td>
     <td class="tg-0pky">NONE - All tensors are measured.<br>OUTPUT (default) - Excludes measurement of output tensors.</td>
   </tr>
-</tbody></table></section>
-<section id="get-start-with-fp8-quantization">
-<h2>Get Start with FP8 Quantization<a class="headerlink" href="#get-start-with-fp8-quantization" title="Link to this heading"></a></h2>
-<p><a class="reference external" href="https://github.com/intel/neural-compressor?tab=readme-ov-file#getting-started">Demo Usage</a><br /><a class="reference external" href="../../examples/pytorch/llm/others/fp8_gaudi">LLM example</a></p>
+</tbody></table>
+</section>
+<section id="get-started-with-fp8-quantization">
+<h2>Get Started with FP8 Quantization<a class="headerlink" href="#get-started-with-fp8-quantization" title="Link to this heading"></a></h2>
+<p>FP8 static quantization takes two steps: measure the tensor statistics with calibration data, then quantize the model based on the measurements.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">habana_frameworks.torch.core</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">htcore</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FP8Config</span><span class="p">,</span> <span class="n">convert</span><span class="p">,</span> <span class="n">finalize_calibration</span><span class="p">,</span> <span class="n">prepare</span>
+
+<span class="c1"># Step 1: measure</span>
+<span class="n">config</span> <span class="o">=</span> <span class="n">FP8Config</span><span class="o">.</span><span class="n">from_json_file</span><span class="p">(</span><span class="s2">"maxabs_measure.json"</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">prepare</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+<span class="n">run_fn</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>  <span class="c1"># run calibration data on HPU</span>
+<span class="n">finalize_calibration</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>  <span class="c1"># dump the measurements to `dump_stats_path`</span>
+
+<span class="c1"># Step 2: quantize (in a new process, with the original BF16 model)</span>
+<span class="n">config</span> <span class="o">=</span> <span class="n">FP8Config</span><span class="o">.</span><span class="n">from_json_file</span><span class="p">(</span><span class="s2">"maxabs_quant.json"</span><span class="p">)</span>
+<span class="n">htcore</span><span class="o">.</span><span class="n">hpu_initialize</span><span class="p">()</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">convert</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>See the <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/helloworld/fp8_example/README.md">FP8 hello world example</a> for the complete scripts and JSON configs, and the <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/others/fp8_gaudi">LLM example</a> for LLMs.</p>
 </section>
 <section id="optimum-habana-llm-example">
 <h2>Optimum-habana LLM example<a class="headerlink" href="#optimum-habana-llm-example" title="Link to this heading"></a></h2>
 <section id="overview">
 <h3>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h3>
-<p><a class="reference external" href="https://huggingface.co/docs/optimum">Optimum</a> is an extension of Transformers that provides a set of performance optimization tools to train and run models on targeted hardware with maximum efficiency.<br /><a class="reference external" href="https://github.com/huggingface/optimum-habana">Optimum-habana</a> is the interface between the Transformers, Diffusers libraries and Intel Gaudi AI Accelerators (HPU). It provides higher performance based on modified modeling files, and utilizes Intel Neural Compressor for FP8 quantization internally,  <a class="reference external" href="https://github.com/huggingface/optimum-habana/tree/main/examples/text-generation#running-with-fp8">running-with-fp8</a><br /><img alt="../../_images/optimum-habana.png" src="../../_images/optimum-habana.png" /></p>
+<p><a class="reference external" href="https://huggingface.co/docs/optimum">Optimum</a> is an extension of Transformers that provides a set of performance optimization tools to train and run models on targeted hardware with maximum efficiency.<br />
+<a class="reference external" href="https://github.com/huggingface/optimum-habana">Optimum-habana</a> is the interface between the Transformers, Diffusers libraries and Intel Gaudi AI Accelerators (HPU). It provides higher performance based on modified modeling files, and utilizes Intel Neural Compressor for FP8 quantization internally,  <a class="reference external" href="https://github.com/huggingface/optimum-habana/tree/main/examples/text-generation#running-with-fp8">running-with-fp8</a><br />
+<img alt="" src="../../_images/optimum-habana.png" /></p>
 </section>
 <section id="installation">
 <h3>Installation<a class="headerlink" href="#installation" title="Link to this heading"></a></h3>
-<p>Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana?tab=readme-ov-file#install-the-library-and-get-example-scripts">optimum-habana, install-the-library-and-get-example-scripts</a><br />Option to install from source,</p>
+<p>Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana?tab=readme-ov-file#install-the-library-and-get-example-scripts">optimum-habana, install-the-library-and-get-example-scripts</a></p>
+<blockquote>
+<div><p><strong>Note</strong>: optimum-habana has reached end of support. The final release is <code class="docutils literal notranslate"><span class="pre">v1.21.2</span></code>, validated with Intel Gaudi Software v1.24.</p>
+</div></blockquote>
+<p>Option to install from source,</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git clone https://github.com/huggingface/optimum-habana
-$ cd optimum-habana &amp;&amp; git checkout v1.14.0 (change the version)
+$ cd optimum-habana &amp;&amp; git checkout v1.21.2
 $ pip install -e .
-$ pip install git+https://github.com/HabanaAI/DeepSpeed.git@1.18.0
+$ pip install git+https://github.com/HabanaAI/DeepSpeed.git@1.23.0
 $ cd examples/text-generation
 $ pip install -r requirements.txt
 $ pip install -r requirements_lm_eval.txt  (Option)
@@ -235,14 +325,18 @@ $ pip install -r requirements_lm_eval.txt  (Option)
 <blockquote>
 <div><p>neural_compressor/torch/algorithms/fp8_quant/_quant_common/helper_modules.py</p>
 <blockquote>
-<div><p>PatchedKVCache() -&gt; update()<br />PatchedModuleFusedSDPA()</p>
+<div><p>PatchedKVCache() -&gt; update()<br />
+PatchedModuleFusedSDPA()</p>
 </div></blockquote>
 </div></blockquote>
 <p>Models list which support FP8 KV Cache,</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">microsoft</span><span class="o">/</span><span class="n">Phi</span><span class="o">-</span><span class="mi">3</span><span class="o">-</span><span class="n">mini</span><span class="o">-</span><span class="mi">4</span><span class="n">k</span><span class="o">-</span><span class="n">instruct</span>
 <span class="n">bigcode</span><span class="o">/</span><span class="n">starcoder2</span><span class="o">-</span><span class="mi">3</span><span class="n">b</span>
-<span class="n">Qwen</span><span class="o">/</span><span class="n">Qwen2</span><span class="mf">.5</span><span class="o">-</span><span class="mi">7</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span><span class="o">|</span>
+<span class="n">Qwen</span><span class="o">/</span><span class="n">Qwen2</span><span class="mf">.5</span><span class="o">-</span><span class="mi">7</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span>
+<span class="n">meta</span><span class="o">-</span><span class="n">llama</span><span class="o">/</span><span class="n">Llama</span><span class="o">-</span><span class="mf">3.1</span><span class="o">-</span><span class="mi">8</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span>
 <span class="n">meta</span><span class="o">-</span><span class="n">llama</span><span class="o">/</span><span class="n">Llama</span><span class="o">-</span><span class="mf">3.2</span><span class="o">-</span><span class="mi">3</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span>
+<span class="n">mistralai</span><span class="o">/</span><span class="n">Mistral</span><span class="o">-</span><span class="mi">7</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span><span class="o">-</span><span class="n">v0</span><span class="mf">.2</span>
+<span class="n">bigscience</span><span class="o">/</span><span class="n">bloom</span><span class="o">-</span><span class="mi">7</span><span class="n">b1</span>
 <span class="n">tiiuae</span><span class="o">/</span><span class="n">falcon</span><span class="o">-</span><span class="mi">7</span><span class="n">b</span><span class="o">-</span><span class="n">instruct</span>
 <span class="n">mistralai</span><span class="o">/</span><span class="n">Mixtral</span><span class="o">-</span><span class="mi">8</span><span class="n">x7B</span><span class="o">-</span><span class="n">Instruct</span><span class="o">-</span><span class="n">v0</span><span class="mf">.1</span>
 <span class="n">EleutherAI</span><span class="o">/</span><span class="n">gpt</span><span class="o">-</span><span class="n">j</span><span class="o">-</span><span class="mi">6</span><span class="n">b</span>
@@ -253,333 +347,263 @@ $ pip install -r requirements_lm_eval.txt  (Option)
 </section>
 <section id="running-with-fp8">
 <h3>Running with FP8<a class="headerlink" href="#running-with-fp8" title="Link to this heading"></a></h3>
-<p>Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana/tree/main/examples/text-generation#running-with-fp8">here</a>.<br />Change “–model_name_or_path” to be your model like someone in the above models list. “–use_kv_cache” is or not to enable FP8 KV cache.</p>
+<p>Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana/tree/main/examples/text-generation#running-with-fp8">here</a>.<br />
+Change “–model_name_or_path” to one of the models in the above list. “–use_kv_cache” enables the KV cache; with an FP8 quantization config (<code class="docutils literal notranslate"><span class="pre">QUANT_CONFIG</span></code>), the KV cache is quantized to FP8 as well.</p>
 </section>
 <section id="profiling">
 <h3>Profiling<a class="headerlink" href="#profiling" title="Link to this heading"></a></h3>
-<p>Add “–profiling_warmup_steps 5 –profiling_steps 2 –profiling_record_shapes” as args in the end of commandline of <code class="docutils literal notranslate"><span class="pre">run_generation.py</span></code>.<br />Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana/blob/c9e1c23620618e2f260c92c46dfeb163545ec5ba/optimum/habana/utils.py#L305">torch.profiler.ProfilerActivity.HPU</a>.</p>
+<p>Add “–profiling_warmup_steps 5 –profiling_steps 2 –profiling_record_shapes” as args in the end of commandline of <code class="docutils literal notranslate"><span class="pre">run_generation.py</span></code>.<br />
+Refer to <a class="reference external" href="https://github.com/huggingface/optimum-habana/blob/c9e1c23620618e2f260c92c46dfeb163545ec5ba/optimum/habana/utils.py#L305">torch.profiler.ProfilerActivity.HPU</a>.</p>
 </section>
 <section id="fp8-accuracy">
 <h3>FP8 Accuracy<a class="headerlink" href="#fp8-accuracy" title="Link to this heading"></a></h3>
-<p>“lm_eval.tasks”, “lm_eval.evaluator”, “lm_eval” are installed from the above requirements_lm_eval.txt. The tasks can be set and the default is [”hellaswag”, “lambada_openai”, “piqa”, “winogrande”], <a class="reference external" href="https://github.com/EleutherAI/lm-evaluation-harness/">more info</a></p>
-<table border="1" class="docutils">
+<p>“lm_eval.tasks”, “lm_eval.evaluator”, “lm_eval” are installed from the above requirements_lm_eval.txt. The tasks can be set and the default is [“hellaswag”, “lambada_openai”, “piqa”, “winogrande”], <a class="reference external" href="https://github.com/EleutherAI/lm-evaluation-harness/">more info</a></p>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>Llama-3.1-8B-Instruct</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Llama-3.1-8B-Instruct</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.7299</td>
-<td>0.7359</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.7299</p></td>
+<td><p>0.7359</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.5892</td>
-<td>0.5911</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.5892</p></td>
+<td><p>0.5911</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.7965</td>
-<td>0.7998</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.7965</p></td>
+<td><p>0.7998</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.7474</td>
-<td>0.7372</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.7474</p></td>
+<td><p>0.7372</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.6599</td>
-<td>0.6829</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.6599</p></td>
+<td><p>0.6829</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>Phi-3-mini-4k-instruct</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Phi-3-mini-4k-instruct</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.6420</td>
-<td>0.6552</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.6420</p></td>
+<td><p>0.6552</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.5866</td>
-<td>0.5902</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.5866</p></td>
+<td><p>0.5902</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.8041</td>
-<td>0.8014</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.8041</p></td>
+<td><p>0.8014</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.7324</td>
-<td>0.7348</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.7324</p></td>
+<td><p>0.7348</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.7035</td>
-<td>0.7055</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.7035</p></td>
+<td><p>0.7055</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>Mistral-7B-Instruct-v0.2</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Mistral-7B-Instruct-v0.2</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.7126</td>
-<td>0.7165</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.7126</p></td>
+<td><p>0.7165</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.6556</td>
-<td>0.6609</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.6556</p></td>
+<td><p>0.6609</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.8014</td>
-<td>0.8025</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.8014</p></td>
+<td><p>0.8025</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.7253</td>
-<td>0.7388</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.7253</p></td>
+<td><p>0.7388</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.5833</td>
-<td>0.5919</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.5833</p></td>
+<td><p>0.5919</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>Mistral-Nemo-Instruct-2407</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Mistral-Nemo-Instruct-2407</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.7568</td>
-<td>0.7596</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.7568</p></td>
+<td><p>0.7596</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.6273</td>
-<td>0.6325</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.6273</p></td>
+<td><p>0.6325</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.8150</td>
-<td>0.8085</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.8150</p></td>
+<td><p>0.8085</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.7419</td>
-<td>0.7482</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.7419</p></td>
+<td><p>0.7482</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.6684</td>
-<td>0.6840</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.6684</p></td>
+<td><p>0.6840</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>bigscience/bloom-7b1</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">bigscience/bloom-7b1</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.5599</td>
-<td>0.5731</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.5599</p></td>
+<td><p>0.5731</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.4632</td>
-<td>0.4639</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.4632</p></td>
+<td><p>0.4639</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.7301</td>
-<td>0.7242</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.7301</p></td>
+<td><p>0.7242</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.6314</td>
-<td>0.6393</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.6314</p></td>
+<td><p>0.6393</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.2563</td>
-<td>0.2572</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.2563</p></td>
+<td><p>0.2572</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>Mixtral-8x7B-Instruct-v0.1</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Mixtral-8x7B-Instruct-v0.1</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.7805</td>
-<td>0.7778</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.7805</p></td>
+<td><p>0.7778</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.6733</td>
-<td>0.6764</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.6733</p></td>
+<td><p>0.6764</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.8324</td>
-<td>0.8351</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.8324</p></td>
+<td><p>0.8351</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.7680</td>
-<td>0.7672</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.7680</p></td>
+<td><p>0.7672</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.7031</td>
-<td>0.7026</td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.7031</p></td>
+<td><p>0.7026</p></td>
 </tr>
 </tbody>
-</table><table border="1" class="docutils">
+</table>
+<table class="docutils align-default">
 <thead>
-<tr>
-<th><code>EleutherAI/gpt-j-6b</code></th>
-<th>fp8 w/ fp8 KVCache</th>
-<th>bf16 w/ bf16 KVCache</th>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">EleutherAI/gpt-j-6b</span></code></p></th>
+<th class="head"><p>fp8 w/ fp8 KVCache</p></th>
+<th class="head"><p>bf16 w/ bf16 KVCache</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>lambada_openai</td>
-<td>0.6769</td>
-<td>0.6781</td>
+<tr class="row-even"><td><p>lambada_openai</p></td>
+<td><p>0.6769</p></td>
+<td><p>0.6781</p></td>
 </tr>
-<tr>
-<td>hellaswag</td>
-<td>0.4928</td>
-<td>0.4958</td>
+<tr class="row-odd"><td><p>hellaswag</p></td>
+<td><p>0.4928</p></td>
+<td><p>0.4958</p></td>
 </tr>
-<tr>
-<td>piqa</td>
-<td>0.7557</td>
-<td>0.7541</td>
+<tr class="row-even"><td><p>piqa</p></td>
+<td><p>0.7557</p></td>
+<td><p>0.7541</p></td>
 </tr>
-<tr>
-<td>winogrande</td>
-<td>0.6409</td>
-<td>0.6425</td>
+<tr class="row-odd"><td><p>winogrande</p></td>
+<td><p>0.6409</p></td>
+<td><p>0.6425</p></td>
 </tr>
-<tr>
-<td>mmlu</td>
-<td>0.2524</td>
-<td>0.2606</td>
-</tr>
-<tr>
-<td>&gt; Notes: For gpt-j model, if <code>--use_kv_cache</code> is set to enable KVCache quantization, <code>--reuse_cache</code> should also be set.</td>
-<td></td>
-<td></td>
+<tr class="row-even"><td><p>mmlu</p></td>
+<td><p>0.2524</p></td>
+<td><p>0.2606</p></td>
 </tr>
 </tbody>
-</table></section>
+</table>
+<blockquote>
+<div><p>Notes: For gpt-j model, if <code class="docutils literal notranslate"><span class="pre">--use_kv_cache</span></code> is set to enable KVCache quantization, <code class="docutils literal notranslate"><span class="pre">--reuse_cache</span></code> should also be set.</p>
+</div></blockquote>
+</section>
 </section>
 <section id="vllm-example">
-<h2>VLLM example<a class="headerlink" href="#vllm-example" title="Link to this heading"></a></h2>
+<h2>vLLM example<a class="headerlink" href="#vllm-example" title="Link to this heading"></a></h2>
 <section id="id1">
 <h3>Overview<a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
-<p><img alt="../../_images/vllm_gaudi.png" src="../../_images/vllm_gaudi.png" /></p>
+<p>vLLM runs on Intel Gaudi through the <a class="reference external" href="https://github.com/vllm-project/vllm-gaudi">vLLM Hardware Plugin for Intel Gaudi (vllm-gaudi)</a>, which uses Intel Neural Compressor for FP8 inference.</p>
 </section>
 <section id="id2">
 <h3>Installation<a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
-<p>Refer to <a class="reference external" href="https://github.com/HabanaAI/vllm-fork">Habana vllm-fork</a> to install.<br />Option to install <code class="docutils literal notranslate"><span class="pre">vllm-hpu-extension</span></code>, <code class="docutils literal notranslate"><span class="pre">neural_compressor</span></code> and <code class="docutils literal notranslate"><span class="pre">vllm</span></code> from the source,</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git clone https://github.com/HabanaAI/vllm-fork.git
-$ cd vllm-fork
-$ pip install -r requirements-hpu.txt
-$ python setup.py develop --user
-
-## Check
-$ pip list |grep vllm
-vllm                              0.6.3.dev1122+g2f43ebf5.d20241121.gaudi118 /home/fengding/vllm-fork
-vllm-hpu-extension                0.1
-
-## Validation
-$ VLLM_SKIP_WARMUP=true python3 examples/offline_inference.py
-......
-Prompt: 'Hello, my name is', Generated text: ' Kelly and I have a job to do.\nI need someone to come over'
-Prompt: 'The president of the United States is', Generated text: ' facing a sharp criticism of his handling of the coronavirus pandemic, including'
-Prompt: 'The capital of France is', Generated text: ' the capital of the Socialist Party of France (SPF), with its state-'
-Prompt: 'The future of AI is', Generated text: " in what's coming, not what's coming.\nI don't know what"
+<p>Install vLLM and the vllm-gaudi plugin by following the <a class="reference external" href="https://github.com/vllm-project/vllm-gaudi/blob/main/docs/getting_started/installation.md">vllm-gaudi installation guide</a>. Then install the calibration dependencies from the plugin project directory:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install -r calibration/requirements.txt
 </pre></div>
 </div>
 </section>
 <section id="run-fp8-calibration">
 <h3>Run FP8 calibration<a class="headerlink" href="#run-fp8-calibration" title="Link to this heading"></a></h3>
-<p>Refer to <a class="reference external" href="https://github.com/HabanaAI/vllm-hpu-extension/tree/main/calibration">vllm-hpu-extension-&gt;calibration</a></p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git clone https://github.com/HabanaAI/vllm-hpu-extension
-$ cd vllm-hpu-extension/calibration
-
-# For Llama-3.1.8B-Instruct
-$ ./calibrate_model.sh -m meta-llama/Llama-3.1-8B-Instruct -d /home/fengding/processed-data.pkl -o ./output_llama3.1.8b.Instruct -b 128 -t 1 -l 128
-    ## Generate scale factors in ./output_llama3.1.8b.Instruct
+<p>Calibrate the model with the <code class="docutils literal notranslate"><span class="pre">vllm-gaudi-calibrate</span></code> command, which runs the measure and quantize phases and prints the serve command at the end. Refer to <a class="reference external" href="https://github.com/vllm-project/vllm-gaudi/tree/main/calibration">vllm-gaudi calibration</a> for more options.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ vllm-gaudi-calibrate run meta-llama/Llama-3.1-8B-Instruct -o ./fp8_output
 </pre></div>
 </div>
 </section>
 <section id="start-vllm-server">
-<h3>Start vllm server<a class="headerlink" href="#start-vllm-server" title="Link to this heading"></a></h3>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ cd vllm-fork/
-
-$ PT_HPU_ENABLE_LAZY_COLLECTIVES=true \
-PT_HPU_WEIGHT_SHARING=0 \
-VLLM_CONTIGUOUS_PA=true \
-VLLM_SKIP_WARMUP=true \
-QUANT_CONFIG=output_llama3.1.8b.Instruct/maxabs_quant_g2.json \
-python3 -m vllm.entrypoints.openai.api_server \
---model meta-llama/Llama-3.1-8B-Instruct \
+<h3>Start vLLM server<a class="headerlink" href="#start-vllm-server" title="Link to this heading"></a></h3>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ QUANT_CONFIG=&lt;output_dir&gt;/llama-3.1-8b-instruct/maxabs_quant_g3.json \
+vllm serve meta-llama/Llama-3.1-8B-Instruct \
 --port 8080 \
---gpu-memory-utilization 0.9 \
---tensor-parallel-size 1 \
---disable-log-requests \
---block-size 128 \
 --quantization inc \
 --kv-cache-dtype fp8_inc \
---device hpu \
---weights-load-device cpu \
---dtype bfloat16 \
---num_scheduler_steps 16 2&gt;&amp;1 &gt; vllm_serving.log &amp;
+--tensor-parallel-size 1 &gt; vllm_serving.log 2&gt;&amp;1 &amp;
 </pre></div>
 </div>
-<p>Refer to <a class="reference external" href="https://github.com/HabanaAI/vllm-fork/blob/habana_main/README_GAUDI.html">vllm-fork-&gt;README_GAUDI.html</a> for more details.</p>
+<p><code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;</span></code> is the absolute path of the calibration output directory; use the exact <code class="docutils literal notranslate"><span class="pre">QUANT_CONFIG</span></code> path printed by <code class="docutils literal notranslate"><span class="pre">vllm-gaudi-calibrate</span></code>. Refer to <a class="reference external" href="https://github.com/vllm-project/vllm-gaudi/blob/main/docs/configuration/quantization/inc.md">vllm-gaudi INC quantization</a> for more details.</p>
 </section>
 <section id="start-client-to-test">
 <h3>Start client to test<a class="headerlink" href="#start-client-to-test" title="Link to this heading"></a></h3>
@@ -589,30 +613,21 @@ python3 -m vllm.entrypoints.openai.api_server \
 </section>
 <section id="run-benchmark">
 <h3>Run benchmark<a class="headerlink" href="#run-benchmark" title="Link to this heading"></a></h3>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">benchmarks</span><span class="o">/</span><span class="n">benchmark_serving</span><span class="o">.</span><span class="n">py</span> \
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">vllm</span> <span class="n">bench</span> <span class="n">serve</span> \
 <span class="o">--</span><span class="n">backend</span> <span class="n">vllm</span> \
-<span class="o">--</span><span class="n">model</span> <span class="n">meta</span><span class="o">-</span><span class="n">llama</span><span class="o">/</span><span class="n">Llama</span><span class="o">-</span><span class="mf">3.1</span><span class="o">-</span><span class="mi">8</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span>  \
-<span class="o">--</span><span class="n">dataset</span><span class="o">-</span><span class="n">name</span> <span class="n">sonnet</span> \
-<span class="o">--</span><span class="n">dataset</span><span class="o">-</span><span class="n">path</span> <span class="n">benchmarks</span><span class="o">/</span><span class="n">sonnet</span><span class="o">.</span><span class="n">txt</span> \
+<span class="o">--</span><span class="n">model</span> <span class="n">meta</span><span class="o">-</span><span class="n">llama</span><span class="o">/</span><span class="n">Llama</span><span class="o">-</span><span class="mf">3.1</span><span class="o">-</span><span class="mi">8</span><span class="n">B</span><span class="o">-</span><span class="n">Instruct</span> \
+<span class="o">--</span><span class="n">dataset</span><span class="o">-</span><span class="n">name</span> <span class="n">random</span> \
+<span class="o">--</span><span class="n">random</span><span class="o">-</span><span class="nb">input</span><span class="o">-</span><span class="nb">len</span> <span class="mi">128</span> \
+<span class="o">--</span><span class="n">random</span><span class="o">-</span><span class="n">output</span><span class="o">-</span><span class="nb">len</span> <span class="mi">128</span> \
 <span class="o">--</span><span class="n">request</span><span class="o">-</span><span class="n">rate</span> <span class="mi">128</span> \
 <span class="o">--</span><span class="n">num</span><span class="o">-</span><span class="n">prompts</span> <span class="mi">128</span> \
-<span class="o">--</span><span class="n">port</span> <span class="mi">8080</span> \
-<span class="o">--</span><span class="n">sonnet</span><span class="o">-</span><span class="nb">input</span><span class="o">-</span><span class="nb">len</span> <span class="mi">128</span> \
-<span class="o">--</span><span class="n">sonnet</span><span class="o">-</span><span class="n">output</span><span class="o">-</span><span class="nb">len</span> <span class="mi">128</span> \
-<span class="o">--</span><span class="n">sonnet</span><span class="o">-</span><span class="n">prefix</span><span class="o">-</span><span class="nb">len</span> <span class="mi">100</span>
+<span class="o">--</span><span class="n">port</span> <span class="mi">8080</span>
 </pre></div>
 </div>
 </section>
 <section id="id3">
 <h3>FP8 KV cache<a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
-<p>Code trace</p>
-<blockquote>
-<div><p>vllm-fork/vllm/attention/backends/hpu_attn.py</p>
-<blockquote>
-<div><p>from vllm_hpu_extension.utils import Matmul, Softmax, VLLMKVCache
-HPUAttentionImpl() -&gt; self.k_cache() / self.v_cache()</p>
-</div></blockquote>
-</div></blockquote>
+<p>With <code class="docutils literal notranslate"><span class="pre">--kv-cache-dtype</span> <span class="pre">fp8_inc</span></code>, the vLLM KV cache module is patched by Intel Neural Compressor:</p>
 <blockquote>
 <div><p>neural_compressor/torch/algorithms/fp8_quant/_quant_common/helper_modules.py</p>
 <blockquote>
@@ -620,9 +635,9 @@ HPUAttentionImpl() -&gt; self.k_cache() / self.v_cache()</p>
 </div></blockquote>
 </div></blockquote>
 <blockquote>
-<div><p>neural_compressor/torch/algorithms/fp8_quant/common.py</p>
+<div><p>neural_compressor/torch/algorithms/fp8_quant/_core/patching_common.py</p>
 <blockquote>
-<div><p>“VLLMKVCache”: ModuleInfo(”kv_cache”, PatchedVLLMKVCache)</p>
+<div><p>“VLLMKVCache”: ModuleInfo(“kv_cache”, PatchedVLLMKVCache, supports_dynamic_quantization=True)</p>
 </div></blockquote>
 </div></blockquote>
 </section>
@@ -632,18 +647,21 @@ HPUAttentionImpl() -&gt; self.k_cache() / self.v_cache()</p>
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="PT_AutoRound.html" class="btn btn-neutral float-left" title="PyTorch AutoRound" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PT_MXQuant.html" class="btn btn-neutral float-right" title="Microscaling Quantization" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2f3e660> 
+   <jinja2.runtime.BlockReference object at 0x704e02605160> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

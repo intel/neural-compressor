@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Quantization on Client" href="client_quant.html" />
+    <link rel="prev" title="NVFP4 Quantization" href="PT_NVFP4Quant.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,100 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch Quantization-Aware Training (QAT)</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#contents">Contents</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#qat-workflow-and-benefits">QAT Workflow and Benefits</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#high-level-workflow">High-Level Workflow</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#why-qat">Why QAT?</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#quick-start">Quick Start</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#setup-environment">1. Setup Environment</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#baseline-fine-tuning-bf16">2. Baseline Fine-Tuning (BF16)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#qat-fine-tuning">3. QAT Fine-Tuning</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#example-qat-with-mxfp4">Example: QAT with MXFP4</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#evaluation-and-deployment">4. Evaluation and Deployment</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#core-components">Core Components</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#prepare-qat-and-module-replacement">1. <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> and Module Replacement</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#quantlinear">2. <code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tensorquantizer">3. <code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#qat-specific-trainer-qattrainer">4. QAT-Specific Trainer (<code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code>)</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#configuration-and-key-parameters">Configuration and Key Parameters</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#command-line-arguments-from-main-py">Command-Line Arguments (from <code class="docutils literal notranslate"><span class="pre">main.py</span></code>)</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export">Unified Fake-Quant QAT, Distillation (KD), QAD, and <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> Export</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#supported-quantization-formats-triton-qdq-kernels">Supported Quantization Formats &amp; Triton QDQ Kernels</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#composable-python-apis">Composable Python APIs</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#mixed-precision-qat-fakequantconfig-prepare-qat-qattrainer">1. Mixed-Precision QAT (<code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> + <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> + <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code>)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#standalone-knowledge-distillation-kdtrainer">2. Standalone Knowledge Distillation (<code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code>)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#quantization-aware-distillation-qadtrainer-peft-quantloralinear">3. Quantization-Aware Distillation (<code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code> &amp; PEFT <code class="docutils literal notranslate"><span class="pre">QuantLoraLinear</span></code>)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#real-packed-compressed-tensors-export-for-vllm">4. Real Packed <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> Export for vLLM</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#best-practices-and-troubleshooting">Best Practices and Troubleshooting</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#recommended-workflow">Recommended Workflow</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#memory-performance-issues">Memory / Performance Issues</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#accuracy-issues">Accuracy Issues</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,21 +176,21 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="pytorch-quantization-aware-training-qat">
+  <section class="tex2jax_ignore mathjax_ignore" id="pytorch-quantization-aware-training-qat">
 <h1>PyTorch Quantization-Aware Training (QAT)<a class="headerlink" href="#pytorch-quantization-aware-training-qat" title="Link to this heading"></a></h1>
 <p>This document describes how to use Quantization-Aware Training (QAT) in Intel Neural Compressor (INC) to achieve high-accuracy, hardware-friendly quantization for large language models (LLMs). QAT explicitly simulates quantization during training, significantly narrowing the accuracy gap compared to pure Post-Training Quantization (PTQ), especially under aggressive compression (e.g., 4-bit).</p>
 <hr class="docutils" />
 <section id="contents">
 <h2>Contents<a class="headerlink" href="#contents" title="Link to this heading"></a></h2>
-<ol class="simple">
-<li><p><a class="reference external" href="#overview">Overview</a></p></li>
-<li><p><a class="reference external" href="#qat-workflow-and-benefits">QAT Workflow and Benefits</a></p></li>
-<li><p><a class="reference external" href="#quick-start">Quick Start</a></p></li>
-<li><p><a class="reference external" href="#core-components">Core Components</a></p></li>
-<li><p><a class="reference external" href="#configuration-and-key-parameters">Configuration and Key Parameters</a></p></li>
-<li><p><a class="reference external" href="#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export">Unified Fake-Quant QAT, Distillation (KD), QAD, and <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> Export</a></p></li>
-<li><p><a class="reference external" href="#best-practices-and-troubleshooting">Best Practices and Troubleshooting</a></p></li>
-<li><p><a class="reference external" href="#references">References</a></p></li>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#overview">Overview</a></p></li>
+<li><p><a class="reference internal" href="#qat-workflow-and-benefits">QAT Workflow and Benefits</a></p></li>
+<li><p><a class="reference internal" href="#quick-start">Quick Start</a></p></li>
+<li><p><a class="reference internal" href="#core-components">Core Components</a></p></li>
+<li><p><a class="reference internal" href="#configuration-and-key-parameters">Configuration and Key Parameters</a></p></li>
+<li><p><a class="reference internal" href="#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export">Unified Fake-Quant QAT, Distillation (KD), QAD, and <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> Export</a></p></li>
+<li><p><a class="reference internal" href="#best-practices-and-troubleshooting">Best Practices and Troubleshooting</a></p></li>
+<li><p><a class="reference internal" href="#references">References</a></p></li>
 </ol>
 </section>
 <hr class="docutils" />
@@ -122,7 +211,7 @@
 <section id="high-level-workflow">
 <h3>High-Level Workflow<a class="headerlink" href="#high-level-workflow" title="Link to this heading"></a></h3>
 <p>A typical QAT pipeline consists of the following stages:</p>
-<ol class="simple">
+<ol class="arabic simple">
 <li><p><strong>Train or Fine-Tune a Baseline Model</strong></p>
 <ul class="simple">
 <li><p>Train or fine-tune the model in FP32/BF16 to obtain a strong baseline.</p></li>
@@ -147,7 +236,7 @@
 <section id="why-qat">
 <h3>Why QAT?<a class="headerlink" href="#why-qat" title="Link to this heading"></a></h3>
 <p>Compared with PTQ, QAT offers:</p>
-<ol class="simple">
+<ol class="arabic simple">
 <li><p><strong>Higher Accuracy Under Aggressive Compression</strong></p>
 <ul class="simple">
 <li><p>QAT significantly reduces accuracy degradation for low-bit formats (e.g., MXFP4).</p></li>
@@ -174,7 +263,7 @@
 <hr class="docutils" />
 <section id="quick-start">
 <h2>Quick Start<a class="headerlink" href="#quick-start" title="Link to this heading"></a></h2>
-<p>This section walks through an end-to-end <a class="reference external" href="/examples/pytorch/llm/others/qat">example</a>.</p>
+<p>This section walks through an end-to-end <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/others/qat">example</a>.</p>
 <section id="setup-environment">
 <h3>1. Setup Environment<a class="headerlink" href="#setup-environment" title="Link to this heading"></a></h3>
 <p>From the <code class="docutils literal notranslate"><span class="pre">qat</span></code> directory:</p>
@@ -315,116 +404,21 @@
 <p>This section describes the key building blocks used by QAT under the hood.</p>
 <section id="prepare-qat-and-module-replacement">
 <h3>1. <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> and Module Replacement<a class="headerlink" href="#prepare-qat-and-module-replacement" title="Link to this heading"></a></h3>
-<p>The QAT preparation uses utility functions in <code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/qat/quant_utils.py</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">replace_with_quant_linear</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">quant_cfg</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Recursively replace modules with quantized modules."""</span>
-    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">named_children</span><span class="p">():</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">):</span>
-            <span class="k">if</span> <span class="s2">"lm_head"</span> <span class="ow">in</span> <span class="n">name</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="c1"># Replace on the parent</span>
-            <span class="n">quantized</span> <span class="o">=</span> <span class="n">convert</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">quant_cfg</span><span class="p">,</span> <span class="n">QuantLinear</span><span class="p">)</span>
-            <span class="nb">setattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">quantized</span><span class="p">)</span>
-        <span class="n">replace_with_quant_linear</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="n">quant_cfg</span><span class="o">=</span><span class="n">quant_cfg</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">model</span>
-</pre></div>
-</div>
-<ul class="simple">
-<li><p>All <code class="docutils literal notranslate"><span class="pre">nn.Linear</span></code> layers (except <code class="docutils literal notranslate"><span class="pre">lm_head</span></code> by default) are recursively replaced with <code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code>.</p></li>
-<li><p>The quantization configuration (<code class="docutils literal notranslate"><span class="pre">quant_cfg</span></code>) is retrieved from AutoRound schemes (<code class="docutils literal notranslate"><span class="pre">preset_name_to_scheme</span></code>).</p></li>
-</ul>
+<p><code class="docutils literal notranslate"><span class="pre">prepare_qat(model,</span> <span class="pre">FakeQuantConfig(...))</span></code> matches modules against the config rules and swaps every supported module
+(e.g. <code class="docutils literal notranslate"><span class="pre">nn.Linear</span></code>) for its fake-quant counterpart in place. The conversion logic lives in
+<code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/fake_quant/conversion.py</span></code> (<code class="docutils literal notranslate"><span class="pre">convert_to_quantized_model</span></code>, <code class="docutils literal notranslate"><span class="pre">replace_quant_modules</span></code>).</p>
 </section>
 <section id="quantlinear">
 <h3>2. <code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code><a class="headerlink" href="#quantlinear" title="Link to this heading"></a></h3>
-<p>Defined in <code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/qat/quant_linear.py</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">QuantLinear</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Quantized version of nn.Linear."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">input</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">):</span>
-        <span class="n">qw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">weight_quantizer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">weight</span><span class="p">)</span>
-        <span class="n">qi</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">input_quantizer</span><span class="p">(</span><span class="nb">input</span><span class="p">)</span>
-        <span class="n">out</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">linear</span><span class="p">(</span><span class="n">qi</span><span class="p">,</span> <span class="n">qw</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bias</span><span class="p">)</span>
-        <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">output_quantizer</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">out</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">quant_cfg</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">weight_quantizer</span> <span class="o">=</span> <span class="n">TensorQuantizer</span><span class="p">(</span>
-            <span class="n">data_type</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">data_type</span><span class="p">,</span>
-            <span class="n">block_size</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">group_size</span><span class="p">,</span>
-            <span class="n">bits</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">bits</span><span class="p">,</span>
-            <span class="n">sym</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">sym</span><span class="p">,</span>
-            <span class="n">if_quant</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="n">learn_exponent</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">input_quantizer</span> <span class="o">=</span> <span class="n">TensorQuantizer</span><span class="p">(</span>
-            <span class="n">data_type</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_data_type</span><span class="p">,</span>
-            <span class="n">block_size</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_group_size</span><span class="p">,</span>
-            <span class="n">bits</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_bits</span><span class="p">,</span>
-            <span class="n">sym</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_sym</span><span class="p">,</span>
-            <span class="n">if_quant</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="n">learn_exponent</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">output_quantizer</span> <span class="o">=</span> <span class="n">TensorQuantizer</span><span class="p">(</span>
-            <span class="n">data_type</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_data_type</span><span class="p">,</span>
-            <span class="n">block_size</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_group_size</span><span class="p">,</span>
-            <span class="n">bits</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_bits</span><span class="p">,</span>
-            <span class="n">sym</span><span class="o">=</span><span class="n">quant_cfg</span><span class="o">.</span><span class="n">act_sym</span><span class="p">,</span>
-            <span class="n">if_quant</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="c1"># Disable output quantization for now</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">output_quantizer</span><span class="o">.</span><span class="n">disable</span><span class="p">()</span>
-</pre></div>
-</div>
-<p>Key points:</p>
-<ul class="simple">
-<li><p><strong>Weight quantizer</strong>: usually MXFP4 or MXFP8 with block-wise scaling.</p></li>
-<li><p><strong>Input quantizer</strong>: activation quantization; configurable via AutoRound scheme.</p></li>
-<li><p><strong>Output quantizer</strong>: currently disabled (acts as a pure passthrough). This can be extended later if full activation quantization is needed.</p></li>
-</ul>
+<p>Defined in <code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/fake_quant/quant_linear.py</span></code>. It is a drop-in <code class="docutils literal notranslate"><span class="pre">nn.Linear</span></code> subclass that
+shares the original <code class="docutils literal notranslate"><span class="pre">weight</span></code>/<code class="docutils literal notranslate"><span class="pre">bias</span></code> parameters and holds <code class="docutils literal notranslate"><span class="pre">weight_quantizer</span></code>, <code class="docutils literal notranslate"><span class="pre">input_quantizer</span></code> and <code class="docutils literal notranslate"><span class="pre">output_quantizer</span></code>
+(<code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code>) slots configured from the matched <code class="docutils literal notranslate"><span class="pre">ModuleQuantConfig</span></code>.</p>
 </section>
 <section id="tensorquantizer">
 <h3>3. <code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code><a class="headerlink" href="#tensorquantizer" title="Link to this heading"></a></h3>
-<p>Defined in <code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/qat/tensor_quantizer.py</span></code>, this module encapsulates the fake-quant logic:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">TensorQuantizer</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span>
-        <span class="n">data_type</span><span class="o">=</span><span class="s2">"mx_fp8"</span><span class="p">,</span>
-        <span class="n">bits</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>
-        <span class="n">block_size</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
-        <span class="n">sym</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="n">if_quant</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="n">learn_exponent</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-        <span class="n">amax</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-        <span class="n">scale_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-        <span class="n">device</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="p">):</span>
-        <span class="o">...</span>
-        <span class="k">assert</span> <span class="n">get_quant_func</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"The quantization function is imported from AutoRound, please install it."</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">quant_func</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_type</span> <span class="o">=</span> <span class="n">get_quant_func</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">data_type</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_bits</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">sym</span><span class="p">)</span>
-        <span class="o">...</span>
-</pre></div>
-</div>
-<p>In the forward pass:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inputs</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">):</span>
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_disabled</span> <span class="ow">or</span> <span class="p">(</span><span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_if_quant</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_input_dtype</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">dtype</span>
-        <span class="k">return</span> <span class="n">inputs</span>
-
-    <span class="n">x</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">contiguous</span><span class="p">()</span>
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">fake_quant</span><span class="p">:</span>
-        <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fake_quantize</span><span class="p">(</span><span class="n">x</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_real_quantize</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">q</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">inputs</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
-</pre></div>
-</div>
-<ul class="simple">
-<li><p>Uses AutoRound’s <code class="docutils literal notranslate"><span class="pre">get_quant_func</span></code> to obtain the proper quantizer for <code class="docutils literal notranslate"><span class="pre">mx_fp4</span></code>, <code class="docutils literal notranslate"><span class="pre">mx_fp8</span></code>, etc.</p></li>
-<li><p>Supports block-wise exponent sharing (<code class="docutils literal notranslate"><span class="pre">block_size</span></code>) and optional saving of scales.</p></li>
-<li><p>For MX formats, <code class="docutils literal notranslate"><span class="pre">weight_pack</span></code> can pack weights and E8M0 scales to efficient storage formats.</p></li>
-</ul>
+<p>Defined in <code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/fake_quant/tensor_quantizer.py</span></code>. Each instance applies fake
+quantize-dequantize for one tensor slot according to its <code class="docutils literal notranslate"><span class="pre">QuantizerConfig</span></code> (format, dynamic/static <code class="docutils literal notranslate"><span class="pre">amax</span></code>, observer,
+backend) and uses a straight-through estimator in the backward pass.</p>
 </section>
 <section id="qat-specific-trainer-qattrainer">
 <h3>4. QAT-Specific Trainer (<code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code>)<a class="headerlink" href="#qat-specific-trainer-qattrainer" title="Link to this heading"></a></h3>
@@ -453,7 +447,7 @@
 <h2>Configuration and Key Parameters<a class="headerlink" href="#configuration-and-key-parameters" title="Link to this heading"></a></h2>
 <section id="command-line-arguments-from-main-py">
 <h3>Command-Line Arguments (from <code class="docutils literal notranslate"><span class="pre">main.py</span></code>)<a class="headerlink" href="#command-line-arguments-from-main-py" title="Link to this heading"></a></h3>
-<ol class="simple">
+<ol class="arabic simple">
 <li><p><strong>ModelArguments</strong></p></li>
 </ol>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@dataclass</span>
@@ -461,7 +455,7 @@
     <span class="n">model_name_or_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"meta-llama/Llama-3.1-8B"</span><span class="p">)</span>
 </pre></div>
 </div>
-<ol class="simple">
+<ol class="arabic simple" start="2">
 <li><p><strong>TrainingArguments</strong> (extends <code class="docutils literal notranslate"><span class="pre">transformers.TrainingArguments</span></code>)</p></li>
 </ol>
 <p>Key fields:</p>
@@ -470,7 +464,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">dataloader_drop_last</span></code>: whether to drop the last batch (useful for distributed training).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bf16</span></code>: enable BF16 for training.</p></li>
 </ul>
-<ol class="simple">
+<ol class="arabic simple" start="3">
 <li><p><strong>DataArguments</strong></p></li>
 </ol>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@dataclass</span>
@@ -484,26 +478,6 @@
 </pre></div>
 </div>
 </section>
-<section id="autoround-quantization-schemes">
-<h3>AutoRound Quantization Schemes<a class="headerlink" href="#autoround-quantization-schemes" title="Link to this heading"></a></h3>
-<p>The mapping from scheme names to quantization configs is handled by AutoRound:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">auto_round.schemes</span><span class="w"> </span><span class="kn">import</span> <span class="n">preset_name_to_scheme</span>
-
-<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">preset_name_to_scheme</span><span class="p">(</span><span class="n">scheme</span><span class="p">)</span>
-</pre></div>
-</div>
-<p>This <code class="docutils literal notranslate"><span class="pre">quant_cfg</span></code> is then used to initialize <code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code> instances inside <code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code>.</p>
-</section>
-<section id="detecting-quantization-format">
-<h3>Detecting Quantization Format<a class="headerlink" href="#detecting-quantization-format" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">get_quantization_format</span></code> inspects layers to determine the applied MX format:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">if</span> <span class="n">weight_quantizer</span><span class="o">.</span><span class="n">num_bits</span> <span class="o">==</span> <span class="mi">8</span> <span class="ow">and</span> <span class="n">weight_quantizer</span><span class="o">.</span><span class="n">data_type</span> <span class="o">==</span> <span class="s2">"mx_fp8"</span><span class="p">:</span>
-    <span class="k">return</span> <span class="s2">"MXFP8"</span>
-<span class="k">if</span> <span class="n">weight_quantizer</span><span class="o">.</span><span class="n">num_bits</span> <span class="o">==</span> <span class="mi">4</span> <span class="ow">and</span> <span class="n">weight_quantizer</span><span class="o">.</span><span class="n">data_type</span> <span class="o">==</span> <span class="s2">"mx_fp4"</span><span class="p">:</span>
-    <span class="k">return</span> <span class="s2">"MXFP4"</span>
-</pre></div>
-</div>
-</section>
 </section>
 <hr class="docutils" />
 <section id="unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export">
@@ -512,48 +486,43 @@
 <section id="supported-quantization-formats-triton-qdq-kernels">
 <h3>Supported Quantization Formats &amp; Triton QDQ Kernels<a class="headerlink" href="#supported-quantization-formats-triton-qdq-kernels" title="Link to this heading"></a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> (<code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.quantization</span></code>) supports mixed per-layer / regex-targeted schemes across 5 native formats:</p>
-<table border="1" class="docutils">
+<table class="docutils align-default">
 <thead>
-<tr>
-<th>Format</th>
-<th>Block Size</th>
-<th>Scale Representation</th>
-<th>Dynamic / Static</th>
+<tr class="row-odd"><th class="head"><p>Format</p></th>
+<th class="head"><p>Block Size</p></th>
+<th class="head"><p>Scale Representation</p></th>
+<th class="head"><p>Dynamic / Static</p></th>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>mxfp4</code></td>
-<td>32</td>
-<td><code>E8M0</code> power-of-two (<code>ceil(log2(max / 6.0))</code>)</td>
-<td>Dynamic</td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mxfp4</span></code></p></td>
+<td><p>32</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">E8M0</span></code> power-of-two (<code class="docutils literal notranslate"><span class="pre">ceil(log2(max</span> <span class="pre">/</span> <span class="pre">6.0))</span></code>)</p></td>
+<td><p>Dynamic</p></td>
 </tr>
-<tr>
-<td><code>mxfp8</code></td>
-<td>32</td>
-<td><code>E8M0</code> power-of-two (<code>ceil(log2(max / 448.0))</code>)</td>
-<td>Dynamic</td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mxfp8</span></code></p></td>
+<td><p>32</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">E8M0</span></code> power-of-two (<code class="docutils literal notranslate"><span class="pre">ceil(log2(max</span> <span class="pre">/</span> <span class="pre">448.0))</span></code>)</p></td>
+<td><p>Dynamic</p></td>
 </tr>
-<tr>
-<td><code>nvfp4</code></td>
-<td>16</td>
-<td>Two-level FP8 <code>E4M3</code> block scale + global FP32 <code>amax</code></td>
-<td>Dynamic block (+ optional static global <code>amax</code>)</td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nvfp4</span></code></p></td>
+<td><p>16</p></td>
+<td><p>Two-level FP8 <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> block scale + global FP32 <code class="docutils literal notranslate"><span class="pre">amax</span></code></p></td>
+<td><p>Dynamic block (+ optional static global <code class="docutils literal notranslate"><span class="pre">amax</span></code>)</p></td>
 </tr>
-<tr>
-<td><code>fp8_e4m3</code></td>
-<td>Per-tensor</td>
-<td>FP32 <code>amax / 448.0</code></td>
-<td>Static (<code>amax</code>) or Dynamic</td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code></p></td>
+<td><p>Per-tensor</p></td>
+<td><p>FP32 <code class="docutils literal notranslate"><span class="pre">amax</span> <span class="pre">/</span> <span class="pre">448.0</span></code></p></td>
+<td><p>Static (<code class="docutils literal notranslate"><span class="pre">amax</span></code>) or Dynamic</p></td>
 </tr>
-<tr>
-<td><code>bf16</code></td>
-<td>—</td>
-<td>No-op passthrough</td>
-<td>Explicit layer exemption</td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bf16</span></code></p></td>
+<td><p>—</p></td>
+<td><p>No-op passthrough</p></td>
+<td><p>Explicit layer exemption</p></td>
 </tr>
 </tbody>
-</table><p>On GPU, <code class="docutils literal notranslate"><span class="pre">backend=&quot;auto&quot;</span></code> dispatches to fused single-pass Triton QDQ kernels (<code class="docutils literal notranslate"><span class="pre">MXFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">MXFP8</span></code>, <code class="docutils literal notranslate"><span class="pre">NVFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code>) with <strong>0-ULP bitwise parity</strong> against reference PyTorch/CUDA implementations and <strong>0 B</strong> temporary workspace.</p>
+</table>
+<p>On GPU, <code class="docutils literal notranslate"><span class="pre">backend=&quot;auto&quot;</span></code> dispatches to fused single-pass Triton QDQ kernels (<code class="docutils literal notranslate"><span class="pre">MXFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">MXFP8</span></code>, <code class="docutils literal notranslate"><span class="pre">NVFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code>) with <strong>0-ULP bitwise parity</strong> against reference PyTorch/CUDA implementations and <strong>0 B</strong> temporary workspace.</p>
 </section>
 <section id="composable-python-apis">
 <h3>Composable Python APIs<a class="headerlink" href="#composable-python-apis" title="Link to this heading"></a></h3>
@@ -595,11 +564,11 @@
 </section>
 <section id="standalone-knowledge-distillation-kdtrainer">
 <h4>2. Standalone Knowledge Distillation (<code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code>)<a class="headerlink" href="#standalone-knowledge-distillation-kdtrainer" title="Link to this heading"></a></h4>
-<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.distillation</span></code> provides <code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code> with chunked <code class="docutils literal notranslate"><span class="pre">lm_head</span></code> evaluation (<code class="docutils literal notranslate"><span class="pre">logits_chunk_size</span></code>), forward/reverse Top-$k$ or full-vocab KL (<code class="docutils literal notranslate"><span class="pre">TopKLogitsKLLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">LogitsKLLoss</span></code>), automatic FSDP2 teacher layer sharding (<code class="docutils literal notranslate"><span class="pre">teacher_placement=&quot;shard&quot;</span></code>), and zero-VRAM <code class="docutils literal notranslate"><span class="pre">teacher_model=&quot;self&quot;</span></code> for LoRA self-distillation.</p>
+<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.distillation</span></code> provides <code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code> with chunked <code class="docutils literal notranslate"><span class="pre">lm_head</span></code> evaluation (<code class="docutils literal notranslate"><span class="pre">logits_chunk_size</span></code>), forward/reverse Top-<span class="math notranslate nohighlight">\(k\)</span> or full-vocab KL (<code class="docutils literal notranslate"><span class="pre">TopKLogitsKLLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">LogitsKLLoss</span></code>), automatic FSDP2 teacher layer sharding (<code class="docutils literal notranslate"><span class="pre">teacher_placement=&quot;shard&quot;</span></code>), and zero-VRAM <code class="docutils literal notranslate"><span class="pre">teacher_model=&quot;self&quot;</span></code> for LoRA self-distillation.</p>
 </section>
 <section id="quantization-aware-distillation-qadtrainer-peft-quantloralinear">
 <h4>3. Quantization-Aware Distillation (<code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code> &amp; PEFT <code class="docutils literal notranslate"><span class="pre">QuantLoraLinear</span></code>)<a class="headerlink" href="#quantization-aware-distillation-qadtrainer-peft-quantloralinear" title="Link to this heading"></a></h4>
-<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.qad</span></code> composes <code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code> and <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code> via cooperative multiple inheritance, plus <code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code> for PEFT LoRA integration (<code class="docutils literal notranslate"><span class="pre">lora_merge_before_quant=True</span></code> $\implies y = Q_w(W + s \cdot BA),Q_a(x)$):</p>
+<p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.qad</span></code> composes <code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code> and <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code> via cooperative multiple inheritance, plus <code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code> for PEFT LoRA integration (<code class="docutils literal notranslate"><span class="pre">lora_merge_before_quant=True</span></code> <span class="math notranslate nohighlight">\(\implies y = Q_w(W + s \cdot BA)\,Q_a(x)\)</span>):</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="n">QADTrainer</span><span class="p">,</span> <span class="n">QADTrainingArguments</span><span class="p">,</span> <span class="n">prepare_qad_model</span>
 
 <span class="n">student</span> <span class="o">=</span> <span class="n">prepare_qad_model</span><span class="p">(</span>
@@ -648,7 +617,7 @@
 <span class="p">)</span>
 </pre></div>
 </div>
-<p>See the complete end-to-end 27B recipes and launch scripts in <a class="reference external" href="/examples/pytorch/llm/qwen/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/qwen/qad</span></code></a>.</p>
+<p>See the complete end-to-end 27B recipes and launch scripts in <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/qwen/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/qwen/qad</span></code></a>.</p>
 </section>
 </section>
 </section>
@@ -657,8 +626,9 @@
 <h2>Best Practices and Troubleshooting<a class="headerlink" href="#best-practices-and-troubleshooting" title="Link to this heading"></a></h2>
 <section id="recommended-workflow">
 <h3>Recommended Workflow<a class="headerlink" href="#recommended-workflow" title="Link to this heading"></a></h3>
-<ol class="simple">
-<li><p><strong>Start from a good FP32/BF16 baseline.</strong><br />Poor baselines are harder to recover with QAT.</p></li>
+<ol class="arabic simple">
+<li><p><strong>Start from a good FP32/BF16 baseline.</strong><br />
+Poor baselines are harder to recover with QAT.</p></li>
 <li><p><strong>Optionally pre-quantize with AutoRound.</strong></p>
 <ul class="simple">
 <li><p>Use PTQ to get an initial quantized model (especially for MXFP4).</p></li>
@@ -722,9 +692,12 @@
 <section id="references">
 <h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>Intel Neural Compressor (INC)</strong><br /><a class="reference external" href="https://github.com/intel/neural-compressor">intel/neural-compressor</a></p></li>
-<li><p><strong>AutoRound</strong><br /><a class="reference external" href="https://github.com/intel/auto-round">intel/auto-round</a></p></li>
-<li><p><strong>QAT LLM Example</strong><br /><a class="reference external" href="/examples/pytorch/llm/others/qat">qat example directory</a></p></li>
+<li><p><strong>Intel Neural Compressor (INC)</strong><br />
+<a class="reference external" href="https://github.com/intel/neural-compressor">intel/neural-compressor</a></p></li>
+<li><p><strong>AutoRound</strong><br />
+<a class="reference external" href="https://github.com/intel/auto-round">intel/auto-round</a></p></li>
+<li><p><strong>QAT LLM Example</strong><br />
+<a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/others/qat">qat example directory</a></p></li>
 </ul>
 </section>
 </section>
@@ -732,18 +705,21 @@
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="PT_NVFP4Quant.html" class="btn btn-neutral float-left" title="NVFP4 Quantization" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="client_quant.html" class="btn btn-neutral float-right" title="Quantization on Client" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2e54bb0> 
+   <jinja2.runtime.BlockReference object at 0x704e02577150> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 

@@ -46,22 +46,22 @@ Module Contents
 
    Note: will deprecate this class in the future.
 
-   .. rubric:: Examples
+   Example::
 
-   def eval_acc(model):
-       ...
+       def eval_acc(model):
+           ...
 
-   def eval_perf(model):
-       ...
+       def eval_perf(model):
+           ...
 
-   # Usage
-   user_eval_fns1 = eval_acc
-   user_eval_fns2 = {"eval_fn": eval_acc}
-   user_eval_fns3 = {"eval_fn": eval_acc, "weight": 1.0, "name": "accuracy"}
-   user_eval_fns4 = [
-       {"eval_fn": eval_acc, "weight": 0.5},
-       {"eval_fn": eval_perf, "weight": 0.5, "name": "accuracy"},
-       ]
+       # Usage
+       user_eval_fns1 = eval_acc
+       user_eval_fns2 = {"eval_fn": eval_acc}
+       user_eval_fns3 = {"eval_fn": eval_acc, "weight": 1.0, "name": "accuracy"}
+       user_eval_fns4 = [
+           {"eval_fn": eval_acc, "weight": 0.5},
+           {"eval_fn": eval_perf, "weight": 0.5, "name": "accuracy"},
+           ]
 
 
 .. py:class:: ConfigSet(config_list: List[neural_compressor.common.base_config.BaseConfig])
@@ -102,27 +102,27 @@ Module Contents
 
    Config for auto tuning pipeline.
 
-   .. rubric:: Examples
+   Example::
 
-   from neural_compressor.torch.quantization import TuningConfig
-   tune_config = TuningConfig(
-       config_set=[config1, config2, ...],
-       max_trials=3,
-       tolerable_loss=0.01)
+       from neural_compressor.torch.quantization import TuningConfig
+
+       tune_config = TuningConfig(
+           config_set=[config1, config2, ...],
+           max_trials=3,
+           tolerable_loss=0.01)
 
    The tuning process stops when either of the following conditions is met:
-       1) The number of trials reaches the maximum trials.
-       2) The metric loss is within the tolerable loss.
 
-   For condition 2), we calculate the metric loss as follows:
+   1) The number of trials reaches the maximum trials.
+   2) The metric loss is within the tolerable loss.
+
+   For condition 2), we calculate the metric loss as follows::
+
        relative_loss = (fp32_baseline - eval_result_of_q_model) / fp32_baseline
-       If relative_loss <= tolerable_loss, we stop the tuning process.
-       For example:
-           tolerable_loss = 0.01
-           fp32_baseline = 100
-           eval_result_of_q_model = 99
-           relative_loss = (100 - 99) / 100 = 0.01
-           The metric loss is within the tolerable loss, so the tuning process is stopped.
+       # If relative_loss <= tolerable_loss, we stop the tuning process. For example:
+       # tolerable_loss = 0.01, fp32_baseline = 100, eval_result_of_q_model = 99
+       # relative_loss = (100 - 99) / 100 = 0.01, the metric loss is within the tolerable loss,
+       # so the tuning process is stopped.
 
 
 .. py:class:: TuningMonitor(tuning_config: TuningConfig)

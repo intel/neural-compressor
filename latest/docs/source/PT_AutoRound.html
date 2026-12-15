@@ -28,7 +28,9 @@
 </script>
 
     <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" /> 
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="FP8 Quantization" href="PT_FP8Quant.html" />
+    <link rel="prev" title="PyTorch Weight Only Quantization" href="PT_WeightOnlyQuant.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -54,13 +56,62 @@
   </form>
 </div>
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch AutoRound</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#supported-features">Supported Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting Started</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#basic-usage">Basic Usage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fp8-kv-cache-and-fp8-attention-support">FP8 KV Cache and FP8 Attention support</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#reference">Reference</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
 <li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
 <li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
 <li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
-<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">Repo</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
 </ul>
 
         </div>
@@ -87,19 +138,19 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="pytorch-autoround">
+  <section class="tex2jax_ignore mathjax_ignore" id="pytorch-autoround">
 <h1>PyTorch AutoRound<a class="headerlink" href="#pytorch-autoround" title="Link to this heading"></a></h1>
 <section id="overview">
 <h2>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h2>
-<p>AutoRound is an advanced model quantization algorithm integrated into Neural Compressor for low-bit LLM. As a key algorithm component of INC, AutoRound enables efficient quantization across a wide range of models and features while consistently achieving superior accuracy. While requiring additional tuning time, it provides a robust foundation for INC’s comprehensive quantization capabilities.</p>
+<p>AutoRound[3] is an advanced model quantization algorithm integrated into Neural Compressor for low-bit LLM. As a key algorithm component of INC, AutoRound enables efficient quantization across a wide range of models and features while consistently achieving superior accuracy. While requiring additional tuning time, it provides a robust foundation for INC’s comprehensive quantization capabilities.</p>
 </section>
 <section id="supported-features">
 <h2>Supported Features<a class="headerlink" href="#supported-features" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>Weight-Only Quantization (WoQ)</strong> - Quantize model weights while keeping activations in full precision. See <a class="reference external" href="./PT_WeightOnlyQuant.html">Weight-Only Quantization</a> for details.</p></li>
-<li><p><strong>Microscaling (MX) Quantization</strong> - Neural Compressor seamlessly applies the MX data type to post-training quantization, offering meticulously crafted recipes to empower users to quantize LLMs without sacrificing accuracy. Refer to <a class="reference external" href="./PT_MXQuant.html">MX Quantization</a>.</p></li>
-<li><p><strong>NVFP4 Quantization</strong> - NVFP4 is a specialized 4-bit floating-point format (FP4) developed by NVIDIA for deep learning workloads. See <a class="reference external" href="./PT_NVFP4Quant.html">NVFP4 Quantization</a>.</p></li>
-<li><p><strong>Quantization-Aware Training (QAT)</strong> - Fine-tune models during quantization to achieve better accuracy. See <a class="reference external" href="./PT_QAT.html">Quantization-Aware Training</a> for details.</p></li>
+<li><p><strong>Weight-Only Quantization (WoQ)</strong> - Quantize model weights while keeping activations in full precision[1]. See <a class="reference internal" href="PT_WeightOnlyQuant.html"><span class="std std-doc">Weight-Only Quantization</span></a> for details.</p></li>
+<li><p><strong>Microscaling (MX) Quantization</strong> - Neural Compressor seamlessly applies the MX data type to post-training quantization, offering meticulously crafted recipes to empower users to quantize LLMs without sacrificing accuracy. Refer to <a class="reference internal" href="PT_MXQuant.html"><span class="std std-doc">MX Quantization</span></a>.</p></li>
+<li><p><strong>NVFP4 Quantization</strong> - NVFP4 is a specialized 4-bit floating-point format (FP4) developed by NVIDIA for deep learning workloads[2]. See <a class="reference internal" href="PT_NVFP4Quant.html"><span class="std std-doc">NVFP4 Quantization</span></a>.</p></li>
+<li><p><strong>Quantization-Aware Training (QAT)</strong> - Fine-tune models during quantization to achieve better accuracy. See <a class="reference internal" href="PT_QAT.html"><span class="std std-doc">Quantization-Aware Training</span></a> for details.</p></li>
 <li><p><strong>FP8 KV Cache and Attention Static Quantization (Experimental)</strong> - The support for the FP8 data type enhances inference performance by quantizing key-value cache and attention computations to FP8 precision.</p></li>
 </ul>
 </section>
@@ -112,10 +163,9 @@
 <span class="n">quant_config</span> <span class="o">=</span> <span class="n">AutoRoundConfig</span><span class="p">(</span><span class="n">tokenizer</span><span class="o">=</span><span class="n">tokenizer</span><span class="p">)</span>  <span class="c1"># tokenizer used for calibration</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">prepare</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">quant_config</span><span class="p">)</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">convert</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
-
-<span class="c1"># For more detailed usage, please refer to the [Supported Features] documentation.</span>
 </pre></div>
 </div>
+<p>For more detailed usage, please refer to the documents listed in <a class="reference internal" href="#supported-features">Supported Features</a>.</p>
 </section>
 <section id="fp8-kv-cache-and-fp8-attention-support">
 <h3>FP8 KV Cache and FP8 Attention support<a class="headerlink" href="#fp8-kv-cache-and-fp8-attention-support" title="Link to this heading"></a></h3>
@@ -134,7 +184,6 @@
     <span class="n">tokenizer</span><span class="o">=</span><span class="n">tokenizer</span><span class="p">,</span>
     <span class="n">scheme</span><span class="o">=</span><span class="s2">"MXFP4"</span><span class="p">,</span>  <span class="c1"># MXFP4, MXFP8, NVFP4</span>
     <span class="n">iters</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>  <span class="c1"># rtn mode</span>
-    <span class="n">seqlen</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
     <span class="n">static_kv_dtype</span><span class="o">=</span><span class="s2">"fp8"</span><span class="p">,</span>  <span class="c1"># None, fp8, float16</span>
     <span class="n">static_attention_dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># None, fp8</span>
     <span class="n">export_format</span><span class="o">=</span><span class="s2">"auto_round"</span><span class="p">,</span>
@@ -150,7 +199,7 @@
 <section id="reference">
 <h2>Reference<a class="headerlink" href="#reference" title="Link to this heading"></a></h2>
 <p>[1]. Cheng, Wenhua, et al. “Optimize Weight Rounding via Signed Gradient Descent for the Quantization of LLMs” arXiv preprint arXiv:2309.05516 (2023).</p>
-<p>[2]: NVIDIA, Introducing NVFP4 for efficient and accurate low-precision inference,NVIDIA Developer Blog, Jun. 2025. [Online]. Available: https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/</p>
+<p>[2]. NVIDIA, Introducing NVFP4 for efficient and accurate low-precision inference, NVIDIA Developer Blog, Jun. 2025. [Online]. Available: https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/</p>
 <p>[3]. Intel AutoRound, https://github.com/intel/auto-round</p>
 </section>
 </section>
@@ -158,18 +207,21 @@
 
            </div>
           </div>
-          <footer>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="PT_WeightOnlyQuant.html" class="btn btn-neutral float-left" title="PyTorch Weight Only Quantization" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="PT_FP8Quant.html" class="btn btn-neutral float-right" title="FP8 Quantization" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
 
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2022, Intel® Neural Compressor, Intel.</p>
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
     <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
     provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   <jinja2.runtime.BlockReference object at 0x7f1dc2eaa890> 
+   <jinja2.runtime.BlockReference object at 0x704e02740280> 
   <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
 
 
