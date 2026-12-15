@@ -259,6 +259,116 @@ if _TRITON_AVAILABLE:
         out = _fmul_rn_noftz(q_fp8, safe_scale).to(x_raw.dtype)
         tl.store(out_ptr + offs, out, mask=mask)
 
+    @triton.jit
+    def _fused_lora_mxfp4_qdq_kernel(
+        w_ptr,
+        a_ptr,
+        b_ptr,
+        out_ptr,
+        out_features,
+        in_features,
+        rank,
+        scaling,
+        BLOCK_O: tl.constexpr,
+        BLOCK_R: tl.constexpr,
+        IS_MXFP8: tl.constexpr,
+    ):
+        """Fuse ``W_eff = W + ((scaling * B) @ A).to(W.dtype)`` + block-32 MXFP4/MXFP8 QDQ in registers."""
+        pid_o = tl.program_id(0).to(tl.int64)
+        pid_ib = tl.program_id(1).to(tl.int64)
+
+        offs_o = pid_o * BLOCK_O + tl.arange(0, BLOCK_O).to(tl.int64)
+        offs_i = pid_ib * 32 + tl.arange(0, 32).to(tl.int64)
+
+        mask_o = offs_o < out_features
+        mask_i = offs_i < in_features
+        mask_w = mask_o[:, None] & mask_i[None, :]
+
+        w_offs = offs_o[:, None] * in_features + offs_i[None, :]
+        w_raw = tl.load(w_ptr + w_offs, mask=mask_w, other=0.0)
+
+        delta_f32 = tl.zeros((BLOCK_O, 32), dtype=tl.float32)
+        for r0 in range(0, rank, BLOCK_R):
+            offs_r = r0 + tl.arange(0, BLOCK_R).to(tl.int64)
+            mask_r = offs_r < rank
+            b_offs = offs_o[:, None] * rank + offs_r[None, :]
+            a_offs = offs_r[:, None] * in_features + offs_i[None, :]
+            b_raw = tl.load(b_ptr + b_offs, mask=mask_o[:, None] & mask_r[None, :], other=0.0)
+            a_raw = tl.load(a_ptr + a_offs, mask=mask_r[:, None] & mask_i[None, :], other=0.0)
+            b_scaled = (b_raw.to(tl.float32) * scaling).to(b_raw.dtype)
+            if b_raw.dtype == tl.float32 or a_raw.dtype == tl.float32:
+                delta_f32 += tl.dot(b_scaled.to(tl.float32), a_raw.to(tl.float32), input_precision="ieee")
+            else:
+                delta_f32 += tl.dot(b_scaled, a_raw.to(b_scaled.dtype))
+
+        w_eff = (w_raw + delta_f32.to(w_raw.dtype)).to(tl.float32)
+
+        amax = tl.max(tl.abs(w_eff), axis=1, keep_dims=True)
+        if IS_MXFP8:
+            scale = _e8m0_scale_from_amax(amax, _INV_E4M3_MAX_F32)
+            scaled = tl.minimum(tl.maximum(_fdiv_rn_noftz(w_eff, scale), -448.0), 448.0)
+            q_val = scaled.to(tl.float8e4nv).to(tl.float32)
+        else:
+            scale = _e8m0_scale_from_amax(amax, _INV_E2M1_MAX_F32)
+            q_val = _e2m1_round_even_f32(_fdiv_rn_noftz(w_eff, scale))
+        out = _fmul_rn_noftz(q_val, scale).to(w_raw.dtype)
+        tl.store(out_ptr + w_offs, out, mask=mask_w)
+
+    @triton.jit
+    def _fused_lora_fp8_static_qdq_kernel(
+        w_ptr,
+        a_ptr,
+        b_ptr,
+        amax_ptr,
+        out_ptr,
+        out_features,
+        in_features,
+        rank,
+        scaling,
+        BLOCK_O: tl.constexpr,
+        BLOCK_I: tl.constexpr,
+        BLOCK_R: tl.constexpr,
+    ):
+        """Fuse ``W_eff = W + ((scaling * B) @ A).to(W.dtype)`` + static per-tensor FP8 QDQ in registers."""
+        pid_o = tl.program_id(0).to(tl.int64)
+        pid_i = tl.program_id(1).to(tl.int64)
+
+        offs_o = pid_o * BLOCK_O + tl.arange(0, BLOCK_O).to(tl.int64)
+        offs_i = pid_i * BLOCK_I + tl.arange(0, BLOCK_I).to(tl.int64)
+
+        mask_o = offs_o < out_features
+        mask_i = offs_i < in_features
+        mask_w = mask_o[:, None] & mask_i[None, :]
+
+        amax_f32 = tl.load(amax_ptr).to(tl.float32)
+        safe_amax = tl.where(amax_f32 <= 5.960464477539063e-08, 1.0, amax_f32)
+        qscale = _fdiv_rn_noftz(448.0, safe_amax)
+        inv_scale = _fdiv_rn_noftz(1.0, qscale)
+
+        w_offs = offs_o[:, None] * in_features + offs_i[None, :]
+        w_raw = tl.load(w_ptr + w_offs, mask=mask_w, other=0.0)
+
+        delta_f32 = tl.zeros((BLOCK_O, BLOCK_I), dtype=tl.float32)
+        for r0 in range(0, rank, BLOCK_R):
+            offs_r = r0 + tl.arange(0, BLOCK_R).to(tl.int64)
+            mask_r = offs_r < rank
+            b_offs = offs_o[:, None] * rank + offs_r[None, :]
+            a_offs = offs_r[:, None] * in_features + offs_i[None, :]
+            b_raw = tl.load(b_ptr + b_offs, mask=mask_o[:, None] & mask_r[None, :], other=0.0)
+            a_raw = tl.load(a_ptr + a_offs, mask=mask_r[:, None] & mask_i[None, :], other=0.0)
+            b_scaled = (b_raw.to(tl.float32) * scaling).to(b_raw.dtype)
+            if b_raw.dtype == tl.float32 or a_raw.dtype == tl.float32:
+                delta_f32 += tl.dot(b_scaled.to(tl.float32), a_raw.to(tl.float32), input_precision="ieee")
+            else:
+                delta_f32 += tl.dot(b_scaled, a_raw.to(b_scaled.dtype))
+
+        w_eff = (w_raw + delta_f32.to(w_raw.dtype)).to(tl.float32)
+
+        scaled = tl.minimum(tl.maximum(_fmul_rn_noftz(w_eff, qscale), -448.0), 448.0)
+        q_fp8 = scaled.to(tl.float8e4nv).to(tl.float32)
+        out = _fmul_rn_noftz(q_fp8, inv_scale).to(w_raw.dtype)
+        tl.store(out_ptr + w_offs, out, mask=mask_w)
+
 
 def triton_dynamic_qdq(
     x: torch.Tensor,
@@ -372,10 +482,12 @@ def triton_fp8_static_amax_qdq(
         return x.clone()
 
     x_contig = x if x.is_contiguous() else x.contiguous()
-    amax_dev: Optional[torch.Tensor] = amax if amax.device == x_contig.device else amax.to(device=x_contig.device)
-    assert amax_dev is not None
-    if not amax_dev.is_contiguous():
-        amax_dev = amax_dev.contiguous()
+    raw_amax = amax.full_tensor() if hasattr(amax, "full_tensor") else amax
+    amax_dev = (
+        raw_amax
+        if (raw_amax.device == x_contig.device and raw_amax.dtype == torch.float32 and raw_amax.is_contiguous())
+        else raw_amax.to(device=x_contig.device, dtype=torch.float32).contiguous()
+    )
     out = torch.empty_like(x_contig)
 
     block_elems = 1024
@@ -392,8 +504,109 @@ def triton_fp8_static_amax_qdq(
     return out
 
 
+def can_triton_fuse_lora_qdq(
+    w_base: torch.Tensor,
+    lora_a: torch.Tensor,
+    lora_b: torch.Tensor,
+    fmt: QuantFormat,
+    *,
+    dynamic: bool,
+    amax: Optional[torch.Tensor] = None,
+) -> bool:
+    """Return True if ``(w_base, lora_a, lora_b)`` can run through fused Triton LoRA+QDQ."""
+    if (
+        not _TRITON_AVAILABLE
+        or torch.compiler.is_compiling()
+        or w_base.device.type != "cuda"
+        or w_base.dtype not in _SUPPORTED_TRITON_DTYPES
+        or w_base.ndim != 2
+        or lora_a.ndim != 2
+        or lora_b.ndim != 2
+        or hasattr(w_base, "full_tensor")
+        or hasattr(lora_a, "full_tensor")
+        or hasattr(lora_b, "full_tensor")
+    ):
+        return False
+    out_features, in_features = w_base.shape
+    rank = lora_a.shape[0]
+    if rank <= 0 or lora_a.shape[1] != in_features or lora_b.shape != (out_features, rank):
+        return False
+    if dynamic and fmt.name in ("mxfp4", "mxfp8"):
+        return in_features > 0 and in_features % 32 == 0
+    if not dynamic and fmt.name == "fp8_e4m3" and amax is not None:
+        return out_features > 0 and in_features > 0
+    return False
+
+
+def triton_fused_lora_qdq(
+    w_base: torch.Tensor,
+    lora_a: torch.Tensor,
+    lora_b: torch.Tensor,
+    scaling: float,
+    fmt: QuantFormat,
+    *,
+    dynamic: bool = True,
+    amax: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Fuse ``QDQ(w_base + ((scaling * lora_b) @ lora_a).to(w_base.dtype))`` without materializing ``w_eff``."""
+    out_features, in_features = w_base.shape
+    rank = lora_a.shape[0]
+    w_c = w_base if w_base.is_contiguous() else w_base.contiguous()
+    a_c = lora_a if lora_a.is_contiguous() else lora_a.contiguous()
+    b_c = lora_b if lora_b.is_contiguous() else lora_b.contiguous()
+    out = torch.empty_like(w_c)
+
+    next_pow2_r = 1 << (max(rank - 1, 0).bit_length())
+    block_r = max(16, min(64, next_pow2_r))
+    block_o = 32
+
+    with torch.cuda.device(w_c.device):
+        if dynamic and fmt.name in ("mxfp4", "mxfp8"):
+            grid = (triton.cdiv(out_features, block_o), in_features // 32)
+            _fused_lora_mxfp4_qdq_kernel[grid](
+                w_c,
+                a_c,
+                b_c,
+                out,
+                out_features,
+                in_features,
+                rank,
+                float(scaling),
+                BLOCK_O=block_o,
+                BLOCK_R=block_r,
+                IS_MXFP8=(fmt.name == "mxfp8"),
+                num_warps=4,
+            )
+        elif not dynamic and fmt.name == "fp8_e4m3" and amax is not None:
+            amax_dev = amax if amax.device == w_c.device else amax.to(device=w_c.device)
+            if not amax_dev.is_contiguous():
+                amax_dev = amax_dev.contiguous()
+            block_i = 64
+            grid = (triton.cdiv(out_features, block_o), triton.cdiv(in_features, block_i))
+            _fused_lora_fp8_static_qdq_kernel[grid](
+                w_c,
+                a_c,
+                b_c,
+                amax_dev,
+                out,
+                out_features,
+                in_features,
+                rank,
+                float(scaling),
+                BLOCK_O=block_o,
+                BLOCK_I=block_i,
+                BLOCK_R=block_r,
+                num_warps=4,
+            )
+        else:
+            raise ValueError(f"Unsupported format/scheme for triton_fused_lora_qdq: {fmt.name!r} (dynamic={dynamic})")
+    return out
+
+
 __all__ = [
+    "can_triton_fuse_lora_qdq",
     "is_triton_qdq_available",
     "triton_dynamic_qdq",
     "triton_fp8_static_amax_qdq",
+    "triton_fused_lora_qdq",
 ]

@@ -24,6 +24,7 @@ import torch.nn.functional as F
 
 from ..config import ModuleQuantConfig
 from ..conversion import register_quant_module
+from ..functional import can_triton_fuse_lora_qdq, ste_fused_lora_qdq
 from ..quant_linear import QuantLinear
 from ..tensor_quantizer import TensorQuantizer
 
@@ -91,6 +92,7 @@ class QuantLoraLinear(LoraLinear):
         config: Optional[ModuleQuantConfig] = None,
         *,
         quant_order: QuantOrder = "lora_then_quant",
+        fused_lora_qdq: bool = True,
     ) -> "QuantLoraLinear":
         """Convert an existing ``peft.tuners.lora.Linear`` into :class:`QuantLoraLinear`."""
         _require_peft()
@@ -132,6 +134,7 @@ class QuantLoraLinear(LoraLinear):
         qlora._non_persistent_buffers_set = set(mod._non_persistent_buffers_set)
         qlora.base_layer = base_linear
         qlora.quant_order = quant_order
+        qlora.fused_lora_qdq = fused_lora_qdq
 
         if config is not None:
             qlora.quant_config = config
@@ -149,8 +152,7 @@ class QuantLoraLinear(LoraLinear):
         param_device = base_linear.weight.device
         if param_device.type != "meta":
             for q_mod in (qlora.weight_quantizer, qlora.input_quantizer, qlora.output_quantizer):
-                if q_mod.amax is not None:
-                    q_mod.amax = q_mod.amax.to(device=param_device, dtype=torch.float32)
+                q_mod.to(device=param_device)
         return qlora
 
     def get_delta_weight(self, adapter: str) -> torch.Tensor:
@@ -205,6 +207,42 @@ class QuantLoraLinear(LoraLinear):
             return self._base_quant_linear_forward(x, self.base_layer.weight)
 
         if self.quant_order == "lora_then_quant":
+            if getattr(self, "fused_lora_qdq", True) and not getattr(self, "fan_in_fan_out", False):
+                active = [a for a in self.active_adapters if a in self.lora_A]
+                if (
+                    len(active) == 1
+                    and not getattr(self, "use_dora", {}).get(active[0], False)
+                    and self.weight_quantizer.can_fuse_lora_qdq_on(self.base_layer.weight.device)
+                ):
+                    adapter = active[0]
+                    w_base = self.base_layer.weight
+                    lora_a = self.lora_A[adapter].weight
+                    lora_b = self.lora_B[adapter].weight
+                    if can_triton_fuse_lora_qdq(
+                        w_base,
+                        lora_a,
+                        lora_b,
+                        self.weight_quantizer.format,
+                        dynamic=self.weight_quantizer.is_dynamic,
+                        amax=self.weight_quantizer.amax,
+                    ):
+                        q_input = self.input_quantizer(x)
+                        q_weight = ste_fused_lora_qdq(
+                            w_base,
+                            lora_a,
+                            lora_b,
+                            float(self.scaling[adapter]),
+                            self.weight_quantizer.format,
+                            dynamic=self.weight_quantizer.is_dynamic,
+                            amax=self.weight_quantizer.amax,
+                        )
+                        if q_weight.dtype != q_input.dtype:
+                            q_weight = q_weight.to(q_input.dtype)
+                        bias = self.base_layer.bias
+                        if bias is not None and bias.dtype != q_input.dtype:
+                            bias = bias.to(q_input.dtype)
+                        out = F.linear(q_input, q_weight, bias)
+                        return self.output_quantizer(out)
             return self._base_quant_linear_forward(x, self.effective_weight())
 
         # Path A ("quant_then_lora"): quantized base linear + unquantized high-precision LoRA branch.
@@ -292,6 +330,7 @@ def convert_peft_lora_to_quant_lora(
     model: nn.Module,
     *,
     quant_order: QuantOrder = "lora_then_quant",
+    fused_lora_qdq: bool = True,
 ) -> int:
     """Upgrade ``LoraLinear(base_layer=QuantLinear)`` modules in ``model`` into :class:`QuantLoraLinear`."""
     _require_peft()
@@ -299,17 +338,34 @@ def convert_peft_lora_to_quant_lora(
     for name, mod in model.named_modules():
         if isinstance(mod, QuantLoraLinear):
             mod.quant_order = quant_order
+            mod.fused_lora_qdq = fused_lora_qdq
             continue
         if isinstance(mod, LoraLinear) and isinstance(mod.base_layer, QuantLinear):
             targets.append((name, mod))
 
     for name, mod in targets:
-        _set_submodule(model, name, QuantLoraLinear.from_lora(mod, quant_order=quant_order))
+        _set_submodule(
+            model,
+            name,
+            QuantLoraLinear.from_lora(mod, quant_order=quant_order, fused_lora_qdq=fused_lora_qdq),
+        )
+    for sub in model.modules():
+        if isinstance(sub, TensorQuantizer):
+            if sub.learnable_amax and isinstance(sub.amax, nn.Parameter):
+                sub.amax.requires_grad_(True)
+            if sub.lwc and sub.lwc_alpha is not None:
+                sub.lwc_alpha.requires_grad_(True)
     return len(targets)
 
 
 def merge_lora_into_quant_linear(model: nn.Module) -> nn.Module:
-    """Merge all PEFT LoRA adapters in ``model`` into :class:`QuantLinear` (or ``nn.Linear``) and unwrap ``PeftModel``."""
+    """Merge all PEFT LoRA and 3D MoE LoRA adapters in ``model`` and unwrap ``PeftModel``."""
+    from .moe import QuantFusedMoEExperts
+
+    for mod in model.modules():
+        if isinstance(mod, QuantFusedMoEExperts) and mod.has_lora:
+            mod.merge_lora_()
+
     if not is_peft_available():
         return model
     ensure_peft_torchao_compat()
