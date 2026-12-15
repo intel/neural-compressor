@@ -86,7 +86,7 @@ Module Contents
    Return ``True`` if ``key`` belongs to the VLM text tower or ``lm_head``.
 
 
-.. py:function:: stream_non_text_tensors_from_vlm(base_model_path: str | pathlib.Path, writer: StreamingSafetensorsWriter, *, vlm_target_prefix: str = 'model.language_model.', dtype: Optional[torch.dtype] = None) -> list[str]
+.. py:function:: stream_non_text_tensors_from_vlm(base_model_path: str | pathlib.Path, writer: StreamingSafetensorsWriter, *, vlm_target_prefix: str = 'model.language_model.', dtype: Optional[torch.dtype] = None, skip_prefixes: tuple[str, Ellipsis] = ()) -> list[str]
 
    Stream non-text tensors (e.g. ``model.visual.*``, ``mtp.*``) from ``base_model_path`` into ``writer``.
 

@@ -65,7 +65,7 @@ Module Contents
    Gather a full fine-tuned model under FSDP2 to CPU rank 0 and write ``model.safetensors``.
 
 
-.. py:class:: QATTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.config.FakeQuantConfig] = None, calib_batches: int = 0, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, **kwargs)
+.. py:class:: QATTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.config.FakeQuantConfig] = None, calib_batches: int = 0, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, sync_fused_amax: Optional[bool] = None, **kwargs)
 
 
 

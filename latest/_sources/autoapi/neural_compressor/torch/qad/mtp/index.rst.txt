@@ -1,0 +1,94 @@
+neural_compressor.torch.qad.mtp
+===============================
+
+.. py:module:: neural_compressor.torch.qad.mtp
+
+.. autoapi-nested-parse::
+
+   Native Multi-Token Prediction (MTP) QAD module, loader, and co-distillation / boost losses.
+
+   Supports:
+   * Exact HuggingFace / vLLM ``Qwen3_5MTP`` & ``Qwen3_5MoeMTP`` architecture (zero-centered
+     ``Qwen3_5RMSNorm`` ``pre_fc_norm_embedding`` + ``pre_fc_norm_hidden``, BF16 ``mtp.fc``,
+     ``full_attention`` ``mtp.layers.0`` Dense or 256-expert 3D MoE + ``shared_expert``, and ``mtp.norm``).
+   * **Mode 1 — Online Joint Backbone + MTP Co-Distillation** (``mode="online"``): trains the
+     quantized backbone and quantized MTP head jointly in one loop so quantized backbone hidden
+     states and the MTP drafter co-adapt simultaneously.
+   * **Mode 2 — Offline Frozen-Quantized-Backbone MTP Boost** (``mode="offline_boost"``): freezes
+     the fake-quantized student backbone (keeping its quantizers active so MTP observes true
+     quantized hidden states) and trains only ``model.mtp`` with optional multi-step speculative
+     Training-Time-Test (``mtp_ttt_steps >= 1``) rollouts and Leviathan-Kalman ``lk_lambda`` loss.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.mtp.MTPQADConfig
+   neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.mtp.has_mtp_weights_in_checkpoint
+   neural_compressor.torch.qad.mtp.attach_native_mtp
+   neural_compressor.torch.qad.mtp.ensure_mtp_quant_config
+   neural_compressor.torch.qad.mtp.configure_mtp_trainable_parameters
+   neural_compressor.torch.qad.mtp.run_mtp_step
+   neural_compressor.torch.qad.mtp.compute_mtp_qad_loss
+
+
+Module Contents
+---------------
+
+.. py:class:: MTPQADConfig
+
+   Configuration for Native Multi-Token Prediction (MTP) Quantization-Aware Distillation.
+
+
+.. py:class:: Qwen35NativeMTPModule(config: Any, *, num_mtp_layers: Optional[int] = None)
+
+
+
+   Native ``mtp.*`` predictor matching HuggingFace checkpoints and ``vllm/qwen3_5_mtp.py``.
+
+
+.. py:function:: has_mtp_weights_in_checkpoint(checkpoint_path: Union[str, pathlib.Path]) -> bool
+
+   Return True if ``checkpoint_path`` (local path or HF Hub repo ID) contains ``mtp.*`` keys.
+
+
+.. py:function:: attach_native_mtp(model: torch.nn.Module, checkpoint_path: Optional[Union[str, pathlib.Path]] = None, *, dtype: Optional[torch.dtype] = None, strict: bool = True) -> Qwen35NativeMTPModule
+
+   Attach :class:`Qwen35NativeMTPModule` at ``core_model.mtp`` and stream ``mtp.*`` weights if present.
+
+
+.. py:function:: ensure_mtp_quant_config(quant_config: neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig, mtp_config: MTPQADConfig) -> neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig
+
+   Enforce vLLM/ModelOpt MTP quantization rules on ``quant_config`` in-place.
+
+   * ``mtp.fc`` is ALWAYS kept in BF16 (``re:.*mtp\.fc.*`` in ``ignore``).
+   * When ``mtp_config.quantize_mtp_layers`` is True, removes broad ``mtp`` ignore patterns so
+     ``mtp.layers.0.*`` receives the exact same MXFP4+FP8 scheme as backbone layers.
+
+
+.. py:function:: configure_mtp_trainable_parameters(model: torch.nn.Module, mtp_config: MTPQADConfig) -> dict[str, int]
+
+   Configure parameter ``requires_grad`` flags for ``online`` vs ``offline_boost`` MTP QAD.
+
+
+.. py:function:: run_mtp_step(wrapped_model: torch.nn.Module, hidden_states: torch.Tensor, next_input_ids: torch.Tensor, *, attention_mask: Optional[torch.Tensor] = None, position_ids: Optional[torch.Tensor] = None, spec_step_idx: int = 0, next_inputs_embeds: Optional[torch.Tensor] = None) -> torch.Tensor
+
+   Execute one step of ``core.mtp`` safely across single-GPU, DDP, and FSDP2 ``DTensor`` sharding.
+
+
+.. py:function:: compute_mtp_qad_loss(*, trainer: Any, model: torch.nn.Module, student_hidden: torch.Tensor, teacher_hidden: Optional[torch.Tensor], input_ids: torch.Tensor, attention_mask: Optional[torch.Tensor], position_ids: Optional[torch.Tensor], loss_mask: torch.Tensor, mtp_config: MTPQADConfig, chunk_size: int = 1024, offline_vals: Optional[torch.Tensor] = None, offline_idx: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, dict[str, float]]
+
+   Compute chunked Native MTP distillation loss + speculative acceptance metrics.
+
+

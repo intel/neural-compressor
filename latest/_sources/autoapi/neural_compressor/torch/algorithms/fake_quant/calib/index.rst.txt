@@ -14,6 +14,7 @@ Functions
 
 .. autoapisummary::
 
+   neural_compressor.torch.algorithms.fake_quant.calib.sync_fused_quantizer_amax
    neural_compressor.torch.algorithms.fake_quant.calib.calibrate_static_amax
    neural_compressor.torch.algorithms.fake_quant.calib.calibrate
 
@@ -21,7 +22,20 @@ Functions
 Module Contents
 ---------------
 
-.. py:function:: calibrate_static_amax(model: torch.nn.Module, calib_fn: Optional[Callable[[torch.nn.Module], Any]] = None, *, dataloader: Optional[Iterable[Any]] = None, num_batches: Optional[int] = None, distributed_sync: bool = True) -> dict[str, float]
+.. py:function:: sync_fused_quantizer_amax(model: torch.nn.Module, *, fused_groups: Sequence[Sequence[str]] = DEFAULT_VLLM_FUSED_PROJECTION_GROUPS) -> dict[str, float]
+
+   Synchronize static ``amax`` buffers across sibling projections fused by vLLM at load time.
+
+   When vLLM loads per-tensor static FP8 / NVFP4 checkpoints, sibling projections such as
+   ``(q_proj, k_proj, v_proj)`` and GatedDeltaNet ``(in_proj_qkv, in_proj_z)`` are concatenated
+   into a single linear kernel sharing ``max(weight_scale)`` and ``max(input_scale)`` (triggering
+   lossy FP8->FP8 re-quantization if sibling scales differ). Taking the exact group ``max`` over
+   enabled static quantizers of the same format eliminates train-to-inference scale mismatch while
+   leaving dynamic block-scaled quantizers (e.g. ``mxfp4``) and unquantized BF16 layers
+   (e.g. ``in_proj_a``, ``in_proj_b``) untouched.
+
+
+.. py:function:: calibrate_static_amax(model: torch.nn.Module, calib_fn: Optional[Callable[[torch.nn.Module], Any]] = None, *, dataloader: Optional[Iterable[Any]] = None, num_batches: Optional[int] = None, distributed_sync: bool = True, sync_fused_amax: bool = True, device: Optional[torch.device] = None) -> dict[str, float]
 
    Calibrate all enabled static :class:`TensorQuantizer` modules in ``model``.
 
@@ -30,10 +44,11 @@ Module Contents
    (matching ModelOpt ``enable_stats_collection``) so static activation quantizers observe clean
    reference activations, then re-enabled upon completion. Static weight quantizers are also
    observed directly so MoE experts unvisited by small calibration sets still acquire valid
-   weight ``amax`` buffers.
+   weight ``amax`` buffers. When ``sync_fused_amax=True`` (default), sibling static quantizers
+   packed together by vLLM (e.g. ``q/k/v_proj``, ``in_proj_qkv/z``) share their group max ``amax``.
 
 
-.. py:function:: calibrate(model: torch.nn.Module, run_fn: Callable[Ellipsis, Any], run_args: tuple[Any, Ellipsis] = (), *, distributed: bool = True) -> dict[str, float]
+.. py:function:: calibrate(model: torch.nn.Module, run_fn: Callable[Ellipsis, Any], run_args: tuple[Any, Ellipsis] = (), *, distributed: bool = True, sync_fused_amax: bool = True) -> dict[str, float]
 
    INC ``quantize(..., run_fn=..., run_args=...)`` compatible calibration entry point.
 

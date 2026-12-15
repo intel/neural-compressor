@@ -77,11 +77,11 @@ Module Contents
 
 .. py:function:: decoder_layer_class_names(model: torch.nn.Module) -> List[str]
 
-   Return decoder block class names for ``fsdp_config["transformer_layer_cls_to_wrap"]``.
+   Return decoder/vision block class names for ``fsdp_config["transformer_layer_cls_to_wrap"]``.
 
    Discovers actual decoder layer classes (including hybrid GatedDeltaNet + Attention or MoE
-   blocks) directly from ``model`` while walking ``PeftModel`` / VLM / DDP wrappers, falling
-   back to HuggingFace ``_no_split_modules`` when available.
+   blocks, plus VLM ``visual.blocks``) directly from ``model`` while walking ``PeftModel`` / VLM /
+   DDP wrappers, falling back to HuggingFace ``_no_split_modules`` when available.
 
 
 .. py:function:: teacher_placement(model: torch.nn.Module) -> str

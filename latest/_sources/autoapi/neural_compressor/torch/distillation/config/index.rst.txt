@@ -21,7 +21,7 @@ Classes
 Module Contents
 ---------------
 
-.. py:class:: DistillationConfig(teacher: Optional[Any] = None, loss: str = 'topk_kl', top_k: int = 4096, temperature: float = 1.0, reverse: bool = False, kd_weight: float = 1.0, ce_weight: float = 0.0, chunk_size: int = 1024, teacher_device: str = 'shard', offline_topk_dir: Optional[str] = None, *, chunk: Optional[int] = None)
+.. py:class:: DistillationConfig(teacher: Optional[Any] = None, loss: str = 'topk_kl', top_k: int = 4096, temperature: float = 1.0, reverse: bool = False, kd_weight: float = 1.0, ce_weight: float = 0.0, chunk_size: int = 1024, teacher_device: str = 'shard', offline_topk_dir: Optional[str] = None, lk_lambda: float = 0.5, *, chunk: Optional[int] = None)
 
    Teacher placement and divergence loss configuration for :class:`KDTrainer` and :class:`QADTrainer`.
 

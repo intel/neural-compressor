@@ -31,7 +31,7 @@ Functions
 Module Contents
 ---------------
 
-.. py:class:: QuantizerConfig(format: Union[str, neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat] = 'mxfp4', dynamic: bool = True, enabled: bool = True, observer: ObserverName = 'max', backend: neural_compressor.torch.algorithms.fake_quant.functional.QuantBackendName = 'auto', amax: Optional[float] = None, *, scheme: Optional[Literal['dynamic', 'static']] = None)
+.. py:class:: QuantizerConfig(format: Union[str, neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat] = 'mxfp4', dynamic: bool = True, enabled: bool = True, observer: ObserverName = 'max', backend: neural_compressor.torch.algorithms.fake_quant.functional.QuantBackendName = 'auto', amax: Optional[float] = None, *, scheme: Optional[Literal['dynamic', 'static']] = None, learnable_amax: bool = False, lwc: bool = False, lwc_init: float = 4.0, hadamard_block_size: Optional[int] = None)
 
    Configuration for a single tensor quantizer (weights, inputs, or outputs).
 

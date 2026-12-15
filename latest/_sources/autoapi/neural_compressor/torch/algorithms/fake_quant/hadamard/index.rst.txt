@@ -1,0 +1,53 @@
+neural_compressor.torch.algorithms.fake_quant.hadamard
+======================================================
+
+.. py:module:: neural_compressor.torch.algorithms.fake_quant.hadamard
+
+.. autoapi-nested-parse::
+
+   Block-diagonal Orthogonal Walsh-Hadamard Rotation (RHT) for MXFP4/NVFP4/FP8 outlier suppression.
+
+   For any power-of-two ``block_size`` :math:`B` (e.g. ``32`` for MXFP4/MXFP8) and optional
+   :math:`\{\pm 1\}` sign vector :math:`s`, the normalized transform
+   :math:`R(x) = (x \odot s) H_B` satisfies :math:`R(x) R(w)^\top = x w^\top` identically.
+   Applying :func:`apply_block_hadamard` to both activations and weights prior to block-scaled
+   fake-quantization disperses channel outliers across all :math:`B` elements (:math:`1/\sqrt{B}`
+   bound), preventing E8M0 power-of-two exponent jumps while remaining an exact identity when
+   quantizers are disabled (e.g. ``teacher="self"``).
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   neural_compressor.torch.algorithms.fake_quant.hadamard.is_power_of_two
+   neural_compressor.torch.algorithms.fake_quant.hadamard.get_normalized_hadamard
+   neural_compressor.torch.algorithms.fake_quant.hadamard.make_rht_signs
+   neural_compressor.torch.algorithms.fake_quant.hadamard.apply_block_hadamard
+
+
+Module Contents
+---------------
+
+.. py:function:: is_power_of_two(n: int) -> bool
+
+   Return True if ``n`` is a positive power of two.
+
+
+.. py:function:: get_normalized_hadamard(block_size: int, *, device: torch.device, dtype: torch.dtype = torch.float32) -> torch.Tensor
+
+   Return cached normalized Sylvester Walsh-Hadamard matrix ``H_B / sqrt(B)`` on ``device``.
+
+
+.. py:function:: make_rht_signs(dim: int, *, seed: int = 42, device: Optional[torch.device] = None, dtype: torch.dtype = torch.float32) -> torch.Tensor
+
+   Generate a deterministic ``{+1, -1}`` Rademacher sign vector of length ``dim``.
+
+
+.. py:function:: apply_block_hadamard(x: torch.Tensor, block_size: int = 32, *, signs: Optional[torch.Tensor] = None) -> torch.Tensor
+
+   Apply normalized block-diagonal Walsh-Hadamard rotation along the last dimension of ``x``.
+
+

@@ -20,7 +20,10 @@ Submodules
    :maxdepth: 1
 
    /autoapi/neural_compressor/torch/qad/args/index
+   /autoapi/neural_compressor/torch/qad/diffusion/index
+   /autoapi/neural_compressor/torch/qad/mtp/index
    /autoapi/neural_compressor/torch/qad/trainer/index
    /autoapi/neural_compressor/torch/qad/utils/index
+   /autoapi/neural_compressor/torch/qad/vlm/index
 
 

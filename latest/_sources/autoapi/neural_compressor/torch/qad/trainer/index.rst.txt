@@ -28,28 +28,38 @@ Functions
 Module Contents
 ---------------
 
-.. py:function:: prepare_qad_model(model: torch.nn.Module, quant_config: neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig, *, lora_config: Optional[Any] = None, lora_merge_before_quant: bool = True) -> torch.nn.Module
+.. py:function:: prepare_qad_model(model: torch.nn.Module, quant_config: neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig, *, lora_config: Optional[Any] = None, lora_merge_before_quant: bool = True, lora_moe_experts: bool = True, fused_lora_qdq: bool = True, use_loftq: bool = False, loftq_mode: str = 'auto', self_teacher: bool = True, mtp_config: Optional[neural_compressor.torch.qad.mtp.MTPQADConfig] = None, checkpoint_path: Optional[Union[str, pathlib.Path]] = None) -> torch.nn.Module
 
-   Prepare ``model`` for QAD by inserting fake-quantizers and optionally attaching PEFT LoRA.
+   Prepare ``model`` for QAD by attaching Native MTP (optional), fake-quantizers, and PEFT LoRA.
 
    :param model: Standard ``transformers.PreTrainedModel`` (or ``PeftModel``).
    :param quant_config: :class:`FakeQuantConfig` describing weight and activation fake-quantization.
    :param lora_config: Optional ``peft.LoraConfig`` instance or ``dict`` of ``LoraConfig`` kwargs.
    :param lora_merge_before_quant: When ``True`` (Path-B, recommended for inference export parity),
                                    quantizes ``W + s * B @ A`` before weight fake-quantization.
+   :param lora_moe_experts: When ``True`` and ``lora_config`` is provided, also attaches 3D grouped
+                            LoRA adapters to any :class:`QuantFusedMoEExperts` modules in ``model``.
+   :param fused_lora_qdq: Use custom autograd Fused LoRA-Merge + Triton QDQ on 2D Path-B modules.
+   :param use_loftq: Initialize LoRA adapters via LoftQ SVD residual initialization.
+   :param loftq_mode: ``"auto"`` (uses ``"self_teacher_safe"`` when ``self_teacher=True``, else
+                      ``"residual"``), ``"self_teacher_safe"``, or ``"residual"``.
+   :param self_teacher: Whether training uses zero-VRAM ``teacher_model="self"``.
+   :param mtp_config: Optional :class:`MTPQADConfig` for Native Multi-Token Prediction QAD.
+   :param checkpoint_path: Optional base checkpoint directory/file to stream ``mtp.*`` weights from.
 
 
-.. py:class:: QADTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, teacher_model: Optional[Union[torch.nn.Module, str]] = None, teacher: Optional[Union[torch.nn.Module, str]] = None, distill_config: Optional[neural_compressor.torch.distillation.DistillationConfig] = None, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig] = None, calib_batches: Optional[int] = None, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, **kwargs)
+.. py:class:: QADTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, teacher_model: Optional[Union[torch.nn.Module, str]] = None, teacher: Optional[Union[torch.nn.Module, str]] = None, distill_config: Optional[neural_compressor.torch.distillation.DistillationConfig] = None, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig] = None, mtp_config: Optional[neural_compressor.torch.qad.mtp.MTPQADConfig] = None, calib_batches: Optional[int] = None, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, **kwargs)
 
 
 
    Unified Quantization-Aware Distillation Trainer composing :class:`KDTrainer` and :class:`QATTrainer`.
 
    MRO: ``QADTrainer -> KDTrainer -> QATTrainer -> transformers.Trainer``
-
-   * ``KDTrainer.compute_loss`` provides chunked zero-logit-allocation Top-K KL / Full KL / Hybrid CE
-     across online external teacher, zero-VRAM LoRA ``teacher_model="self"``, and offline Top-K shards.
+   * ``KDTrainer.compute_loss`` provides chunked zero-logit-allocation Top-K KL / Full KL / LK-Lambda /
+     Hybrid CE across online external teacher, zero-VRAM LoRA ``teacher_model="self"``, and offline Top-K shards.
    * ``QATTrainer`` provides ``prepare_qat``, automatic static ``amax`` calibration, FSDP2 + PEFT
      checkpoint gathering, and lossless ``quantizer_state.json`` + ``quant_config.json`` persistence.
+   * Optional :class:`MTPQADConfig` enables Online joint Backbone+MTP co-distillation or Offline
+     frozen-quantized-backbone multi-step TTT MTP boost.
 
 

@@ -1,0 +1,49 @@
+neural_compressor.torch.algorithms.fake_quant.loftq
+===================================================
+
+.. py:module:: neural_compressor.torch.algorithms.fake_quant.loftq
+
+.. autoapi-nested-parse::
+
+   Self-Teacher-safe LoftQ / Principal-Residual SVD LoRA Initialization for 2D & 3D MoE QAD.
+
+   Unlike classic LoftQ (which mutates ``W_base <- Q(W_float - B @ A)`` and would corrupt
+   ``teacher="self"`` float passes), this implementation leaves ``W_base`` 100% untouched:
+
+   * **Path-A (``quant_order="quant_then_lora"`` / ``mode="residual"``)**:
+     Computes the quantization error :math:`E = W_{\text{float}} - \text{QDQ}(W_{\text{float}})` and sets
+     :math:`B_0 = U_r \sqrt{\Sigma_r / s},\; A_0 = \sqrt{\Sigma_r / s} V_r^\top` via truncated SVD so
+     :math:`\|\text{QDQ}(W_{\text{float}}) + s B_0 A_0 - W_{\text{float}}\|_F` is minimized immediately at Step 0.
+   * **Path-B (``quant_order="lora_then_quant"`` / ``mode="subspace"``)**:
+     Initializes :math:`A_0` to the orthonormal top-:math:`r` right singular vectors :math:`V_r^\top` of
+     :math:`E = W_{\text{float}} - \text{QDQ}(W_{\text{float}})` while keeping :math:`B_0 = 0`, so Step 0 starts
+     at exact PTQ parity while Step 1's gradient :math:`\nabla_B L = (\nabla_W L) V_r` updates directly along
+     the principal quantization-error singular subspace instead of random Gaussian directions.
+
+   Supports both 2D :class:`QuantLoraLinear` and 3D fused :class:`QuantFusedMoEExperts`.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   neural_compressor.torch.algorithms.fake_quant.loftq.apply_loftq_init
+
+
+Module Contents
+---------------
+
+.. py:function:: apply_loftq_init(model: torch.nn.Module, *, mode: LoftQMode = 'auto', seed: int = 42) -> dict[str, float | int]
+
+   Apply self-teacher-safe LoftQ / Principal-Residual SVD initialization across ``model``.
+
+   :param model: Prepared QAD model containing :class:`QuantLoraLinear` and/or :class:`QuantFusedMoEExperts`.
+   :param mode: ``"auto"`` selects ``"residual"`` on Path-A (``quant_then_lora``) and ``"subspace"`` on
+                Path-B (``lora_then_quant``); ``"residual"`` or ``"subspace"`` forces that strategy.
+   :param seed: Deterministic RNG seed for randomized low-rank SVD.
+
+   :returns: Summary dictionary ``{"initialized_2d": int, "initialized_3d_experts": int, "mean_residual_ratio": float}``.
+
+

@@ -20,6 +20,8 @@ Submodules
    /autoapi/neural_compressor/torch/algorithms/fake_quant/conversion/index
    /autoapi/neural_compressor/torch/algorithms/fake_quant/formats/index
    /autoapi/neural_compressor/torch/algorithms/fake_quant/functional/index
+   /autoapi/neural_compressor/torch/algorithms/fake_quant/hadamard/index
+   /autoapi/neural_compressor/torch/algorithms/fake_quant/loftq/index
    /autoapi/neural_compressor/torch/algorithms/fake_quant/pack/index
    /autoapi/neural_compressor/torch/algorithms/fake_quant/quant_linear/index
    /autoapi/neural_compressor/torch/algorithms/fake_quant/save_load/index

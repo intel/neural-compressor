@@ -1,0 +1,109 @@
+neural_compressor.torch.qad.vlm
+===============================
+
+.. py:module:: neural_compressor.torch.qad.vlm
+
+.. autoapi-nested-parse::
+
+   Multimodal Vision-Language Model (VLM) Quantization-Aware Distillation (QAD).
+
+   Supports two complementary multimodal QAD paradigms for Qwen3.5 / Qwen3.6 / Qwen3.8
+   (both Dense ``Qwen3_5ForConditionalGeneration`` and 3D MoE ``Qwen3_5MoeForConditionalGeneration``):
+
+   * **Mode A (``mode="frozen_vit"``)**:
+     Keeps the Vision Tower (``model.visual``: ``patch_embed``, ``pos_embed``, ``blocks``, ``merger``)
+     frozen in BF16 while training the quantized Language Model (MXFP4 MLP/MoE + Static FP8 Attention)
+     conditioned on authentic multimodal visual tokens.
+   * **Mode B (``mode="joint_vit_llm"``)**:
+     Jointly quantizes and distills Vision Transformer blocks (Static FP8 E4M3 across all
+     ``visual.blocks.{i}.{attn,mlp}`` layers, keeping ``patch_embed``, ``pos_embed``, and optionally
+     ``visual.merger`` in BF16) together with the MXFP4+FP8 Language Model, adding a zero-extra-forward
+     cross-modal visual token alignment objective (cosine + normalized MSE on post-merger visual tokens).
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.vlm.VLMQADConfig
+   neural_compressor.torch.qad.vlm.VLMQADCollator
+   neural_compressor.torch.qad.vlm.VLMQADTrainer
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.vlm.locate_visual_module
+   neural_compressor.torch.qad.vlm.locate_visual_merger
+   neural_compressor.torch.qad.vlm.build_vlm_quant_config
+   neural_compressor.torch.qad.vlm.build_vlm_lora_target_regex
+   neural_compressor.torch.qad.vlm.configure_vlm_trainable_parameters
+   neural_compressor.torch.qad.vlm.prepare_vlm_qad_model
+   neural_compressor.torch.qad.vlm.compute_visual_alignment_loss
+
+
+Module Contents
+---------------
+
+.. py:class:: VLMQADConfig
+
+   Configuration for Multimodal Vision-Language Model QAD.
+
+
+.. py:function:: locate_visual_module(model: torch.nn.Module) -> Optional[torch.nn.Module]
+
+   Locate the vision encoder ``nn.Module`` (e.g. ``core.model.visual`` or ``core.visual``).
+
+
+.. py:function:: locate_visual_merger(model: torch.nn.Module) -> Optional[torch.nn.Module]
+
+   Locate the vision-to-LLM patch merger ``nn.Module`` (falling back to ``visual`` if absent).
+
+
+.. py:function:: build_vlm_quant_config(vlm_config: Optional[VLMQADConfig] = None, *, quantize_mtp: bool = False, fp8_router: bool = False, lwc: bool = False, learnable_amax: bool = False, hadamard_block_size: Optional[int] = None, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, backend: str = 'auto') -> neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig
+
+   Build :class:`FakeQuantConfig` for Mode A (``frozen_vit``) or Mode B (``joint_vit_llm``).
+
+
+.. py:function:: build_vlm_lora_target_regex(vlm_config: Optional[VLMQADConfig] = None) -> str
+
+   Build an exact ``LoraConfig.target_modules`` regex avoiding ``Conv3d`` ``patch_embed.proj``.
+
+
+.. py:function:: configure_vlm_trainable_parameters(model: torch.nn.Module, vlm_config: VLMQADConfig) -> dict[str, int]
+
+   Configure Vision / Merger / LLM trainable flags for Mode A vs Mode B.
+
+
+.. py:function:: prepare_vlm_qad_model(model: torch.nn.Module, vlm_config: Optional[VLMQADConfig] = None, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig] = None, *, lora_config: Optional[Union[Any, Mapping[str, Any]]] = None, lora_merge_before_quant: bool = True, lora_moe_experts: bool = True, fused_lora_qdq: bool = True, use_loftq: bool = False, loftq_mode: str = 'auto', self_teacher: bool = True, mtp_config: Optional[neural_compressor.torch.qad.mtp.MTPQADConfig] = None, checkpoint_path: Optional[Union[str, pathlib.Path]] = None, lwc: bool = False, learnable_amax: bool = False, hadamard_block_size: Optional[int] = None) -> torch.nn.Module
+
+   Prepare a Multimodal VLM (Dense or 3D MoE) for Mode A or Mode B QAD.
+
+
+.. py:function:: compute_visual_alignment_loss(student_vis: torch.Tensor, teacher_vis: torch.Tensor, *, loss_type: VisionAlignLossType = 'cosine_mse') -> tuple[torch.Tensor, dict[str, float]]
+
+   Compute cross-modal visual token feature alignment loss on post-merger visual tokens.
+
+
+.. py:class:: VLMQADCollator(processor: Any = None, *, pad_token_id: int = 0)
+
+   Data collator for Qwen-VL / Qwen3.5 / Qwen3.8 multimodal QAD batches.
+
+   * Pads sequence tensors (``input_ids``, ``attention_mask``, ``mm_token_type_ids``,
+     ``labels``, ``loss_mask``) on the right along sequence dim.
+   * Concatenates variable-resolution ``pixel_values`` and ``image_grid_thw`` (and video
+     equivalents) along ``dim=0`` as expected by HuggingFace Vision-Language models.
+   * Optionally invokes ``processor`` on raw ``{"messages", "images"}`` items.
+
+
+.. py:class:: VLMQADTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, vlm_config: Optional[VLMQADConfig] = None, teacher_model: Optional[Union[torch.nn.Module, str]] = None, teacher: Optional[Union[torch.nn.Module, str]] = None, distill_config: Optional[neural_compressor.torch.distillation.DistillationConfig] = None, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig] = None, mtp_config: Optional[neural_compressor.torch.qad.mtp.MTPQADConfig] = None, **kwargs)
+
+
+
+   Multimodal VLM QAD Trainer supporting Frozen-ViT (Mode A) and Joint ViT+LLM (Mode B).
+
+

@@ -1,0 +1,273 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>neural_compressor.torch.qad.mtp &mdash; Intel® Neural Compressor 3.11 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../../../../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../../../../../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../../../../../_static/custom.css?v=68dfede1" />
+
+  
+<script type="text/javascript">
+  // Configure TMS settings
+  window.wapProfile = 'profile-microsite'; // This is mapped by WAP authorize value
+  window.wapLocalCode = 'us-en'; // Dynamically set per localized site, see mapping table for values
+  window.wapSection = "neural-compressor"; // WAP team will give you a unique section for your site
+  window.wapEnv = 'prod'; // environment to be use in Adobe Tags.
+  // Load TMS
+  (() => {
+        let url = 'https://www.intel.com/content/dam/www/global/wap/main/wap-microsite.js';
+        let po = document.createElement('script'); po.type = 'text/javascript'; po.async = true; po.src = url;
+        let s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(po, s);
+  }) ();
+</script>
+
+    <link rel="index" title="Index" href="../../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../../index.html" class="icon icon-home">
+            Intel® Neural Compressor
+          </a>
+            <div class="version">
+              <a href="../../../../../../versions.html">latest▼</a>
+              <p>Click link above to switch version</p>
+            </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/Welcome.html">Intel® Neural Compressor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/PT_QAT.html">PyTorch Quantization-Aware Training (QAT)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/legal_information.html">Legal Information</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../../docs/source/SECURITY.html">Security Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../../index.html">Intel® Neural Compressor</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">neural_compressor.torch.qad.mtp</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../../../../_sources/autoapi/neural_compressor/torch/qad/mtp/index.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-neural_compressor.torch.qad.mtp">
+<span id="neural-compressor-torch-qad-mtp"></span><h1>neural_compressor.torch.qad.mtp<a class="headerlink" href="#module-neural_compressor.torch.qad.mtp" title="Link to this heading"></a></h1>
+<p>Native Multi-Token Prediction (MTP) QAD module, loader, and co-distillation / boost losses.</p>
+<p>Supports:
+* Exact HuggingFace / vLLM <code class="docutils literal notranslate"><span class="pre">Qwen3_5MTP</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">Qwen3_5MoeMTP</span></code> architecture (zero-centered</p>
+<blockquote>
+<div><p><code class="docutils literal notranslate"><span class="pre">Qwen3_5RMSNorm</span></code> <code class="docutils literal notranslate"><span class="pre">pre_fc_norm_embedding</span></code> + <code class="docutils literal notranslate"><span class="pre">pre_fc_norm_hidden</span></code>, BF16 <code class="docutils literal notranslate"><span class="pre">mtp.fc</span></code>,
+<code class="docutils literal notranslate"><span class="pre">full_attention</span></code> <code class="docutils literal notranslate"><span class="pre">mtp.layers.0</span></code> Dense or 256-expert 3D MoE + <code class="docutils literal notranslate"><span class="pre">shared_expert</span></code>, and <code class="docutils literal notranslate"><span class="pre">mtp.norm</span></code>).</p>
+</div></blockquote>
+<ul class="simple">
+<li><p><strong>Mode 1 — Online Joint Backbone + MTP Co-Distillation</strong> (<code class="docutils literal notranslate"><span class="pre">mode=&quot;online&quot;</span></code>): trains the
+quantized backbone and quantized MTP head jointly in one loop so quantized backbone hidden
+states and the MTP drafter co-adapt simultaneously.</p></li>
+<li><p><strong>Mode 2 — Offline Frozen-Quantized-Backbone MTP Boost</strong> (<code class="docutils literal notranslate"><span class="pre">mode=&quot;offline_boost&quot;</span></code>): freezes
+the fake-quantized student backbone (keeping its quantizers active so MTP observes true
+quantized hidden states) and trains only <code class="docutils literal notranslate"><span class="pre">model.mtp</span></code> with optional multi-step speculative
+Training-Time-Test (<code class="docutils literal notranslate"><span class="pre">mtp_ttt_steps</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code>) rollouts and Leviathan-Kalman <code class="docutils literal notranslate"><span class="pre">lk_lambda</span></code> loss.</p></li>
+</ul>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading"></a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.MTPQADConfig" title="neural_compressor.torch.qad.mtp.MTPQADConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MTPQADConfig</span></code></a></p></td>
+<td><p>Configuration for Native Multi-Token Prediction (MTP) Quantization-Aware Distillation.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule" title="neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Qwen35NativeMTPModule</span></code></a></p></td>
+<td><p>Native <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> predictor matching HuggingFace checkpoints and <code class="docutils literal notranslate"><span class="pre">vllm/qwen3_5_mtp.py</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading"></a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.has_mtp_weights_in_checkpoint" title="neural_compressor.torch.qad.mtp.has_mtp_weights_in_checkpoint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_mtp_weights_in_checkpoint</span></code></a>(→ bool)</p></td>
+<td><p>Return True if <code class="docutils literal notranslate"><span class="pre">checkpoint_path</span></code> (local path or HF Hub repo ID) contains <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> keys.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.attach_native_mtp" title="neural_compressor.torch.qad.mtp.attach_native_mtp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">attach_native_mtp</span></code></a>(→ Qwen35NativeMTPModule)</p></td>
+<td><p>Attach <a class="reference internal" href="#neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule" title="neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule"><code class="xref py py-class docutils literal notranslate"><span class="pre">Qwen35NativeMTPModule</span></code></a> at <code class="docutils literal notranslate"><span class="pre">core_model.mtp</span></code> and stream <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> weights if present.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.ensure_mtp_quant_config" title="neural_compressor.torch.qad.mtp.ensure_mtp_quant_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ensure_mtp_quant_config</span></code></a>(...)</p></td>
+<td><p>Enforce vLLM/ModelOpt MTP quantization rules on <code class="docutils literal notranslate"><span class="pre">quant_config</span></code> in-place.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.configure_mtp_trainable_parameters" title="neural_compressor.torch.qad.mtp.configure_mtp_trainable_parameters"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configure_mtp_trainable_parameters</span></code></a>(→ dict[str, int])</p></td>
+<td><p>Configure parameter <code class="docutils literal notranslate"><span class="pre">requires_grad</span></code> flags for <code class="docutils literal notranslate"><span class="pre">online</span></code> vs <code class="docutils literal notranslate"><span class="pre">offline_boost</span></code> MTP QAD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.run_mtp_step" title="neural_compressor.torch.qad.mtp.run_mtp_step"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_mtp_step</span></code></a>(→ torch.Tensor)</p></td>
+<td><p>Execute one step of <code class="docutils literal notranslate"><span class="pre">core.mtp</span></code> safely across single-GPU, DDP, and FSDP2 <code class="docutils literal notranslate"><span class="pre">DTensor</span></code> sharding.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#neural_compressor.torch.qad.mtp.compute_mtp_qad_loss" title="neural_compressor.torch.qad.mtp.compute_mtp_qad_loss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_mtp_qad_loss</span></code></a>(→ tuple[torch.Tensor, dict[str, ...)</p></td>
+<td><p>Compute chunked Native MTP distillation loss + speculative acceptance metrics.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.MTPQADConfig">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">MTPQADConfig</span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.MTPQADConfig" title="Link to this definition"></a></dt>
+<dd><p>Configuration for Native Multi-Token Prediction (MTP) Quantization-Aware Distillation.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">Qwen35NativeMTPModule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_mtp_layers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule" title="Link to this definition"></a></dt>
+<dd><p>Native <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> predictor matching HuggingFace checkpoints and <code class="docutils literal notranslate"><span class="pre">vllm/qwen3_5_mtp.py</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.has_mtp_weights_in_checkpoint">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">has_mtp_weights_in_checkpoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">checkpoint_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">pathlib.Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.has_mtp_weights_in_checkpoint" title="Link to this definition"></a></dt>
+<dd><p>Return True if <code class="docutils literal notranslate"><span class="pre">checkpoint_path</span></code> (local path or HF Hub repo ID) contains <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> keys.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.attach_native_mtp">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">attach_native_mtp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.nn.Module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checkpoint_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">pathlib.Path</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.dtype</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule" title="neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule"><span class="pre">Qwen35NativeMTPModule</span></a></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.attach_native_mtp" title="Link to this definition"></a></dt>
+<dd><p>Attach <a class="reference internal" href="#neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule" title="neural_compressor.torch.qad.mtp.Qwen35NativeMTPModule"><code class="xref py py-class docutils literal notranslate"><span class="pre">Qwen35NativeMTPModule</span></code></a> at <code class="docutils literal notranslate"><span class="pre">core_model.mtp</span></code> and stream <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> weights if present.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.ensure_mtp_quant_config">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">ensure_mtp_quant_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">quant_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mtp_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#neural_compressor.torch.qad.mtp.MTPQADConfig" title="neural_compressor.torch.qad.mtp.MTPQADConfig"><span class="pre">MTPQADConfig</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig</span></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.ensure_mtp_quant_config" title="Link to this definition"></a></dt>
+<dd><p>Enforce vLLM/ModelOpt MTP quantization rules on <code class="docutils literal notranslate"><span class="pre">quant_config</span></code> in-place.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mtp.fc</span></code> is ALWAYS kept in BF16 (<code class="docutils literal notranslate"><span class="pre">re:.*mtp\.fc.*</span></code> in <code class="docutils literal notranslate"><span class="pre">ignore</span></code>).</p></li>
+<li><p>When <code class="docutils literal notranslate"><span class="pre">mtp_config.quantize_mtp_layers</span></code> is True, removes broad <code class="docutils literal notranslate"><span class="pre">mtp</span></code> ignore patterns so
+<code class="docutils literal notranslate"><span class="pre">mtp.layers.0.*</span></code> receives the exact same MXFP4+FP8 scheme as backbone layers.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.configure_mtp_trainable_parameters">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">configure_mtp_trainable_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.nn.Module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mtp_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#neural_compressor.torch.qad.mtp.MTPQADConfig" title="neural_compressor.torch.qad.mtp.MTPQADConfig"><span class="pre">MTPQADConfig</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.configure_mtp_trainable_parameters" title="Link to this definition"></a></dt>
+<dd><p>Configure parameter <code class="docutils literal notranslate"><span class="pre">requires_grad</span></code> flags for <code class="docutils literal notranslate"><span class="pre">online</span></code> vs <code class="docutils literal notranslate"><span class="pre">offline_boost</span></code> MTP QAD.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.run_mtp_step">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">run_mtp_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">wrapped_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.nn.Module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hidden_states</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_input_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">attention_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">position_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec_step_idx</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_inputs_embeds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">torch.Tensor</span></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.run_mtp_step" title="Link to this definition"></a></dt>
+<dd><p>Execute one step of <code class="docutils literal notranslate"><span class="pre">core.mtp</span></code> safely across single-GPU, DDP, and FSDP2 <code class="docutils literal notranslate"><span class="pre">DTensor</span></code> sharding.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="neural_compressor.torch.qad.mtp.compute_mtp_qad_loss">
+<span class="sig-prename descclassname"><span class="pre">neural_compressor.torch.qad.mtp.</span></span><span class="sig-name descname"><span class="pre">compute_mtp_qad_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">trainer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.nn.Module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">student_hidden</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">teacher_hidden</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attention_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">position_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loss_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mtp_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#neural_compressor.torch.qad.mtp.MTPQADConfig" title="neural_compressor.torch.qad.mtp.MTPQADConfig"><span class="pre">MTPQADConfig</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">chunk_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1024</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offline_vals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offline_idx</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">torch.Tensor</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/intel/neural-compressor/blob/main/neural_compressor/torch/qad/mtp.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neural_compressor.torch.qad.mtp.compute_mtp_qad_loss" title="Link to this definition"></a></dt>
+<dd><p>Compute chunked Native MTP distillation loss + speculative acceptance metrics.</p>
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   <jinja2.runtime.BlockReference object at 0x7b50accc5b00> 
+  <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
+
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

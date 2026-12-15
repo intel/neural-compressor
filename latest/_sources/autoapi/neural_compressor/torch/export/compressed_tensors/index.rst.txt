@@ -52,7 +52,7 @@ Module Contents
    Canonical ``compressed-tensors`` scheme descriptor for a single Linear module.
 
 
-.. py:function:: pack_linear_tensors(module_name: str, weight: torch.Tensor, bias: Optional[torch.Tensor], weight_quantizer: neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.TensorQuantizer, input_quantizer: Optional[neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.TensorQuantizer] = None, *, tensor_prefix: Optional[str] = None, dtype: torch.dtype = torch.bfloat16) -> tuple[dict[str, torch.Tensor], Optional[LayerSchemeSpec]]
+.. py:function:: pack_linear_tensors(module_name: str, weight: torch.Tensor, bias: Optional[torch.Tensor], weight_quantizer: neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.TensorQuantizer, input_quantizer: Optional[neural_compressor.torch.algorithms.fake_quant.tensor_quantizer.TensorQuantizer] = None, *, tensor_prefix: Optional[str] = None, dtype: torch.dtype = torch.bfloat16, promote_to_cuda: bool = False) -> tuple[dict[str, torch.Tensor], Optional[LayerSchemeSpec]]
 
    Pack a single linear module's weight/bias/scales into ``compressed-tensors`` keys.
 
@@ -86,7 +86,8 @@ Module Contents
 
    Pack an in-memory ``QuantLinear`` model into ``(compressed_state_dict, quantization_config)``.
 
-   Any ``QuantLoraLinear`` or PEFT wrapper on ``model`` should be merged beforehand via
-   :func:`merge_lora_into_quant_linear` (handled automatically by ``export_hf_checkpoint``).
+   Supports both unsharded single-process models and multi-GPU FSDP2-sharded ``PeftModel`` /
+   ``QuantFusedMoEExperts`` models (gathering state dicts collectively across all ranks while
+   performing CPU tensor packing only on rank 0).
 
 

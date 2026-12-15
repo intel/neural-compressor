@@ -19,6 +19,8 @@ Functions
    neural_compressor.torch.algorithms.fake_quant.save_load.canonicalize_quantizer_key
    neural_compressor.torch.algorithms.fake_quant.save_load.load_amax_map_from_state
    neural_compressor.torch.algorithms.fake_quant.save_load.apply_amax_map_to_module_config
+   neural_compressor.torch.algorithms.fake_quant.save_load.load_lwc_map_from_state
+   neural_compressor.torch.algorithms.fake_quant.save_load.apply_lwc_map_to_module_config
    neural_compressor.torch.algorithms.fake_quant.save_load.load_quantizer_state_dict
    neural_compressor.torch.algorithms.fake_quant.save_load.save_quantizer_state
    neural_compressor.torch.algorithms.fake_quant.save_load.load_quantizer_state
@@ -29,7 +31,7 @@ Module Contents
 
 .. py:function:: get_quantizer_state_dict(model: torch.nn.Module) -> dict[str, dict[str, Any]]
 
-   Export calibrated static quantizer ``amax`` buffers with exact IEEE-754 ``amax_hex`` strings.
+   Export calibrated/learned quantizer ``amax`` and ``lwc_alpha`` states with IEEE-754 hex fidelity.
 
 
 .. py:function:: canonicalize_module_name(name: str) -> str
@@ -50,6 +52,16 @@ Module Contents
 .. py:function:: apply_amax_map_to_module_config(module_name: str, module_cfg: neural_compressor.torch.algorithms.fake_quant.config.ModuleQuantConfig, amax_map: Mapping[str, float]) -> None
 
    Populate static ``amax`` fields on ``module_cfg`` from a pre-calibrated state map.
+
+
+.. py:function:: load_lwc_map_from_state(state_or_path: Union[Mapping[str, Any], str, pathlib.Path]) -> dict[str, float]
+
+   Load learned ``lwc_alpha`` values from a quantizer state mapping or JSON file.
+
+
+.. py:function:: apply_lwc_map_to_module_config(module_name: str, module_cfg: neural_compressor.torch.algorithms.fake_quant.config.ModuleQuantConfig, lwc_map: Mapping[str, float]) -> None
+
+   Populate learned ``lwc_init`` / ``lwc=True`` fields on ``module_cfg`` from a state map.
 
 
 .. py:function:: load_quantizer_state_dict(model: torch.nn.Module, state: Mapping[str, Any], *, strict: bool = True) -> dict[str, Any]

@@ -24,6 +24,8 @@ Classes
 .. autoapisummary::
 
    neural_compressor.torch.algorithms.fake_quant.functional.StraightThroughFakeQuant
+   neural_compressor.torch.algorithms.fake_quant.functional.LearnableAmaxFakeQuant
+   neural_compressor.torch.algorithms.fake_quant.functional.FusedLoraQDQFunction
 
 
 Functions
@@ -37,6 +39,8 @@ Functions
    neural_compressor.torch.algorithms.fake_quant.functional.fake_quant_dynamic
    neural_compressor.torch.algorithms.fake_quant.functional.fake_quant_fp8_static_amax
    neural_compressor.torch.algorithms.fake_quant.functional.ste_fake_quant
+   neural_compressor.torch.algorithms.fake_quant.functional.ste_learnable_amax_fake_quant
+   neural_compressor.torch.algorithms.fake_quant.functional.ste_fused_lora_qdq
 
 
 Module Contents
@@ -77,5 +81,29 @@ Module Contents
 .. py:function:: ste_fake_quant(x: torch.Tensor, fmt: str | neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat, amax: Optional[torch.Tensor] = None, *, dynamic: bool = True, backend: QuantBackendName = 'auto') -> torch.Tensor
 
    Apply fake quantization to ``x`` with an identity STE backward.
+
+
+.. py:class:: LearnableAmaxFakeQuant
+
+
+
+   LSQ+ Clipping-Aware STE for static FP8 quantization with learnable ``amax``.
+
+
+.. py:function:: ste_learnable_amax_fake_quant(x: torch.Tensor, fmt: str | neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat, amax: torch.Tensor, *, backend: QuantBackendName = 'auto') -> torch.Tensor
+
+   Apply static FP8 fake quantization with LSQ+ clipping-aware gradient wrt ``x`` and ``amax``.
+
+
+.. py:class:: FusedLoraQDQFunction
+
+
+
+   Fused Path-B ``QDQ(W_base + ((s * B) @ A).to(W.dtype))`` saving only ``(A, B)`` in autograd.
+
+
+.. py:function:: ste_fused_lora_qdq(w_base: torch.Tensor, lora_a: torch.Tensor, lora_b: torch.Tensor, scaling: float, fmt: str | neural_compressor.torch.algorithms.fake_quant.formats.QuantFormat, *, dynamic: bool = True, amax: Optional[torch.Tensor] = None) -> torch.Tensor
+
+   Apply fused Triton ``LoRA-Merge + QDQ`` with STE backward saving zero ``[O, I]`` tensors.
 
 

@@ -1,0 +1,64 @@
+neural_compressor.torch.qad.diffusion
+=====================================
+
+.. py:module:: neural_compressor.torch.qad.diffusion
+
+.. autoapi-nested-parse::
+
+   Quantization-Aware Distillation (QAD) for Diffusion Transformers (DiT) and UNet models.
+
+   Supports Flow-Matching (Wan2.1/Wan2.2, Flux, SD3, HunyuanVideo, Qwen-Image) and DDPM/v-prediction
+   denoising architectures with:
+   * Zero-extra-VRAM Self-Teacher LoRA Path-B (``teacher_model="self"``) and external/sharded teachers.
+   * Velocity / noise prediction alignment (``mse``, ``huber``, ``cosine_mse``) in FP32.
+   * Optional ground-truth flow-matching / denoising task supervision (``task_weight``).
+   * Optional intermediate transformer-block feature alignment (``feature_kd_weight``).
+   * Automatic multi-timestep static FP8 ``amax`` calibration across the DiT attention projections.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.diffusion.DiffusionQADConfig
+   neural_compressor.torch.qad.diffusion.DiffusionQADTrainingArguments
+   neural_compressor.torch.qad.diffusion.DiffusionQADTrainer
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   neural_compressor.torch.qad.diffusion.prepare_diffusion_qad_model
+
+
+Module Contents
+---------------
+
+.. py:class:: DiffusionQADConfig
+
+   Configuration for Diffusion / Flow-Matching Quantization-Aware Distillation.
+
+
+.. py:class:: DiffusionQADTrainingArguments
+
+
+
+   HuggingFace ``TrainingArguments`` extended with Diffusion QAD parameters.
+
+
+.. py:function:: prepare_diffusion_qad_model(model: torch.nn.Module, quant_config: neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig, *, lora_config: Optional[Any] = None, lora_merge_before_quant: bool = True) -> torch.nn.Module
+
+   Insert fake-quantizers into a Diffusers DiT/UNet model and optionally attach Path-B LoRA.
+
+
+.. py:class:: DiffusionQADTrainer(model: Union[torch.nn.Module, Any] = None, args: Any = None, *pos_args, teacher_model: Optional[Union[torch.nn.Module, str]] = None, teacher: Optional[Union[torch.nn.Module, str]] = None, diffusion_config: Optional[DiffusionQADConfig] = None, quant_config: Optional[neural_compressor.torch.algorithms.fake_quant.FakeQuantConfig] = None, calib_batches: Optional[int] = None, quantizer_state_path: Optional[Union[str, pathlib.Path]] = None, **kwargs)
+
+
+
+   Quantization-Aware Distillation Trainer for Diffusion / Flow-Matching DiTs and UNets.
+
+

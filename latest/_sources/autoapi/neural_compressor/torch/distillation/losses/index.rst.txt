@@ -27,6 +27,9 @@ Functions
    neural_compressor.torch.distillation.losses.topk_kl_from_topk
    neural_compressor.torch.distillation.losses.topk_kl
    neural_compressor.torch.distillation.losses.full_vocab_kl
+   neural_compressor.torch.distillation.losses.lk_acceptance_loss_from_topk
+   neural_compressor.torch.distillation.losses.lk_lambda_from_topk
+   neural_compressor.torch.distillation.losses.lk_lambda_topk_loss
 
 
 Module Contents
@@ -54,6 +57,27 @@ Module Contents
 .. py:function:: full_vocab_kl(student_logits: torch.Tensor, teacher_logits: torch.Tensor, *, temperature: float = 1.0, reverse: bool = False) -> torch.Tensor
 
    Compute per-token full-vocabulary KL divergence in FP32.
+
+
+.. py:function:: lk_acceptance_loss_from_topk(student_topk: torch.Tensor, teacher_topk_values: torch.Tensor, *, temperature: float = 1.0) -> tuple[torch.Tensor, torch.Tensor]
+
+   Compute Leviathan-Kalman expected speculative rejection ``1 - sum(min(p_t, q_s))`` over Top-K.
+
+   In speculative decoding (Leviathan et al., ICML 2023), the exact expected token acceptance
+   rate for target distribution ``p_t`` and draft distribution ``q_s`` is
+   ``alpha = sum_v min(p_t(v), q_s(v)) = 1 - TV(p_t, q_s)``.
+
+   :returns: ``(rejection_loss, accept_rate)`` each of shape ``student_topk.shape[:-1]`` in FP32.
+
+
+.. py:function:: lk_lambda_from_topk(student_topk: torch.Tensor, teacher_topk_values: torch.Tensor, *, temperature: float = 1.0, reverse: bool = False, lk_lambda: float = 0.5) -> tuple[torch.Tensor, torch.Tensor]
+
+   Combined Top-K KL + ``lk_lambda * (1 - sum(min(p_t, q_s)))`` speculative alignment loss.
+
+
+.. py:function:: lk_lambda_topk_loss(student_logits: torch.Tensor, teacher_logits: torch.Tensor, *, k: int = 4096, temperature: float = 1.0, reverse: bool = False, lk_lambda: float = 0.5) -> tuple[torch.Tensor, torch.Tensor]
+
+   Compute per-token ``TopK-KL + lk_lambda * TV`` loss and speculative ``accept_rate``.
 
 
 .. py:class:: TopKLogitsKLLoss(top_k: int = 4096, temperature: float = 1.0, chunk_size: int = 1024, reverse: bool = False, *, chunk: Optional[int] = None)
