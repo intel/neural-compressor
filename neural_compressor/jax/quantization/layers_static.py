@@ -70,7 +70,30 @@ def register_static_quantized_layer(clso):
     return decorator
 
 
-class MinMaxObserver(keras.layers.Layer):
+class _CalibrationCounterMixin:
+    """Counts the batches and samples (leading dimension) an observer has seen.
+
+    Recorded in the quantization recipe (see ``neural_compressor.jax.quantization.recipe``).
+    """
+
+    def _add_counters(self):
+        self.num_batches = self.add_weight(
+            shape=(), initializer="zeros", trainable=False, name="num_batches", dtype="int32"
+        )
+        self.num_samples = self.add_weight(
+            shape=(), initializer="zeros", trainable=False, name="num_samples", dtype="int32"
+        )
+
+    def _count(self, inputs):
+        self.num_batches.assign_add(1)
+        self.num_samples.assign_add(inputs.shape[0] if len(inputs.shape) > 0 else 1)
+
+    def get_calibration_counts(self):
+        """Return ``{"num_batches": ..., "num_samples": ...}`` observed so far."""
+        return {"num_batches": int(self.num_batches.value), "num_samples": int(self.num_samples.value)}
+
+
+class MinMaxObserver(_CalibrationCounterMixin, keras.layers.Layer):
     """Observer that tracks running min/max values for calibration."""
 
     def __init__(self, *args, **kwargs):
@@ -99,6 +122,7 @@ class MinMaxObserver(keras.layers.Layer):
             name="max_val",
             dtype=self.compute_dtype,
         )
+        self._add_counters()
         self.supports_masking = True
 
     def call(self, inputs, mask=None):
@@ -128,6 +152,7 @@ class MinMaxObserver(keras.layers.Layer):
 
             self.min_val.assign(keras.ops.minimum(self.min_val, batch_min))
             self.max_val.assign(keras.ops.maximum(self.max_val, batch_max))
+            self._count(inputs)
         return inputs
 
     def build(self, input_shape):
@@ -158,7 +183,7 @@ class MinMaxObserver(keras.layers.Layer):
         return not (jnp.isinf(self.min_val.value).any())
 
 
-class AbsMaxObserver(keras.layers.Layer):
+class AbsMaxObserver(_CalibrationCounterMixin, keras.layers.Layer):
     """Observer that tracks the running maximum absolute value for calibration."""
 
     def __init__(self, *args, **kwargs):
@@ -180,6 +205,7 @@ class AbsMaxObserver(keras.layers.Layer):
             name="max_abs_val",
             dtype=self.compute_dtype,
         )
+        self._add_counters()
         self.supports_masking = True
 
     def call(self, inputs, mask=None):
@@ -205,6 +231,7 @@ class AbsMaxObserver(keras.layers.Layer):
                 batch_max_abs = keras.ops.max(ops.abs(inputs))
 
             self.max_abs_val.assign(keras.ops.maximum(self.max_abs_val, batch_max_abs))
+            self._count(inputs)
         return inputs
 
     def build(self, input_shape):
