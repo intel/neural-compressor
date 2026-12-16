@@ -131,6 +131,26 @@ def _patch_compressed_tensors_nvfp4() -> None:
                 ).reshape(original_shape)
         return original_linear_apply(self, layer, x, bias)
 
+    def _native_nvfp4_moe_kernel_available(layer: Any) -> bool:
+        try:
+            from vllm.model_executor.layers.fused_moe.oracle.nvfp4 import (
+                NvFp4MoeBackend,
+                select_nvfp4_moe_backend,
+            )
+            from vllm.model_executor.layers.quantization.utils.quant_utils import (
+                kNvfp4Dynamic,
+                kNvfp4Static,
+            )
+
+            backend, _ = select_nvfp4_moe_backend(layer.moe_config, kNvfp4Static, kNvfp4Dynamic)
+            return backend not in (
+                NvFp4MoeBackend.MARLIN,
+                NvFp4MoeBackend.EMULATION,
+                NvFp4MoeBackend.NONE,
+            )
+        except Exception:
+            return False
+
     def get_nvfp4_qdq_moe_method(quant_config: Any, layer: Any, layer_name: str):
         enabled = getattr(CompressedTensorsConfig, "_vllm_qdq_nvfp4_enabled", False)
         if enabled:
@@ -141,12 +161,35 @@ def _patch_compressed_tensors_nvfp4() -> None:
             if scheme_dict is not None and all(item == scheme_dict for item in scheme_dicts[:-1]):
                 weight_quant = scheme_dict.get("weights")
                 input_quant = scheme_dict.get("input_activations")
+                scheme_format = str(scheme_dict.get("format") or "")
+                if (
+                    scheme_format in {"nvfp4-e5m3-pack-quantized", "nvfp4-e5m3-gs-pack-quantized"}
+                    and quant_config._is_nvfp4_format(weight_quant)
+                    and quant_config._is_nvfp4_format(input_quant)
+                ):
+                    from .inc_nvfp4_e5m3_moe import INCNvfp4UE5M3MoEMethod
+
+                    with_global_scale = scheme_format == "nvfp4-e5m3-gs-pack-quantized"
+                    logger.warning_once(
+                        "NVFP4_E5M3 QDQ MoE path selected: INCNvfp4UE5M3MoEMethod "
+                        "(first layer: %s, global_scale=%s)",
+                        layer_name,
+                        with_global_scale,
+                    )
+                    return INCNvfp4UE5M3MoEMethod(
+                        layer.moe_config,
+                        weight_quant.group_size,
+                        with_global_scale=with_global_scale,
+                    )
                 if quant_config._is_nvfp4_format(weight_quant) and quant_config._is_nvfp4_format(input_quant):
-                    if _native_nvfp4_kernel_available():
+                    if _native_nvfp4_kernel_available() and _native_nvfp4_moe_kernel_available(layer):
                         return original_moe_method(quant_config, layer, layer_name)
 
                     from .inc_nvfp4_moe import INCNvfp4QDQMoEMethod
 
+                    logger.warning_once(
+                        "NVFP4 QDQ MoE path selected: INCNvfp4QDQMoEMethod (first layer: %s)", layer_name
+                    )
                     return INCNvfp4QDQMoEMethod(layer.moe_config, weight_quant.group_size)
         return original_moe_method(quant_config, layer, layer_name)
 
