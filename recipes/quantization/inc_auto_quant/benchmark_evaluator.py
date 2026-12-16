@@ -909,9 +909,7 @@ def _lm_eval_sample_count(
             if not isinstance(child_value, Mapping):
                 continue
             child_metric = _lm_eval_metric_key(child_value, {})
-            total += _lm_eval_sample_count(
-                child_name, child_value, child_metric, samples, merged, group_subtasks
-            ) or 0
+            total += _lm_eval_sample_count(child_name, child_value, child_metric, samples, merged, group_subtasks) or 0
         if total > 0:
             return total
     return None
@@ -974,9 +972,7 @@ def _parse_lm_eval(root: Path, tasks: Sequence[str] | None = None) -> dict[str, 
         score = value[metric_key]
         if not _finite(score):
             raise BenchmarkError(f"lm_eval metric {task}/{metric_key} is not finite")
-        num_samples = _lm_eval_sample_count(
-            task, value, metric_key, samples, merged, group_subtasks
-        )
+        num_samples = _lm_eval_sample_count(task, value, metric_key, samples, merged, group_subtasks)
         if type(num_samples) is not int or num_samples < 1:
             raise BenchmarkError(f"lm_eval result for {task!r} has no positive sample count")
         fingerprint_payload = {
