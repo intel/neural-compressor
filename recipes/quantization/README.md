@@ -1,4 +1,4 @@
-# inc_auto_quant: AutoRound quantization sweeps for Neural Compressor
+# inc_auto_quant: Agent-driven Automatic Quantization for Neural Compressor
 
 `inc_auto_quant` and its command-line tool `inc-quant` quantize a model with
 AutoRound under several candidate configurations, evaluate each candidate
