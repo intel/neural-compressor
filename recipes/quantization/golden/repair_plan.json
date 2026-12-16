@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "request_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "diagnosis": {
+    "signature": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "category": "resource_exhausted",
+    "phase": "execute",
+    "candidate_id": "candidate-a--0123456789ab",
+    "evidence": {"log": "logs/candidate.log"},
+    "log_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "retry_scope": "candidate"
+  },
+  "action": {
+    "kind": "adjust_evaluation_resources",
+    "reason": "lower GPU memory utilization for the retry",
+    "evidence": {"changes": {"gpu_memory_utilization": 0.5}},
+    "action_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "expected_validation": {
+    "checks": ["import_smoke", "small_generation"],
+    "expected": {}
+  },
+  "invalidation_scope": {
+    "execution_id_changed": true,
+    "rerun": ["baseline", "candidate_eval"]
+  },
+  "rollback": {"notes": ["restore previous GPU utilization"]},
+  "requires_approval": true,
+  "unresolved": []
+}

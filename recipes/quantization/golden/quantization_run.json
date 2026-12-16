@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "source": "local_adapter",
+  "model": "org/example-moe",
+  "output_dir": "/work/sweep/experts-mxfp4-attn-mxfp8/quantized",
+  "resolved_model_path": "/work/sweep/experts-mxfp4-attn-mxfp8/quantized/model-mxfp8",
+  "export_format": "llm_compressor",
+  "layer_config": {
+    "mlp.experts": {
+      "bits": 4,
+      "data_type": "mx_fp"
+    },
+    "self_attn": {
+      "bits": 8,
+      "data_type": "mx_fp"
+    },
+    "lm_head": {
+      "bits": 16,
+      "data_type": "fp"
+    }
+  },
+  "resolved_recipe": "hmt-awq-rtn",
+  "auto_round_version": "0.18.0",
+  "reloading": false,
+  "requested_config_sha256": "fc726bfee548cc0c36b2879c50dc41d1e271900e40cc54a31bc99ffb60ebb058",
+  "resolved_config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+}

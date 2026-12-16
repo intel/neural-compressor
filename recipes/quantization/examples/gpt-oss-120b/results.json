@@ -1,0 +1,139 @@
+{
+  "baseline_mxfp4": {
+    "average": 0.895325,
+    "evidence": {
+      "evaluation_result": "eval_evalscope_high/evaluation_result.json",
+      "evaluation_result_sha256": "efdb199d27cb34e9ccd945d3c194d2fe03ba9c49d161f49f5b573b9e583ee1a7",
+      "raw_result_sha256": "ff891529d48fa0b3a829dd63e4ba239340896fb87230c8d054ebc47852db8881"
+    },
+    "model": "openai/gpt-oss-120b (original MXFP4)",
+    "tasks": {
+      "aime25": {
+        "correct": 28,
+        "num_samples": 30,
+        "score": 0.9333
+      },
+      "gpqa_diamond": {
+        "correct": 156,
+        "num_samples": 198,
+        "score": 0.7879
+      },
+      "gsm8k": {
+        "correct": 1274,
+        "num_samples": 1319,
+        "score": 0.9659
+      },
+      "mmlu": {
+        "correct": 12556,
+        "num_samples": 14042,
+        "score": 0.8942
+      }
+    }
+  },
+  "evaluation": {
+    "driver": "evalscope_script",
+    "eval_batch_size": 64,
+    "gpu_memory_utilization": 0.9,
+    "hardware": "4 x NVIDIA RTX 6000D (sm120)",
+    "max_model_len": 131072,
+    "max_tokens": 65536,
+    "note": "Single run at temperature=1.0. aime25 has 30 samples; one question is 3.33 percentage points.",
+    "num_runs": 1,
+    "reasoning_effort": "high",
+    "script": "benchmark/evalscope/run_evalscope.sh",
+    "tasks": [
+      "aime25",
+      "gpqa_diamond",
+      "gsm8k",
+      "mmlu"
+    ],
+    "temperature": 1.0,
+    "tensor_parallel_size": 4,
+    "top_p": 1.0
+  },
+  "nvfp4": {
+    "average": 0.878425,
+    "evidence": {
+      "evaluation_id": "91429eae1961d861bb6cf4b8e8f86e697d060ab9811c56b1d0c02689828d38f2",
+      "evaluation_identity_sha256": "f9eea36e70e6e8dfa8edf3f8e2edc7b28f28e074a7da45dc58c947c57cce1be3",
+      "raw_result_sha256": "23b7cfbf53d3b93163575c743833e6069a2d8cdeb1a22a11ff6fbae9c6be79a7",
+      "result": "runs/gpt-oss-120b-nvfp4/sweep/candidates/experts-nvfp4-rtn--f90da2bac58e/result.json"
+    },
+    "gate": "PASS",
+    "model": "routed experts NVFP4 (E4M3 block scale + global scale)",
+    "relative_average_loss": 0.0188758272,
+    "relative_loss_by_task": {
+      "aime25": 0.0356798457,
+      "gpqa_diamond": 0.0256377713,
+      "gsm8k": 0.0008282431,
+      "mmlu": 0.0148736301
+    },
+    "tasks": {
+      "aime25": {
+        "correct": 27,
+        "num_samples": 30,
+        "score": 0.9
+      },
+      "gpqa_diamond": {
+        "correct": 152,
+        "num_samples": 198,
+        "score": 0.7677
+      },
+      "gsm8k": {
+        "correct": 1273,
+        "num_samples": 1319,
+        "score": 0.9651
+      },
+      "mmlu": {
+        "correct": 12370,
+        "num_samples": 14042,
+        "score": 0.8809
+      }
+    }
+  },
+  "nvfp4_e5m3": {
+    "average": 0.89385,
+    "evidence": {
+      "note": "The E5M3 one-round evaluation used run_evalscope_eval.py (same INC evaluator and run_evalscope.sh). The parent process was killed after the driver started, but the child driver completed all tasks; no standardized evaluation_result.json was written.",
+      "raw_reports": "eval_evalscope_e5m3_1run/run-1/gpt-oss-120b-BF16-nvfp4v2-w4g16-tp4-evalscope/outputs_20261216_023203",
+      "report_sha256": {
+        "aime25": "d0fafe6e487080c96491cedd02c282b57cd79215acb46d9fc7a7b94aa4fbc9bf",
+        "gpqa_diamond": "f2c11d711c173aebb304591f5d7c45713125d058ffeafaeb41238060f25ad4b0",
+        "gsm8k": "3e0ce47624e697528744f963f09e1022fb516f88179d03a8c07513ee5178c515",
+        "mmlu": "cc93942b3efcff28a3ee36b00326d1b056de44fa6d775d5b5223bafa449a1d68"
+      }
+    },
+    "gate": "PASS",
+    "model": "routed experts NVFP4_E5M3 (UE5M3 block scale, no global scale)",
+    "relative_average_loss": 0.0016474465,
+    "relative_loss_by_task": {
+      "aime25": 0.0,
+      "gpqa_diamond": 0.0,
+      "gsm8k": 0.0008282431,
+      "mmlu": 0.0057034221
+    },
+    "tasks": {
+      "aime25": {
+        "correct": 28,
+        "num_samples": 30,
+        "score": 0.9333
+      },
+      "gpqa_diamond": {
+        "correct": 156,
+        "num_samples": 198,
+        "score": 0.7879
+      },
+      "gsm8k": {
+        "correct": 1273,
+        "num_samples": 1319,
+        "score": 0.9651
+      },
+      "mmlu": {
+        "correct": 12485,
+        "num_samples": 14042,
+        "score": 0.8891
+      }
+    }
+  },
+  "schema": "gpt-oss-120b-example-results-v1"
+}

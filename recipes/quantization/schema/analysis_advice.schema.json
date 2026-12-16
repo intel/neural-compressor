@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analysis_advice.schema.json",
+  "title": "Validated model analysis advice",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_sha256", "module_mappings", "scheme_policies", "resolved_unknowns", "warnings", "unknowns", "evidence_refs", "requires_review", "advisor"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "module_mappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "family", "rationale", "evidence_ref"],
+        "properties": {
+          "pattern": {"type": "string", "minLength": 1},
+          "family": {"type": "string", "minLength": 1},
+          "rationale": {"type": "string", "minLength": 1},
+          "evidence_ref": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "scheme_policies": {"type": "array", "items": {"type": "object"}},
+    "resolved_unknowns": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "unknowns": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "requires_review": {"type": "boolean"},
+    "advisor": {"$ref": "common.schema.json#/$defs/advisorIdentity"}
+  }
+}

@@ -51,6 +51,15 @@ native W4A4 backend. `nvfp4_v2` and `nvfp4_v2_gs` always use their QDQ schemes.
 Compressed-tensors NVFP4 LLMC checkpoints use the same QDQ behavior on the
 W4A16 Marlin fallback selected by GPUs without native FP4 compute, including H200.
 
+GPT-OSS compressed-tensors checkpoints are supported explicitly:
+
+- `nvfp4-pack-quantized` routes to `INCNvfp4QDQMoEMethod` when the native NVFP4
+  MoE kernel is unavailable (for example on sm120 with expert bias).
+- `nvfp4-e5m3-pack-quantized` and `nvfp4-e5m3-gs-pack-quantized` route to
+  `INCNvfp4UE5M3MoEMethod`.
+- Both Marlin MoE methods register and prepare `w13_bias` / `w2_bias` for
+  GPT-OSS expert bias.
+
 ## Limitations
 
 - Checkpoint-backed dense and MoE execution requires group size 16 and BF16 activations.

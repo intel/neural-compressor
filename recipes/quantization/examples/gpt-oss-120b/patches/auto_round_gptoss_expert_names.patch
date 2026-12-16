@@ -1,0 +1,20 @@
+--- /home/guest/lkk/gpt-oss-120b-work/patches/orig_auto_round_model.py	2026-12-15 12:57:14.793342477 +0000
++++ /home/guest/lkk/gpt-oss-120b-work/venv_gpt_oss_nightly/lib/python3.12/site-packages/auto_round/utils/model.py	2026-12-15 12:57:55.720344428 +0000
+@@ -1689,6 +1689,8 @@
+             "Qwen3VLMoeTextSparseMoeBlock",
+             "Qwen3OmniMoeThinkerTextSparseMoeBlock",
+             "Qwen3OmniMoeTalkerTextSparseMoeBlock",
++            "SequentialGPTOSSMoE",
++            "GptOssMLP",
+         ],
+     ):
+         return ["gate_proj", "down_proj", "up_proj"]
+@@ -1730,6 +1732,8 @@
+             "DeepseekMoE",
+             "DeepseekV2MoE",
+             "DeepseekV3MoE",
++            "SequentialGPTOSSMoE",
++            "GptOssMLP",
+         ],
+     ):
+         # gate_proj and up_proj are input projections, down_proj is output

@@ -1,0 +1,35 @@
+{
+  "advisor": {
+    "config_sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+    "model": "kimi-k3",
+    "name": "kimi-code",
+    "version": "0.28.1"
+  },
+  "evidence_refs": [
+    "evidence/model/config.json"
+  ],
+  "module_mappings": [
+    {
+      "evidence_ref": "evidence/model/config.json",
+      "family": "attention",
+      "pattern": "model.layers.\\d+.custom_block",
+      "rationale": "custom_block owns q/k/v projections and matches the attention contract"
+    }
+  ],
+  "request_sha256": "65658efde5d7ac2a639c2bd609ca57148c8fb4be6b6ed9f767a29cc93fe8fc83",
+  "requires_review": false,
+  "resolved_unknowns": [
+    "unclassified:model.layers.N.custom_block.weight"
+  ],
+  "schema_version": 1,
+  "scheme_policies": [
+    {
+      "family": "attention",
+      "pattern": "model.layers.*.custom_block",
+      "rationale": "attention-sensitive block stays at 8-bit",
+      "scheme": "MXFP8"
+    }
+  ],
+  "unknowns": [],
+  "warnings": []
+}

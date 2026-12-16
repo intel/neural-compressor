@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "benchmark_config": {
+    "driver": "lm_eval_script",
+    "tasks": ["piqa"],
+    "backend": "vllm",
+    "runtime": "vllm",
+    "batch_size": "auto",
+    "num_runs": 1,
+    "temperature": 0.0,
+    "top_p": null,
+    "max_tokens": null,
+    "max_model_len": 8192,
+    "gpu_memory_utilization": 0.85,
+    "generation_config": {},
+    "model_family": null
+  },
+  "serve_args": {},
+  "eval_args": {"static_kv_dtype": "auto"},
+  "unsupported_recipe_args": [],
+  "warnings": [],
+  "recipe_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "recipe_status": "matched",
+  "source_url": "https://recipes.vllm.ai/org/example"
+}
