@@ -276,3 +276,17 @@ def test_nested_export_resolution(tmp_path):
     (nested / "config.json").write_text("{}")
     assert resolve_export_dir(root) == nested
     assert resolve_export_dir(tmp_path / "missing") == tmp_path / "missing"
+
+
+def test_report_serializes_torch_dtype_in_resolved_layer_config(tmp_path):
+    dtype = type("dtype", (), {"__module__": "torch", "__str__": lambda self: "torch.float16"})()
+    config = {
+        "scheme": "NVFP4",
+        "layer_config": {"mlp.experts": {"bits": 4, "scale_dtype": dtype}},
+    }
+    output = tmp_path / "candidate" / "quantized"
+    result = AutoRoundAdapter(autoround_cls=FakeAutoRound).quantize("org/example", config, output)
+    assert result.layer_config["mlp.experts"]["scale_dtype"] == "torch.float16"
+    report = json.loads((output / "quantization_run.json").read_text())
+    assert report["layer_config"]["mlp.experts"]["scale_dtype"] == "torch.float16"
+    assert len(result.resolved_config_sha256) == 64

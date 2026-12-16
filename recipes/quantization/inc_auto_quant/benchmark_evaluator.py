@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from inc_auto_quant.contracts import canonical_json_bytes, config_sha256
 from inc_auto_quant.sweep import EvaluationResult
@@ -454,7 +454,7 @@ class LmEvalScriptEvaluator(_BaseEvaluator):
                 eval_args=eval_args,
             )
             logs.append(str(log))
-            runs.append(_parse_lm_eval(cwd))
+            runs.append(_parse_lm_eval(cwd, tasks=self.config.tasks))
         result = _aggregate_lm_eval(runs)
         details = self._details(
             model_path,
@@ -613,7 +613,7 @@ class DirectLmEvalEvaluator(_BaseEvaluator):
                 env=self._env(cwd, eval_args),
             )
             logs.append(str(log))
-            runs.append(_parse_lm_eval(cwd))
+            runs.append(_parse_lm_eval(cwd, tasks=self.config.tasks))
         result = _aggregate_lm_eval(runs)
         details = self._details(
             model_path,
@@ -864,13 +864,67 @@ class DirectEvalscopeEvaluator(_BaseEvaluator):
         return EvaluationResult(result["score"], result["metrics"], details=details)
 
 
-def _parse_lm_eval(root: Path) -> dict[str, Any]:
+_LM_EVAL_NON_METRIC_KEYS = frozenset({"sample_len", "sample_count", "num_samples"})
+
+
+def _lm_eval_group_leaves(task: str, group_subtasks: Mapping[str, Any]) -> list[str]:
+    children = group_subtasks.get(task)
+    if not isinstance(children, (list, tuple)) or not children:
+        return []
+    leaves: list[str] = []
+    for child in children:
+        child_name = str(child)
+        nested = _lm_eval_group_leaves(child_name, group_subtasks)
+        leaves.extend(nested if nested else [child_name])
+    return sorted(dict.fromkeys(leaves))
+
+
+def _lm_eval_sample_count(
+    task: str,
+    value: Mapping[str, Any],
+    metric_key: str,
+    samples: Mapping[str, Any],
+    merged: Mapping[str, Any],
+    group_subtasks: Mapping[str, Any],
+) -> int | None:
+    entry = samples.get(task) or {}
+    for key in ("effective", "original"):
+        count = entry.get(key)
+        if type(count) is int and count > 0:
+            return count
+    sample_count = value.get("sample_count")
+    if isinstance(sample_count, Mapping):
+        count = sample_count.get(metric_key)
+        if type(count) is int and count > 0:
+            return count
+    sample_len = value.get("sample_len")
+    if type(sample_len) is int and sample_len > 0:
+        return sample_len
+    children = group_subtasks.get(task)
+    if isinstance(children, (list, tuple)):
+        total = 0
+        for child in children:
+            child_name = str(child)
+            child_value = merged.get(child_name)
+            if not isinstance(child_value, Mapping):
+                continue
+            child_metric = _lm_eval_metric_key(child_value, {})
+            total += _lm_eval_sample_count(
+                child_name, child_value, child_metric, samples, merged, group_subtasks
+            ) or 0
+        if total > 0:
+            return total
+    return None
+
+
+def _parse_lm_eval(root: Path, tasks: Sequence[str] | None = None) -> dict[str, Any]:
     files = sorted(Path(root).rglob("results_*.json"))
     if not files:
         raise BenchmarkError(f"lm_eval produced no results_*.json under {root}")
     merged: dict[str, Any] = {}
     configs: dict[str, Any] = {}
     samples: dict[str, Any] = {}
+    group_subtasks: dict[str, Any] = {}
     for path in files:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -879,34 +933,67 @@ def _parse_lm_eval(root: Path) -> dict[str, Any]:
         results = data.get("results")
         if not isinstance(results, dict) or not results:
             raise BenchmarkError(f"lm_eval result has no results object: {path}")
-        for task, value in results.items():
+        file_groups = data.get("groups")
+        candidates = dict(results)
+        if isinstance(file_groups, dict):
+            for task, value in file_groups.items():
+                candidates.setdefault(task, value)
+        for task, value in candidates.items():
             if task in merged and canonical_json_bytes(merged[task]) != canonical_json_bytes(value):
                 raise BenchmarkError(f"lm_eval produced conflicting results for task {task!r}")
             merged[task] = value
-            configs[task] = (data.get("configs") or {}).get(task, {})
-            samples[task] = (data.get("n-samples") or {}).get(task, {})
+        file_configs = data.get("configs")
+        if isinstance(file_configs, dict):
+            for task, config in file_configs.items():
+                configs.setdefault(task, config)
+        file_samples = data.get("n-samples")
+        if isinstance(file_samples, dict):
+            for task, sample in file_samples.items():
+                samples.setdefault(task, sample)
+        file_subtasks = data.get("group_subtasks")
+        if isinstance(file_subtasks, dict):
+            for task, children in file_subtasks.items():
+                if isinstance(children, (list, tuple)):
+                    group_subtasks.setdefault(task, [str(child) for child in children])
+    if tasks is not None:
+        selected = list(dict.fromkeys(str(task) for task in tasks))
+        missing = [task for task in selected if task not in merged]
+        if missing:
+            raise BenchmarkError(f"lm_eval result is missing requested task(s): {missing}")
+    else:
+        selected = list(merged)
     metrics = {}
-    for task, value in merged.items():
-        metric_key = _lm_eval_metric_key(value, configs.get(task, {}))
+    for task in selected:
+        value = merged[task]
+        if not isinstance(value, Mapping):
+            raise BenchmarkError(f"lm_eval result for {task!r} is not an object")
+        config = configs.get(task) or {}
+        if not isinstance(config, Mapping):
+            config = {}
+        metric_key = _lm_eval_metric_key(value, config)
         score = value[metric_key]
         if not _finite(score):
             raise BenchmarkError(f"lm_eval metric {task}/{metric_key} is not finite")
-        num_samples = samples.get(task, {}).get("effective") or samples.get(task, {}).get("original")
+        num_samples = _lm_eval_sample_count(
+            task, value, metric_key, samples, merged, group_subtasks
+        )
         if type(num_samples) is not int or num_samples < 1:
             raise BenchmarkError(f"lm_eval result for {task!r} has no positive sample count")
+        fingerprint_payload = {
+            "dataset_path": config.get("dataset_path"),
+            "dataset_name": config.get("dataset_name"),
+            "test_split": config.get("test_split"),
+            "num_fewshot": config.get("num_fewshot"),
+            "num_samples": num_samples,
+        }
+        if not config:
+            fingerprint_payload["group"] = task
+            fingerprint_payload["subtasks"] = _lm_eval_group_leaves(task, group_subtasks)
         metrics[task] = {
             "metric": metric_key,
             "score": score,
             "num_samples": num_samples,
-            "sample_fingerprint": config_sha256(
-                {
-                    "dataset_path": configs.get(task, {}).get("dataset_path"),
-                    "dataset_name": configs.get(task, {}).get("dataset_name"),
-                    "test_split": configs.get(task, {}).get("test_split"),
-                    "num_fewshot": configs.get(task, {}).get("num_fewshot"),
-                    "num_samples": num_samples,
-                }
-            ),
+            "sample_fingerprint": config_sha256(fingerprint_payload),
         }
     score = sum(metric["score"] for metric in metrics.values()) / len(metrics)
     return {
@@ -920,13 +1007,21 @@ def _lm_eval_metric_key(result: Mapping[str, Any], config: Mapping[str, Any]) ->
     candidates = [
         key
         for key, value in result.items()
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and not key.endswith("_stderr")
+        if isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and not key.endswith("_stderr")
+        and key not in _LM_EVAL_NON_METRIC_KEYS
     ]
     preferred = (config.get("metric_list") or [{}])[0].get("metric")
     if preferred:
         matching = [key for key in candidates if key.split(",", 1)[0] == preferred]
         if matching:
             return matching[0]
+    sample_count = result.get("sample_count")
+    if isinstance(sample_count, Mapping):
+        for key in sample_count:
+            if key in candidates:
+                return key
     if not candidates:
         raise BenchmarkError("lm_eval result contains no numeric metric")
     return candidates[0]

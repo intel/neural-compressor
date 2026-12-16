@@ -112,6 +112,55 @@ def test_lm_eval_num_runs_are_aggregated(tmp_path):
     assert (tmp_path / "eval" / "run-2").is_dir()
 
 
+def test_lm_eval_group_results_use_requested_top_level_tasks(tmp_path):
+    import json
+
+    group_result = {
+        "name": "mmlu",
+        "alias": "mmlu",
+        "sample_len": 100,
+        "acc,none": 0.65,
+        "acc_stderr,none": 0.01,
+        "sample_count": {"acc,none": 100},
+    }
+    payload = {
+        "results": {
+            "piqa": {"name": "piqa", "sample_len": 2, "acc,none": 0.7, "acc_stderr,none": 0.1},
+            "mmlu_abstract_algebra": {
+                "name": "mmlu_abstract_algebra",
+                "sample_len": 100,
+                "acc,none": 0.6,
+                "acc_stderr,none": 0.01,
+            },
+            "mmlu": group_result,
+        },
+        "groups": {"mmlu": group_result},
+        "group_subtasks": {"mmlu": ["mmlu_abstract_algebra"]},
+        "configs": {
+            "piqa": {"metric_list": [{"metric": "acc"}], "dataset_path": "piqa"},
+            "mmlu_abstract_algebra": {
+                "metric_list": [{"metric": "acc"}],
+                "dataset_path": "mmlu_abstract_algebra",
+            },
+        },
+        "n-samples": {
+            "piqa": {"effective": 2},
+            "mmlu_abstract_algebra": {"effective": 100},
+        },
+    }
+    script = write_script(
+        tmp_path / "lm_eval.sh",
+        "mkdir -p results\ncat > results/results_fake.json <<'JSON'\n%s\nJSON\n" % json.dumps(payload),
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval_script", tasks=("piqa", "mmlu"), script_path=script)
+    result = LmEvalScriptEvaluator(config).evaluate("org/model", output_dir=tmp_path / "eval", eval_args={})
+    assert set(result.metrics) == {"piqa", "mmlu"}
+    assert result.metrics["mmlu"]["metric"] == "acc,none"
+    assert result.metrics["mmlu"]["score"] == pytest.approx(0.65)
+    assert result.metrics["mmlu"]["num_samples"] == 100
+    assert result.score == pytest.approx(0.675)
+
+
 def test_lm_eval_missing_or_invalid_results_are_rejected(tmp_path):
     empty = write_script(tmp_path / "empty.sh", "exit 0\n")
     config = BenchmarkEvalConfig(driver="lm_eval_script", tasks=("piqa",), script_path=empty)

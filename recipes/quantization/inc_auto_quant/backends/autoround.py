@@ -150,6 +150,8 @@ def _public_value(value: Any) -> Any:
         return value
     if isinstance(value, Path):
         return str(value)
+    if type(value).__module__ == "torch" and type(value).__name__ == "dtype":
+        return str(value)
     if isinstance(value, dict):
         return {str(key): _public_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
@@ -351,14 +353,14 @@ class AutoRoundAdapter:
 
             AutoModelForCausalLM.from_pretrained(resolved_path, device_map="auto")
 
-        resolved_layers = getattr(rounder, "layer_config", kwargs.get("layer_config", {})) or {}
+        resolved_layers = _public_value(getattr(rounder, "layer_config", kwargs.get("layer_config", {})) or {})
         resolved_recipe = getattr(rounder, "resolved_recipe", None)
         recipe_name = getattr(resolved_recipe, "name", None) or _params(config).get("recipe")
         if recipe_name is not None and not isinstance(recipe_name, str):
             recipe_name = getattr(recipe_name, "name", str(recipe_name))
         resolved = {
             "init_kwargs": {key: _public_value(value) for key, value in kwargs.items() if key != "tokenizer"},
-            "resolved_layer_config": _public_value(resolved_layers),
+            "resolved_layer_config": resolved_layers,
             "resolved_recipe": recipe_name,
         }
         result = QuantizationResult(
