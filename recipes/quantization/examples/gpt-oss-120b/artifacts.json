@@ -1,0 +1,71 @@
+{
+  "baseline_model": {
+    "bytes": 68940335550,
+    "id": "openai/gpt-oss-120b",
+    "path": "/path/to/gpt-oss-120b",
+    "quantization": "MXFP4",
+    "shards": 13
+  },
+  "nvfp4": {
+    "bytes": 68840583600,
+    "candidate_id": "experts-nvfp4-rtn--f90da2bac58e",
+    "checkpoint_fingerprint": "6dcee7757808f7fad51a199f953503c37df268333d4e61d0922ba086c3c2bd44",
+    "format": "nvfp4-pack-quantized",
+    "gate": "PASS",
+    "ignored_layers": [
+      "self_attn",
+      "mlp.router",
+      "embed_tokens",
+      "lm_head"
+    ],
+    "model_path": "runs/gpt-oss-120b-nvfp4/sweep/candidates/experts-nvfp4-rtn--f90da2bac58e/quantized/gpt-oss-120b-BF16-nvfp-w4g16",
+    "plan_id": "4c16138348d020b7a3fe4958496eed54a548e19861969b03d1cde9c4680ab785",
+    "quant_method": "compressed-tensors",
+    "quantization_seconds": 352.98,
+    "relative_average_loss": 0.0188758272,
+    "requested_config_sha256": "f90da2bac58e955330e3f86a9478b13f82dff1de1b01d775b53203ec184daf6f",
+    "resolved_config_sha256": "d67d7c77db8ecd9cb15801ec61372de99806b114912e236fc9267cd6bbe7af3b",
+    "scheme": "NVFP4",
+    "shards": 13,
+    "tensors": 69591,
+    "workdir": "runs/gpt-oss-120b-nvfp4"
+  },
+  "nvfp4_e5m3": {
+    "bytes": 68837204272,
+    "candidate_id": "experts-nvfp4-e5m3-rtn-full--79e3c030b901",
+    "checkpoint_fingerprint": "5390981ec8e1caa9e6676064c96170c2ea1bf6005130a53c761711d97ac40d7f",
+    "export_seconds": 32,
+    "format": "nvfp4-e5m3-pack-quantized",
+    "gate": "PASS",
+    "ignored_layers": [
+      "self_attn",
+      "mlp.router",
+      "embed_tokens",
+      "lm_head"
+    ],
+    "model_path": "runs/gpt-oss-120b-e5m3-full/sweep/candidates/experts-nvfp4-e5m3-rtn-full--79e3c030b901/quantized/gpt-oss-120b-BF16-nvfp4v2-w4g16",
+    "notes": [
+      "disable_model_free=true is required for the regular AutoRound layout path.",
+      "The model-free export at runs/gpt-oss-120b-e5m3 is invalid and must not be used."
+    ],
+    "plan_id": "c36157f63a14f3158c508fcbc385134f603731b5a9f667021ecf6bc44befabbc",
+    "quant_method": "compressed-tensors",
+    "quantization_seconds": 419,
+    "relative_average_loss": 0.0016474465,
+    "requested_config_sha256": "79e3c030b901a5fbd0ac4aea1deede8f04bdea2408f6964a13afd8b9868eae70",
+    "resolved_config_sha256": "c127e563251a73b8483cb0acbedb34d8a89a91a72e9bf07bacf443c9d2733eee",
+    "scheme": "NVFP4_E5M3",
+    "shards": 14,
+    "tensors": 41943,
+    "workdir": "runs/gpt-oss-120b-e5m3-full"
+  },
+  "reference_run_root": "/home/guest/lkk/gpt-oss-120b-work",
+  "schema": "gpt-oss-120b-example-artifacts-v1",
+  "source_model": {
+    "bytes": 233686373721,
+    "id": "unsloth/gpt-oss-120b-BF16",
+    "path": "/path/to/gpt-oss-120b-BF16",
+    "shards": 73,
+    "torch_dtype": "bfloat16"
+  }
+}
