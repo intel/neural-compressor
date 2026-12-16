@@ -63,6 +63,8 @@ class BitPack:
     def pack_4bit_u8(W_q):  # uint8 > uint8/2
         """Packs the given 4-bit tensor into 8-bit unsigned integers.
 
+        Rows are packed in pairs; an odd last row is zero-padded so no row is dropped.
+
         Args:
             W_q (torch.Tensor): The input tensor.
 
@@ -70,6 +72,8 @@ class BitPack:
             torch.Tensor: The packed tensor.
         """
         W_q = W_q.to(torch.uint8)
+        if len(W_q) % 2 != 0:
+            W_q = torch.cat([W_q, W_q.new_zeros((1, W_q.shape[1]))], dim=0)
         _step = int(len(W_q) / 2)
         return (W_q[:_step] << 4) | W_q[_step:]
 
@@ -96,6 +100,8 @@ class BitPack:
     def pack_2bit_u8(W_q):  # uint8 > uint8/4
         """Packs the given 2-bit tensor into 8-bit unsigned integers.
 
+        Rows are packed in groups of four; trailing rows are zero-padded to a complete group.
+
         Args:
             W_q (torch.Tensor): The input tensor.
 
@@ -103,6 +109,9 @@ class BitPack:
             torch.Tensor: The packed tensor.
         """
         W_q = W_q.to(torch.uint8)
+        pad = (-len(W_q)) % 4
+        if pad:
+            W_q = torch.cat([W_q, W_q.new_zeros((pad, W_q.shape[1]))], dim=0)
         _step = int(len(W_q) / 4)
         return W_q[:_step] << 6 | W_q[_step : 2 * _step] << 4 | W_q[2 * _step : 3 * _step] << 2 | W_q[3 * _step :]
 

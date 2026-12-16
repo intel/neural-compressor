@@ -12,7 +12,7 @@ from neural_compressor.common import options
 from neural_compressor.common.utils import logger
 from neural_compressor.torch.algorithms.weight_only.hqq.config import HQQModuleConfig, QTensorConfig, hqq_global_option
 from neural_compressor.torch.algorithms.weight_only.hqq.core import HQQLinear
-from neural_compressor.torch.quantization import HQQConfig, convert, get_default_hqq_config, prepare, quantize
+from neural_compressor.torch.quantization import HQQConfig, convert, get_default_hqq_config, load, prepare, quantize
 from neural_compressor.torch.utils import accelerator
 
 device = accelerator.current_device_name()
@@ -116,6 +116,43 @@ class TestHQQ:
         loaded_model = load(save_path, copy.deepcopy(fp32_model))
         loaded_model_out = loaded_model(example_inputs)[0]
         assert torch.allclose(qmodel_out_ref, loaded_model_out), "Unexpected result. Please double check."
+
+    @pytest.mark.parametrize(
+        "nbits, group_size, in_features, out_features",
+        [
+            (3, -1, 64, 32),  # 3-bit packs rows in blocks of 10, so 32 rows leave 8 padded rows
+            (2, -1, 64, 30),  # 2-bit packs rows in groups of 4, so 30 rows leave 2 padded rows
+            (4, -1, 64, 33),  # 4-bit packs rows in pairs, so 33 rows leave 1 padded row
+            (2, 30, 60, 32),  # grouped 2-bit where group_size is not a multiple of 4
+            (3, 64, 64, 32),  # grouped 3-bit, already aligned
+            (2, 64, 64, 32),  # grouped 2-bit, already aligned
+        ],
+    )
+    def test_hqq_unaligned_packed_rows(
+        self, nbits, group_size, in_features, out_features, tmp_path, force_use_cpu, force_not_half
+    ):
+        torch.manual_seed(0)
+        float_model = torch.nn.Sequential(torch.nn.Linear(in_features, out_features)).eval()
+        input = torch.randn(4, in_features)
+        with torch.no_grad():
+            expected = float_model(input)
+
+        quant_config = HQQConfig(bits=nbits, group_size=group_size)
+        qmodel = convert(prepare(float_model, quant_config))
+        with torch.no_grad():
+            output = qmodel(input)
+        assert output.shape == expected.shape
+        assert torch.isfinite(output).all()
+        relative_error = (output - expected).norm() / expected.norm()
+        assert relative_error < 0.5, f"unexpected quantization error: {relative_error}"
+
+        save_dir = tmp_path / "saved_results"
+        qmodel.save(str(save_dir))
+        loaded_model = load(
+            str(save_dir), original_model=torch.nn.Sequential(torch.nn.Linear(in_features, out_features)).eval()
+        )
+        with torch.no_grad():
+            torch.testing.assert_close(loaded_model(input), output)
 
     def test_hqq_fallback(self, force_use_cpu, force_not_half):
 
