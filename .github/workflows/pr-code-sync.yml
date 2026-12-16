@@ -33,8 +33,12 @@ jobs:
     steps:
       - name: Git sync
         run: |
-          internal_sha=$(git ls-remote https://github.com/${INNERSOURCE_REPO}.git refs/heads/${INNERSOURCE_BRANCH} | cut -f1)
-          external_sha=$(git ls-remote https://github.com/${EXTERNAL_REPO}.git refs/heads/${EXTERNAL_BRANCH} | cut -f1)
+          internal_sha=$(git ls-remote https://${{ secrets.REPO_SYNC_USER_NAME }}:${{ secrets.REPO_SYNC_SSH_PRIVATE_KEY }}@github.com/${INNERSOURCE_REPO}.git refs/heads/${INNERSOURCE_BRANCH} | cut -f1)
+          external_sha=$(git ls-remote https://${{ secrets.REPO_SYNC_USER_NAME }}:${{ secrets.REPO_SYNC_SSH_PRIVATE_KEY }}@github.com/${EXTERNAL_REPO}.git refs/heads/${EXTERNAL_BRANCH} | cut -f1)
+          if [ -z "$internal_sha" ] || [ -z "$external_sha" ]; then
+              echo "::error::Failed to read branch SHA. Internal SHA: '$internal_sha', External SHA: '$external_sha'"
+              exit 1
+          fi
           if [ "$internal_sha" = "$external_sha" ]; then
               echo "SHAs are aligned, no need to sync. SHA: $internal_sha."
               exit 0
