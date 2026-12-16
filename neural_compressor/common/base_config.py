@@ -231,7 +231,7 @@ class BaseConfig(ABC):
         else:
             raise NotImplementedError(
                 f"The white list should be one of {DEFAULT_WHITE_LIST}, {EMPTY_WHITE_LIST},"
-                " a not empty list, but got {self.white_list}"
+                f" a not empty list, but got {self.white_list}"
             )
         self._is_initialized = True
 
