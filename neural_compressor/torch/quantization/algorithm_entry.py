@@ -133,9 +133,20 @@ def gptq_entry(
 
     # rebuild weight_config for gptq_quantize function
     weight_config = {}
+    algo_config = None
+    fallback_config = None
     for (op_name, op_type), quant_config in configs_mapping.items():
-        if quant_config.name != GPTQ or quant_config.dtype == "fp32":
+        if quant_config.name != GPTQ:
             continue
+        if fallback_config is None:
+            fallback_config = quant_config
+        if quant_config.dtype == "fp32":
+            continue
+        if algo_config is None:
+            # shared options must come from a GPTQ config that quantizes layers, not from
+            # whichever entry happens to be last in the mapping (for example a per-layer
+            # fp32 override or another algorithm's config)
+            algo_config = quant_config
         weight_config[op_name] = {
             "dtype": quant_config.dtype,
             "bits": quant_config.bits,
@@ -155,12 +166,13 @@ def gptq_entry(
             "static_groups": quant_config.static_groups,
             "true_sequential": quant_config.true_sequential,
         }
+    algo_config = algo_config or fallback_config
     kwargs.update(
         {
-            "use_layer_wise": quant_config.use_layer_wise,
-            "use_block_wise": quant_config.use_block_wise,
-            "model_path": quant_config.model_path,
-            "quant_lm_head": quant_config.quant_lm_head,
+            "use_layer_wise": algo_config.use_layer_wise,
+            "use_block_wise": algo_config.use_block_wise,
+            "model_path": algo_config.model_path,
+            "quant_lm_head": algo_config.quant_lm_head,
         }
     )
     kwargs.pop("example_inputs")
