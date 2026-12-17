@@ -425,3 +425,70 @@ class TestGPTQQuant:
             assert (
                 get_woq_linear_num(loaded_model, "INCWeightOnlyLinear") == 30
             ), "Incorrect number of INCWeightOnlyLinear modules"
+
+
+def _build_tiny_plain_model(model_path):
+    class Block(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.attn = torch.nn.Linear(32, 32)
+            self.mlp = torch.nn.Linear(32, 32)
+
+        def forward(self, x):
+            return self.mlp(self.attn(x))
+
+    class TinyModel(torch.nn.Module):
+        def __init__(self, path):
+            super().__init__()
+            self.layers = torch.nn.ModuleList([Block()])
+            self.name_or_path = path
+
+        def forward(self, x):
+            for layer in self.layers:
+                x = layer(x)
+            return x
+
+    return TinyModel(model_path)
+
+
+def _quantized_layer_names(model):
+    return {name for name, module in model.named_modules() if type(module).__name__ == "INCWeightOnlyLinear"}
+
+
+def test_gptq_white_list_excludes_unselected_layers(tmp_path):
+    torch.manual_seed(0)
+    model = _build_tiny_plain_model(str(tmp_path))
+    inputs = torch.randn(2, 32)
+
+    def run_fn(m):
+        with torch.no_grad():
+            m(inputs)
+
+    quant_config = GPTQConfig(bits=4, group_size=32, white_list=[".*attn.*"])
+    qmodel = quantize(model, quant_config, run_fn=run_fn)
+
+    assert _quantized_layer_names(qmodel) == {"layers.0.attn"}
+    assert type(dict(qmodel.named_modules())["layers.0.mlp"]) is torch.nn.Linear
+    with torch.no_grad():
+        assert qmodel(inputs).shape == inputs.shape
+
+
+@pytest.mark.parametrize(
+    "excluded_layer, quantized_layer",
+    [("layers.0.attn", "layers.0.mlp"), ("layers.0.mlp", "layers.0.attn")],
+)
+def test_gptq_fp32_local_config_is_respected(tmp_path, excluded_layer, quantized_layer):
+    torch.manual_seed(0)
+    model = _build_tiny_plain_model(str(tmp_path))
+    inputs = torch.randn(2, 32)
+
+    def run_fn(m):
+        with torch.no_grad():
+            m(inputs)
+
+    quant_config = GPTQConfig(bits=4, group_size=32)
+    quant_config.set_local(excluded_layer, GPTQConfig(dtype="fp32"))
+    qmodel = quantize(model, quant_config, run_fn=run_fn)
+
+    assert _quantized_layer_names(qmodel) == {quantized_layer}
+    assert type(dict(qmodel.named_modules())[excluded_layer]) is torch.nn.Linear

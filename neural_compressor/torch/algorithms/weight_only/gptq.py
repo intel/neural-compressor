@@ -376,11 +376,8 @@ class RAWGPTQuantizer(object):
         else:
             for k, v in self.weight_config.items():
                 regex = re.compile(k)
-                if len(regex.findall(layer_name)) is not None:
-                    config = v
-                    return config
-                else:
-                    pass
+                if regex.findall(layer_name):
+                    return v
         return config
 
     def track_hidden_states(self, data):
