@@ -28,6 +28,7 @@ from keras import ops
 from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
+from keras_hub.src.models.gemma4.gemma4_layers import Gemma4ClippableEinsumDense
 
 from neural_compressor.common import logger
 from neural_compressor.jax.quantization.saving import SaveableLayerMixin
@@ -1114,3 +1115,49 @@ class QDynamicReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmb
 
 
 verify_api(keras.layers.ReversibleEmbedding, QDynamicReversibleEmbedding, "call")
+
+
+@register_dynamic_quantized_layer(Gemma4ClippableEinsumDense)
+class QDynamicGemma4ClippableEinsumDense(SaveableLayerMixin, Gemma4ClippableEinsumDense):
+
+    @classmethod
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
+        orig._tracker.unlock()
+        orig.__class__ = cls
+        orig._is_quantized = None
+        orig._tracker.lock()
+        return orig
+
+    def add_variables(self):
+        pass
+
+    def post_quantization_cleanup(self):
+        pass
+
+    def call(self, x):
+        if self.use_clipped_linears:
+            x = ops.clip(
+                x,
+                ops.cast(self.input_min, x.dtype),
+                ops.cast(self.input_max, x.dtype),
+            )
+        x = self.dense(x)
+        if self.use_clipped_linears:
+            x = ops.clip(
+                x,
+                ops.cast(self.output_min, x.dtype),
+                ops.cast(self.output_max, x.dtype),
+            )
+        return x
+
+
+verify_api(Gemma4ClippableEinsumDense, QDynamicGemma4ClippableEinsumDense, "call")
