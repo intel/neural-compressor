@@ -28,6 +28,7 @@ from keras import ops
 from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
+from keras_hub.src.models.gemma4.gemma4_decoder_block import Gemma4TextDecoderBlock
 
 from neural_compressor.common import logger
 from neural_compressor.jax.quantization.saving import SaveableLayerMixin
@@ -1114,3 +1115,176 @@ class QDynamicReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmb
 
 
 verify_api(keras.layers.ReversibleEmbedding, QDynamicReversibleEmbedding, "call")
+
+
+@register_dynamic_quantized_layer(Gemma4TextDecoderBlock)
+class QDynamicGemma4TextDecoderBlock(SaveableLayerMixin, Gemma4TextDecoderBlock):
+    """Override call() for Gemma4TextDecoderBlock because upstream version bypasses call()
+    methods for underlying EinsumDense layers by calling matmul directly."""
+
+    @classmethod
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
+        orig._tracker.unlock()
+        orig.__class__ = cls
+        orig._is_quantized = None
+        orig._tracker.lock()
+        return orig
+
+    def add_variables(self):
+        pass
+
+    def post_quantization_cleanup(self):
+        pass
+
+    def call(
+        self,
+        x,
+        padding_mask=None,
+        vision_mask=None,
+        cache=None,
+        cache_update_index=0,
+        cache_update_mask=None,
+        per_layer_input=None,
+        shared_kv=None,
+        positions=None,
+        attention_mask=None,
+    ):
+        # Clamp float16 to avoid overflow.
+        is_float16 = keras.backend.standardize_dtype(x.dtype) == "float16"
+        if is_float16:
+            x = ops.clip(x, -65504, 65504)
+
+        # === Attention sub-block ===
+        residual = x
+        normalized_x = self.pre_attention_norm(x)
+        if attention_mask is None:
+            attention_mask = self._compute_attention_mask(
+                normalized_x,
+                padding_mask,
+                vision_mask,
+                cache,
+                cache_update_index,
+            )
+        if cache is not None:
+            attention, new_cache = self.attention(
+                normalized_x,
+                attention_mask=attention_mask,
+                cache=cache,
+                cache_update_index=cache_update_index,
+                cache_update_mask=cache_update_mask,
+                shared_kv=shared_kv,
+                positions=positions,
+            )
+        else:
+            attention, new_cache = self.attention(
+                normalized_x,
+                attention_mask=attention_mask,
+                shared_kv=shared_kv,
+                positions=positions,
+            )
+
+        # Post-attention norm (always applied in Gemma4).
+        attention = self.post_attention_norm(attention)
+
+        if self.dropout:
+            attention = self.attention_dropout(attention)
+
+        if is_float16:
+            x = ops.cast(
+                ops.clip(
+                    ops.add(
+                        ops.cast(residual, "float32"),
+                        ops.cast(attention, "float32"),
+                    ),
+                    -65504,
+                    65504,
+                ),
+                "float16",
+            )
+        else:
+            x = residual + attention
+
+        # === Feed-forward sub-block ===
+        residual = x
+
+        if self.enable_moe_block:
+            # === Parallel Dense + MoE paths (26b-a4b architecture) ===
+            # Dense path: pre_ffw_norm → dense MLP → post_ffw_norm_dense
+            normalized_x = self.pre_ffw_norm(x)
+            x1 = self.gating_ffw(normalized_x)
+            x2 = self.gating_ffw_2(normalized_x)
+            dense_out = keras.activations.gelu(x1, approximate=True) * x2
+            dense_out = self.ffw_linear(dense_out)
+            dense_out = self.post_ffw_norm_dense(dense_out)
+
+            # MoE path: router uses raw x; expert bank uses pre_ffw_norm_moe(x)
+            # Router returns sparse dispatch_weights [T, E] (k non-zero per row)
+            dispatch_weights = self.moe_router(x)  # [T, E]
+            moe_in = self.pre_ffw_norm_moe(x)
+            # Flatten for expert bank.
+            shape = ops.shape(moe_in)
+            moe_in_flat = ops.reshape(moe_in, (-1, shape[-1]))  # [T, H]
+            # Single batched GEMM across all experts; sparse combine via dw.
+            moe_out = self.moe_expert_bank(moe_in_flat, dispatch_weights)  # [T, H]
+            moe_out = ops.reshape(moe_out, shape)  # [B, S, H]
+            moe_out = self.post_ffw_norm_moe_path(moe_out)
+
+            # Sum both paths, then shared post-FFW norm.
+            x = dense_out + moe_out
+        else:
+            # === Standard dense FFW path ===
+            normalized_x = self.pre_ffw_norm(x)
+            x1 = self.gating_ffw(normalized_x)
+            x2 = self.gating_ffw_2(normalized_x)
+
+            x = keras.activations.gelu(x1, approximate=True) * x2
+            x = self.ffw_linear(x)
+
+        # Post-FFW norm (shared; always applied in Gemma4).
+        x = self.post_ffw_norm(x)
+
+        if self.dropout:
+            x = self.feedforward_dropout(x)
+
+        if is_float16:
+            x = ops.cast(
+                ops.clip(
+                    ops.add(ops.cast(residual, "float32"), ops.cast(x, "float32")),
+                    -65504,
+                    65504,
+                ),
+                "float16",
+            )
+        else:
+            x = residual + x
+
+        # Per-layer input gate (E4B): gated residual conditioned on per-token
+        # per-layer embedding. Applied AFTER the FFW residual and BEFORE the
+        # layer_scalar (matching HF Gemma4DecoderLayer forward() order).
+        if self.hidden_size_per_layer_input > 0 and per_layer_input is not None:
+            residual = x
+            gated = self.per_layer_input_gate(x)
+            gated = keras.activations.gelu(gated, approximate=True)
+            gated = gated * ops.cast(per_layer_input, gated.dtype)
+            gated = self.per_layer_up_proj(gated)
+            gated = self.post_per_layer_input_norm(gated)
+            x = residual + gated
+
+        # Text decoder layers scale the output by their layer_scalar.
+        # Applied AFTER the per-layer input gate (matching HF order).
+        if self.is_text_layer:
+            x = x * ops.cast(self.layer_scalar, x.dtype)
+
+        return x, new_cache
+
+
+verify_api(Gemma4TextDecoderBlock, QDynamicGemma4TextDecoderBlock, "call")
