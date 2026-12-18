@@ -21,3 +21,4 @@ from neural_compressor.jax.quantization import (
     JaxBaseConfig,
     JaxComposableConfig,
 )
+from neural_compressor.jax.quantization.recipe import get_quantization_recipe
