@@ -235,6 +235,7 @@ def dump_model_op_stats(mode, tune_cfg):
     # fill in results with op_type and dtype
     for op, config in tune_cfg.items():
         config = config.to_dict()
+        op_type = op[1]
         if config["dtype"] == "fp32":
             res[op_type]["FP32"] += 1
         else:
