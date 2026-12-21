@@ -14,12 +14,22 @@ import glob
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 GITHUB_TREE = "https://github.com/intel/neural-compressor/tree/main/"
 
 # Markdown link target or raw HTML href pointing outside docs/: ../../xxx, /xxx (not /docs/) or ./examples/xxx
 _REPO_LINK = re.compile(r"(\]\(|href=\")(?:\.\./\.\./|/(?!docs/)|\./(?=examples/))([^)\"#][^)\"]*)")
-_HTML_MD_HREF = re.compile(r"href=\"(?!https?://)([^\"#]+)\.md(#[^\"]*)?\"")
+_HTML_MD_HREF = re.compile(r"href=\"([^\"#]+)\.md(#[^\"]*)?\"")
+
+
+def _html_md_href_to_html(match):
+    """Rewrite a relative ``href="xxx.md"`` to ``xxx.html``; leave absolute URLs untouched."""
+    target = match.group(1)
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return match.group(0)
+    return 'href="{}.html{}"'.format(target, match.group(2) or "")
 
 
 def _drop_section(text, title):
@@ -40,7 +50,7 @@ def prepare_markdown(path):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     new_text = _REPO_LINK.sub(lambda m: m.group(1) + GITHUB_TREE + m.group(2), text)
-    new_text = _HTML_MD_HREF.sub(lambda m: 'href="{}.html{}"'.format(m.group(1), m.group(2) or ""), new_text)
+    new_text = _HTML_MD_HREF.sub(_html_md_href_to_html, new_text)
     if new_text != text:
         with open(path, "w", encoding="utf-8") as f:
             f.write(new_text)
