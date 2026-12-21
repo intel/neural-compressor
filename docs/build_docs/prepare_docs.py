@@ -18,8 +18,8 @@ from urllib.parse import urlsplit
 
 GITHUB_TREE = "https://github.com/intel/neural-compressor/tree/main/"
 
-# Markdown link target or raw HTML href pointing outside docs/: ../../xxx, /xxx (not /docs/) or ./examples/xxx
-_REPO_LINK = re.compile(r"(\]\(|href=\")(?:\.\./\.\./|/(?!docs/)|\./(?=examples/))([^)\"#][^)\"]*)")
+# Markdown link target or raw HTML href pointing outside docs/: ../../xxx, /xxx (not /docs/ or //host) or ./examples/xxx
+_REPO_LINK = re.compile(r"(\]\(|href=\")(?:\.\./\.\./|/(?!/|docs/)|\./(?=examples/))([^)\"#][^)\"]*)")
 _HTML_MD_HREF = re.compile(r"href=\"([^\"#]+)\.md(#[^\"]*)?\"")
 
 
