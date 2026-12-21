@@ -345,13 +345,9 @@ class TestBaseConfig(unittest.TestCase):
             json_file = os.path.join(tmp_dir, "config.json")
             with open(json_file, "w", encoding="utf-8") as file:
                 json.dump(config_dict, file)
-            mixed_config = ComposableConfig.from_json_file(
-                json_file, config_registry=registry
-            )
+            mixed_config = ComposableConfig.from_json_file(json_file, config_registry=registry)
         self.assertIsInstance(mixed_config, ComposableConfig)
-        self.assertEqual(
-            [config.weight_bits for config in mixed_config.config_list], [2, 6]
-        )
+        self.assertEqual([config.weight_bits for config in mixed_config.config_list], [2, 6])
 
     def test_set_local_op_name(self):
         quant_config = FakeAlgoConfig(weight_bits=4)
