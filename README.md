@@ -25,13 +25,12 @@ across diverse quantization techniques and low-precision data types through inte
 support AMD CPU, ARM CPU, and NVidia GPU with limited testing. 
 
 ## What's New
-* [2026/03] FP8 quantization support for [Keras/JAX](./docs/source/JAX.md) (experimental) 
-* [2026/03] FP8 KV cache/Attention static quantization with [AutoRound](./docs/source/PT_AutoRound.md) (experimental) 
+* [2026/12] [QAT / QAD](./docs/source/PT_QAT.md) experimental support
+* [2026/09] NVFP4 quantization with E5M3 scaling experimental support 
+* [2026/03] FP8 quantization support for [Keras/JAX](./docs/source/JAX.md) 
+* [2026/03] FP8 KV cache / Attention static quantization with [AutoRound](./docs/source/PT_AutoRound.md) 
 * [2025/12] [NVFP4 quantization](./docs/source/PT_NVFP4Quant.md) experimental support
-* [2025/10] [MXFP8 / MXFP4 quantization](./docs/source/PT_MXQuant.md) experimental support
-* [2025/09] FP8 dynamic quantization, including Linear, FusedMoE on Intel Gaudi AI Accelerators
-* [2025/05] FP8 static quantization of DeepSeek V3/R1 model on Intel Gaudi AI Accelerators
-* [2025/03] VLM quantization in transformers-like API on Intel CPU/GPU   
+* [2025/10] [MXFP8 / MXFP4 quantization](./docs/source/PT_MXQuant.md) support
 
 ## Installation
 Choose the necessary framework dependencies to install based on your deploy environment.
