@@ -5,6 +5,7 @@ import torch.nn as nn
 from neural_compressor.torch.algorithms.weight_only.utility import (
     CapturedDataloader,
     forward_wrapper,
+    get_absorb_layers,
     get_example_input,
     model_forward,
     move_input_to_device,
@@ -183,3 +184,33 @@ class TestUtility:
         expected_result = [((1,), {"a": 1}), ((2,), {"b": 2}), ((3,), {"c": 3})]
         for i, data in enumerate(dataloader):
             assert data == expected_result[i]
+
+
+def test_get_absorb_layers_traces_transformers_llama():
+    """GraphTrace must trace a transformers model that returns a ModelOutput and leave its config untouched."""
+    transformers = pytest.importorskip("transformers")
+    config = transformers.LlamaConfig(
+        vocab_size=128,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+    )
+    model = transformers.LlamaForCausalLM(config).eval()
+    example_inputs = torch.randint(0, 128, (1, 8))
+
+    absorb_to_layer, no_absorb_layers = get_absorb_layers(model, example_inputs)
+
+    assert absorb_to_layer == {
+        "model.layers.0.input_layernorm": [
+            "model.layers.0.self_attn.q_proj",
+            "model.layers.0.self_attn.k_proj",
+            "model.layers.0.self_attn.v_proj",
+        ],
+        "model.layers.0.post_attention_layernorm": ["model.layers.0.mlp.gate_proj", "model.layers.0.mlp.up_proj"],
+    }
+    assert sorted(no_absorb_layers) == ["lm_head", "model.layers.0.mlp.down_proj", "model.layers.0.self_attn.o_proj"]
+    assert model.config.return_dict
+    assert not model._forward_hooks
+    assert isinstance(model(example_inputs), transformers.modeling_outputs.CausalLMOutputWithPast)
