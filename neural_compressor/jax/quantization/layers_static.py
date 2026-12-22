@@ -19,21 +19,26 @@
 # limitations under the License.
 
 
+import jax
 import keras
+import keras.layers
+import keras_hub.layers
 import numpy as np
 from jax import numpy as jnp
 from keras import ops
-from keras.layers import Conv2D, Dense, EinsumDense, MultiHeadAttention
-from keras_hub.layers import ReversibleEmbedding, RotaryEmbedding
+from keras.src.backend.common.masking import set_keras_mask
 from keras_hub.src.models.gemma3.gemma3_attention import CachedGemma3Attention
 from keras_hub.src.models.gemma3.gemma3_vision_encoder import Gemma3VisionAttention
+from keras_hub.src.vllm.context import get_vllm_context
 
 from neural_compressor.common import logger
 from neural_compressor.jax.quantization.saving import SaveableLayerMixin
 from neural_compressor.jax.utils.utility import (
+    calculate_w_scale_shape,
     get_dequantize_fun,
     get_q_params,
     get_quantize_fun,
+    is_fp8_kv_cache_enabled_by_env,
     verify_api,
 )
 
@@ -153,10 +158,111 @@ class MinMaxObserver(keras.layers.Layer):
         return not (jnp.isinf(self.min_val.value).any())
 
 
+class AbsMaxObserver(keras.layers.Layer):
+    """Observer that tracks the running maximum absolute value for calibration."""
+
+    def __init__(self, *args, **kwargs):
+        """Initialize the absolute-max observer layer.
+
+        Args:
+            *args: Positional arguments for the base layer.
+            **kwargs: Keyword arguments for the base layer.
+
+        Returns:
+            None: Initializes the observer layer.
+        """
+        super().__init__(*args, **kwargs, name="abs_max")
+        # Track running maximum absolute value as a non-trainable weight
+        self.max_abs_val = self.add_weight(
+            shape=(),
+            initializer=keras.initializers.Constant(-np.inf),
+            trainable=False,
+            name="max_abs_val",
+            dtype=self.compute_dtype,
+        )
+        self.supports_masking = True
+
+    def call(self, inputs, mask=None):
+        """Update the maximum absolute value statistic during calibration.
+
+        Args:
+            inputs (jnp.ndarray): Input tensor to observe.
+            mask (Optional[jnp.ndarray]): Optional mask to ignore padded elements.
+
+        Returns:
+            jnp.ndarray: The original inputs for passthrough.
+        """
+        if 0 not in inputs.shape:
+            if mask is not None:
+                # Expand mask to match input dimensions if needed
+                if len(mask.shape) < len(inputs.shape):
+                    for _ in range(len(inputs.shape) - len(mask.shape)):
+                        mask = ops.expand_dims(mask, axis=-1)
+                # Apply mask to exclude masked positions
+                masked_inputs = ops.where(mask, ops.abs(inputs), jnp.array(float("-inf"), dtype=inputs.dtype))
+                batch_max_abs = keras.ops.max(masked_inputs)
+            else:
+                batch_max_abs = keras.ops.max(ops.abs(inputs))
+
+            self.max_abs_val.assign(keras.ops.maximum(self.max_abs_val, batch_max_abs))
+        return inputs
+
+    def build(self, input_shape):
+        """Override build with no additional variables.
+
+        Args:
+            input_shape (Tuple[int, ...]): Input shape for the layer.
+
+        Returns:
+            None: No additional variables are created.
+        """
+        pass
+
+    def get_calibrated_range(self):
+        """Return the calibrated maximum absolute value.
+
+        Returns:
+            jnp.ndarray: Tensor containing the maximum absolute value.
+        """
+        return ops.array((self.max_abs_val,))
+
+    def is_calibrated(self):
+        """Check if the observer has valid calibration data.
+
+        Returns:
+            bool: True if calibrated, False if the max abs value is still at its initial value.
+        """
+        return not (jnp.isinf(self.max_abs_val.value).any())
+
+
+def get_activation_observer(activation_dtype, asymmetric, dtype_policy):
+    """Select the appropriate activation observer for a quantization scheme.
+
+    Args:
+        activation_dtype (jnp.dtype): Activation dtype used for quantization.
+        asymmetric (bool): Whether asymmetric quantization is used.
+        dtype_policy (keras.DTypePolicy): dtype policy for the observer layer.
+
+    Returns:
+        keras.layers.Layer: An instance of MinMaxObserver or AbsMaxObserver.
+    """
+    if asymmetric and jnp.issubdtype(activation_dtype, jnp.integer):
+        return MinMaxObserver(dtype=dtype_policy)
+    return AbsMaxObserver(dtype=dtype_policy)
+
+
 class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
     """Layer that applies static quantize-dequantize to activations."""
 
-    def __init__(self, name, activation_dtype, dtype="float32", asymmetric=False, const_scale=False, fixed_range=None):
+    def __init__(
+        self,
+        name,
+        activation_dtype,
+        dtype="float32",
+        asymmetric=False,
+        const_scale=False,
+        fixed_range=None,
+    ):
         """Initialize the static QDQ helper layer.
 
         Args:
@@ -172,14 +278,16 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
             None: Initializes the layer instance.
         """
         super().__init__(name=name, dtype=dtype)
+        self._is_quantized = None
         self.activation_dtype = activation_dtype
         self._is_asymmetric = asymmetric
         self.supports_masking = True
-        self._is_quantized = None
         self.const_scale = const_scale
         self.fixed_range = fixed_range
         if fixed_range is not None:
-            self.call = self.call_passthrough
+            self.call = self._passthrough
+            self.call_q = self._passthrough
+            self.call_dq = self._passthrough
         if const_scale:
             self._const_variables = ["a_scale"]
             if asymmetric:
@@ -198,7 +306,7 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
         if self.fixed_range is not None:
             return
         self._tracker.unlock()
-        self.input_observer = MinMaxObserver(dtype=self.dtype_policy)
+        self.input_observer = get_activation_observer(self.activation_dtype, self._is_asymmetric, self.dtype_policy)
         self._tracker.lock()
 
     def add_variables(self):
@@ -225,8 +333,8 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
             autocast=False,
             dtype=self.compute_dtype,
         )
-        self.aquantfun = get_quantize_fun(dtype=self.activation_dtype, asymmetric=self._is_asymmetric)
-        self.adequantfun = get_dequantize_fun(dtype=self.compute_dtype, asymmetric=self._is_asymmetric)
+        self.quantize = get_quantize_fun(dtype=self.activation_dtype, asymmetric=self._is_asymmetric)
+        self.dequantize = get_dequantize_fun(dtype=self.compute_dtype, asymmetric=self._is_asymmetric)
         self._tracker.lock()
 
     def convert(self):
@@ -270,24 +378,30 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
 
         self._tracker.unlock()
         if self._is_quantized:
-            self.call = self.call_asymmetric if self._is_asymmetric else self.call_symmetric
+            self._setup_quantized_ops()
 
-            model_is_during_load = self.a_scale == 0.0
-            if not model_is_during_load:
-                # convert variables to attributes (const) if needed
+            # convert variables to attributes (const) if needed
+            if not hasattr(self, "model_is_during_load"):
                 for name in self._const_variables:
                     var = getattr(self, name)
                     value = jnp.array(var.value)
                     self._non_trainable_variables[:] = [v for v in self._non_trainable_variables if v is not var]
+                    delattr(self, name)
                     setattr(self, name, value)
         else:
-            self.call = self.call_passthrough
-            attrs_to_remove = [self.a_scale]
+            self.call = self._passthrough
+            self.call_q = self._passthrough
+            self.call_dq = self._passthrough
+
+            attrs_to_remove = ["a_scale"]
             if self._is_asymmetric:
-                attrs_to_remove.append(self.a_zero_point)
-            for attr in attrs_to_remove:
-                self._non_trainable_variables[:] = [v for v in self._non_trainable_variables if v is not attr]
-                del attr
+                attrs_to_remove.append("a_zero_point")
+            for attr_name in attrs_to_remove:
+                if hasattr(self, attr_name):
+                    self._non_trainable_variables[:] = [
+                        v for v in self._non_trainable_variables if v is not getattr(self, attr_name)
+                    ]
+                    delattr(self, attr_name)
             # All variables which names are stored in _const_variables are deleted in above loop
             # so _const_variables can be cleared
             self._const_variables.clear()
@@ -312,8 +426,27 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
         x = self.input_observer(inputs, mask=mask)
         return x
 
-    def call_passthrough(self, inputs, mask=None):
-        """Pass inputs through without observation.
+    def call_q(self, inputs, mask=None):
+        """Q-side of split QDQ: observe inputs during calibration.
+
+        During calibration, runs the observer on inputs.
+        After post_quantization_cleanup, this is reassigned to quantize-only.
+
+        Args:
+            inputs (jnp.ndarray): Input tensor.
+            mask (Optional[jnp.ndarray]): Optional mask tensor.
+
+        Returns:
+            jnp.ndarray: Observed inputs (unchanged values during calibration).
+        """
+        x = self.input_observer(inputs, mask=mask)
+        return x
+
+    def call_dq(self, inputs, mask=None):
+        """DQ-side of split QDQ: passthrough during calibration.
+
+        During calibration, passes inputs through unchanged.
+        After post_quantization_cleanup, this is reassigned to dequantize-only.
 
         Args:
             inputs (jnp.ndarray): Input tensor.
@@ -324,44 +457,80 @@ class StaticQDQLayer(SaveableLayerMixin, keras.layers.Layer):
         """
         return inputs
 
-    def call_symmetric(self, inputs, mask=None):
-        """Apply symmetric quantize-dequantize to inputs.
+    def _call_q_quantized(self, inputs, mask=None):
+        """Quantize-only using pre-computed scale (inference path).
 
         Args:
             inputs (jnp.ndarray): Input tensor.
             mask (Optional[jnp.ndarray]): Optional mask tensor.
 
         Returns:
-            jnp.ndarray: Quantized-dequantized tensor.
+            jnp.ndarray: Quantized tensor.
         """
+        params = self.take_scale()
+        return self.quantize(inputs, *params)
 
-        if self.const_scale:
-            a_scale = self.a_scale
-        else:
-            a_scale = self.a_scale.value
+    def _call_dq_quantized(self, inputs, mask=None):
+        """Dequantize-only using pre-computed scale (inference path).
 
-        x = self.aquantfun(inputs, a_scale)
-        x = self.adequantfun(x, a_scale)
+        Note:
+            ``call_q`` must be called first, as it performs calibration
+            and computes the scale required by this method.
+
+        Args:
+            inputs (jnp.ndarray): Input tensor.
+            mask (Optional[jnp.ndarray]): Optional mask tensor.
+
+        Returns:
+            jnp.ndarray: Dequantized tensor.
+        """
+        params = self.take_scale()
+        return self.dequantize(inputs, *params)
+
+    def _passthrough(self, x, *args, **kwargs):
+        """No-op passthrough. Used for disabled quantize/dequantize steps and as call_passthrough.
+
+        Args:
+            x (jnp.ndarray): Input tensor.
+            *args: Ignored positional params (e.g. scale, zero_point).
+            **kwargs: Ignored keyword params (e.g. mask).
+
+        Returns:
+            jnp.ndarray: Unmodified input.
+        """
         return x
 
-    def call_asymmetric(self, inputs, mask=None):
-        """Apply asymmetric quantize-dequantize to inputs.
+    def _setup_quantized_ops(self):
+        """Set up take_scale and reassign call, call_q, call_dq for inference.
+
+        Returns:
+            None: Sets self.take_scale, self.call, self.call_q, self.call_dq.
+        """
+        if self._is_asymmetric and self.const_scale:
+            self.take_scale = lambda: (self.a_scale, self.a_zero_point)
+        elif self._is_asymmetric:
+            self.take_scale = lambda: (self.a_scale.value, self.a_zero_point.value)
+        elif self.const_scale:
+            self.take_scale = lambda: (self.a_scale,)
+        else:
+            self.take_scale = lambda: (self.a_scale.value,)
+        self.call = self.call_quantized
+        self.call_q = self._call_q_quantized
+        self.call_dq = self._call_dq_quantized
+
+    def call_quantized(self, inputs, mask=None):
+        """Apply quantization pipeline to inputs.
 
         Args:
             inputs (jnp.ndarray): Input tensor.
             mask (Optional[jnp.ndarray]): Optional mask tensor.
 
         Returns:
-            jnp.ndarray: Quantized-dequantized tensor.
+            jnp.ndarray: Processed tensor.
         """
-        if self.const_scale:
-            a_scale = self.a_scale
-            a_zero_point = self.a_zero_point
-        else:
-            a_scale = self.a_scale.value
-            a_zero_point = self.a_zero_point.value
-        x = self.aquantfun(inputs, a_scale, a_zero_point)
-        x = self.adequantfun(x, a_scale, a_zero_point)
+        params = self.take_scale()
+        x = self.quantize(inputs, *params)
+        x = self.dequantize(x, *params)
         return x
 
 
@@ -369,7 +538,16 @@ class QStaticDenseMixin(SaveableLayerMixin):
     """Mixin that adds static quantization to dense-like layers."""
 
     @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
         """Convert a dense-like layer instance for static quantization.
 
         Args:
@@ -378,17 +556,20 @@ class QStaticDenseMixin(SaveableLayerMixin):
             activation_dtype (jnp.dtype): Dtype for quantized activations.
             const_scale (bool): Whether to use constant scales.
             const_weight (bool): Whether to use constant weight.
+            w_quant_granularity (str): Whether to use per_channel or per_tensor quantization for weights
+            dot_product_attention_enable (bool): ignored, included for API consistency.
 
         Returns:
             keras.layers.Layer: The updated layer instance.
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
         orig.weight_dtype = weight_dtype
         orig.activation_dtype = activation_dtype
         orig.const_scale = const_scale
         orig.const_weight = const_weight
-        orig._is_quantized = None
+        orig.w_quant_granularity = w_quant_granularity
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.kernel_shape = orig.kernel.shape
         if const_scale:
@@ -409,7 +590,7 @@ class QStaticDenseMixin(SaveableLayerMixin):
             None: Adds observer layers.
         """
         self._tracker.unlock()
-        self.input_observer = MinMaxObserver(dtype=self.dtype_policy)
+        self.input_observer = get_activation_observer(self.activation_dtype, self._is_int8, self.dtype_policy)
         self._tracker.lock()
 
     def add_variables(self):
@@ -436,9 +617,21 @@ class QStaticDenseMixin(SaveableLayerMixin):
             autocast=False,
             dtype=self.compute_dtype,
         )
+
+        self.w_quant_axis = self._derive_w_quant_axis() if self.w_quant_granularity == "per_channel" else None
+        if hasattr(self, "model_is_during_load"):
+            w_scale_shape = calculate_w_scale_shape(self.kernel.shape, self.w_quant_axis)
+        else:
+            w_scale, _ = get_q_params(
+                self.kernel, self.weight_dtype, self.compute_dtype, asymmetric=False, axis=self.w_quant_axis
+            )
+            w_scale_shape = w_scale.shape
+            wquantfun = get_quantize_fun(dtype=self.weight_dtype, asymmetric=False)
+            _kernel_quant = wquantfun(self.kernel, w_scale, axis=self.w_quant_axis)
+
         self.w_scale = self.add_weight(
             name="w_scale",
-            shape=(1,),
+            shape=w_scale_shape,
             initializer="zeros",
             trainable=False,
             autocast=False,
@@ -453,15 +646,18 @@ class QStaticDenseMixin(SaveableLayerMixin):
             autocast=False,
         )
 
+        if not hasattr(self, "model_is_during_load"):
+            self.w_scale.assign(w_scale)
+            self._kernel_quant.assign(_kernel_quant)
+
         self.aquantfun = get_quantize_fun(dtype=self.activation_dtype, asymmetric=self._is_int8)
         self.adequantfun = get_dequantize_fun(dtype=self.compute_dtype, asymmetric=self._is_int8)
-        self.wquantfun = get_quantize_fun(dtype=self.weight_dtype, asymmetric=False)
         self.wdequantfun = get_dequantize_fun(dtype=self.compute_dtype, asymmetric=False)
 
         self._tracker.lock()
 
     def convert(self):
-        """Compute activation/weight scales and quantize weights.
+        """Compute activation scale and zero pointc.
 
         Returns:
             None: Updates quantization variables with calibrated values.
@@ -484,10 +680,6 @@ class QStaticDenseMixin(SaveableLayerMixin):
         if self._is_int8:
             self.a_zero_point.assign(a_zero_point)
 
-        w_scale, _ = get_q_params(self.kernel, self.weight_dtype, self.compute_dtype, asymmetric=False)
-        self.w_scale.assign(w_scale)
-        _kernel_quant = self.wquantfun(self.kernel, self.w_scale.value)
-        self._kernel_quant.assign(_kernel_quant)
         self._is_quantized = True
         self._tracker.lock()
 
@@ -507,9 +699,8 @@ class QStaticDenseMixin(SaveableLayerMixin):
             self._trainable_variables.remove(self._kernel)
             del self._kernel
 
-            model_is_during_load = self.a_scale == 0.0
-            if not model_is_during_load:
-                # convert variables to attributes (const) if needed
+            # convert variables to attributes (const) if needed
+            if not hasattr(self, "model_is_during_load"):
                 for name in self._const_variables:
                     var = getattr(self, name)
                     value = jnp.array(var.value)
@@ -519,13 +710,15 @@ class QStaticDenseMixin(SaveableLayerMixin):
         else:
             self.call = super().call
 
-            attrs_to_remove = [self.a_scale, self.w_scale, self._kernel_quant]
+            attrs_to_remove = ["a_scale", "w_scale", "_kernel_quant"]
             if self._is_int8:
-                attrs_to_remove.append(self.a_zero_point)
-            for attr in attrs_to_remove:
-                self._non_trainable_variables[:] = [v for v in self._non_trainable_variables if v is not attr]
-                del attr
-
+                attrs_to_remove.append("a_zero_point")
+            for attr_name in attrs_to_remove:
+                if hasattr(self, attr_name):
+                    self._non_trainable_variables[:] = [
+                        v for v in self._non_trainable_variables if v is not getattr(self, attr_name)
+                    ]
+                    delattr(self, attr_name)
             # All variables which names are stored in _const_variables are deleted in above loop
             # so _const_variables can be cleared
             self._const_variables.clear()
@@ -552,10 +745,9 @@ class QStaticDenseMixin(SaveableLayerMixin):
                 w_scale = self.w_scale
             else:
                 w_scale = self.w_scale.value
-            _kernel_quant = self.wdequantfun(_kernel_quant, w_scale)
+            _kernel_quant = self.wdequantfun(_kernel_quant, w_scale, axis=self.w_quant_axis)
             return _kernel_quant
-        ret = super().kernel
-        return ret.value
+        return ops.convert_to_tensor(super().kernel)
 
     def call(self, inputs, training=None):
         """Run calibration observer before the dense computation.
@@ -612,27 +804,30 @@ class QStaticDenseMixin(SaveableLayerMixin):
         return x
 
 
-@register_static_quantized_layer(Dense)
-class QStaticDense(QStaticDenseMixin, Dense):
+@register_static_quantized_layer(keras.layers.Dense)
+class QStaticDense(QStaticDenseMixin, keras.layers.Dense):
     """Statically quantized Dense layer."""
 
-    pass
+    def _derive_w_quant_axis(self):
+        return (0,)
 
 
-verify_api(Dense, QStaticDense, "call")
+verify_api(keras.layers.Dense, QStaticDense, "call")
 
 
-@register_static_quantized_layer(EinsumDense)
-class QStaticEinsumDense(QStaticDenseMixin, EinsumDense):
+@register_static_quantized_layer(keras.layers.EinsumDense)
+class QStaticEinsumDense(QStaticDenseMixin, keras.layers.EinsumDense):
     """Statically quantized EinsumDense layer."""
 
-    pass
+    def _derive_w_quant_axis(self):
+        self._set_quantization_info()
+        return tuple(int(a) for a in self._kernel_reduced_axes)
 
 
-verify_api(EinsumDense, QStaticEinsumDense, "call")
+verify_api(keras.layers.EinsumDense, QStaticEinsumDense, "call")
 
 
-class QStaticConv2DMixin(QStaticDenseMixin, Conv2D):
+class QStaticConv2DMixin(QStaticDenseMixin, keras.layers.Conv2D):
     """Mixin that adds static quantization to Conv2D layers."""
 
     def call(self, inputs):
@@ -640,7 +835,6 @@ class QStaticConv2DMixin(QStaticDenseMixin, Conv2D):
 
         Args:
             inputs (jnp.ndarray): Input tensor.
-            training (Optional[bool]): Training mode flag.
 
         Returns:
             jnp.ndarray: Layer output tensor.
@@ -654,7 +848,6 @@ class QStaticConv2DMixin(QStaticDenseMixin, Conv2D):
 
         Args:
             inputs (jnp.ndarray): Input tensor.
-            training (Optional[bool]): Training mode flag.
 
         Returns:
             jnp.ndarray: Layer output tensor.
@@ -673,7 +866,6 @@ class QStaticConv2DMixin(QStaticDenseMixin, Conv2D):
 
         Args:
             inputs (jnp.ndarray): Input tensor.
-            training (Optional[bool]): Training mode flag.
 
         Returns:
             jnp.ndarray: Layer output tensor.
@@ -690,22 +882,32 @@ class QStaticConv2DMixin(QStaticDenseMixin, Conv2D):
         return x
 
 
-@register_static_quantized_layer(Conv2D)
-class QStaticConv2d(QStaticConv2DMixin, Conv2D):
+@register_static_quantized_layer(keras.layers.Conv2D)
+class QStaticConv2d(QStaticConv2DMixin, keras.layers.Conv2D):
     """Statically quantized Conv2D layer."""
 
-    pass
+    def _derive_w_quant_axis(self):
+        return tuple(i for i in range(self._kernel.ndim - 1))
 
 
-verify_api(Conv2D, QStaticConv2d, "call")
+verify_api(keras.layers.Conv2D, QStaticConv2d, "call")
 
 
-@register_static_quantized_layer(MultiHeadAttention)
-class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
+@register_static_quantized_layer(keras.layers.MultiHeadAttention)
+class QStaticMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAttention):
     """Statically quantized MultiHeadAttention layer."""
 
     @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
         """Convert a MultiHeadAttention instance for static quantization.
 
         Args:
@@ -714,12 +916,16 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
             activation_dtype (jnp.dtype): Dtype for quantized activations.
             const_scale (bool): Whether to use constant scales.
             const_weight (bool): ignored, included for API consistency.
+            w_quant_granularity (str): ignored, included for API consistency.
+            dot_product_attention_enable (bool): Whether attention may route through the fused
+                dot-product-attention op; when False the fallback einsum path is always used.
 
         Returns:
             keras.layers.MultiHeadAttention: Updated layer instance.
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig.dot_product_attention_enable = dot_product_attention_enable
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
         orig.q_qdq = StaticQDQLayer("q_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale)
         # f_qdq is used for quantize/dequantize of query tensor on fallback path (without using dot_product_attention)
@@ -811,6 +1017,7 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
         attention_mask=None,
         training=None,
         return_attention_scores=False,
+        use_causal_mask=False,
     ):
         """Applies Dot-product attention with query, key, value tensors.
 
@@ -828,9 +1035,15 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
             training: Python boolean indicating whether the layer should behave
                 in training mode (adding dropout) or in inference mode (doing
                 nothing).
+            use_causal_mask: Boolean. When True and `attention_mask` is None,
+                routes through the backend's native causal kernel via
+                `dot_product_attention(is_causal=True)`. This skips
+                materializing an explicit [T, S] mask tensor and enables
+                torch's causal-only flash kernel.
 
         Returns:
-          Tuple[jnp.ndarray, Optional[jnp.ndarray]]: Attention outputs and attention scores.
+          attention_output: Multi-headed outputs of attention computation.
+          attention_scores: Multi-headed attention weights.
         """
         # Check for flash attention constraints
         if self._flash_attention and return_attention_scores:
@@ -841,13 +1054,30 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
             )
 
         # Determine whether to use dot-product attention
-        use_dot_product_attention = not (
+        use_dot_product_attention = self.dot_product_attention_enable and not (
             self._dropout > 0.0
             or return_attention_scores
             or (len(query.shape) != 4)
         )
 
         if use_dot_product_attention:
+            if use_causal_mask and attention_mask is None:
+                # Skip materializing the [T, S] mask and let the backend
+                # use its native causal kernel.
+                query = self.q_qdq(query)
+                key = self.k_qdq(key)
+                value = self.v_qdq(value)
+                attention_output = ops.dot_product_attention(
+                    query=query,
+                    key=key,
+                    value=value,
+                    bias=None,
+                    mask=None,
+                    scale=self._inverse_sqrt_key_dim,
+                    is_causal=True,
+                    flash_attention=self._flash_attention,
+                )
+                return attention_output, None
             if attention_mask is not None:
                 # Ensure attention_mask has the correct shape for broadcasting
                 # Expected shape: [batch_size, num_heads, query_seq_len,
@@ -872,13 +1102,26 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
                 bias=None,
                 mask=attention_mask,
                 scale=self._inverse_sqrt_key_dim,
-                is_causal=False,
+                is_causal=use_causal_mask,
                 flash_attention=self._flash_attention,
             )
             return attention_output, None
 
         # Default behavior without flash attention, with explicit attention
-        # scores
+        # scores. We skipped the fused is_causal kernel above, so build the
+        # causal mask here. `call` drops attention_mask when causal is the
+        # only mask source, expecting that kernel to run, and this path never
+        # sees the is_causal flag otherwise. When an explicit mask is also
+        # present, combine the two so neither constraint is lost.
+        if use_causal_mask:
+            causal_mask = self._compute_causal_mask(query, value)
+            attention_mask = (
+                causal_mask
+                if attention_mask is None
+                else ops.logical_and(
+                    ops.cast(attention_mask, "bool"), causal_mask
+                )
+            )
         query = ops.multiply(
             query, ops.cast(self._inverse_sqrt_key_dim, query.dtype)
         )
@@ -909,34 +1152,77 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, MultiHeadAttention):
             self._combine_equation, final_attn_scores, value
         )
         return attention_output, attention_scores
-    # fmt on
+    # fmt: on
 
 
-verify_api(MultiHeadAttention, QStaticMultiHeadAttention, "_compute_attention")
+verify_api(keras.layers.MultiHeadAttention, QStaticMultiHeadAttention, "_compute_attention")
 
 
 @register_static_quantized_layer(CachedGemma3Attention)
 class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
     """Statically quantized CachedGemma3Attention layer."""
 
+    def can_use_fp8_kv_cache(self) -> bool:
+        """Return whether both K/V helpers can store quantized FP8 values."""
+        return self._use_fp8_cache and self.k_qdq._is_quantized is True and self.v_qdq._is_quantized is True
+
+    def _to_cache(self, x):
+        """Store FP8 K/V bits as uint8: Keras only autocasts floating-point inputs, so the cache stays 1 byte."""
+        return jax.lax.bitcast_convert_type(x, jnp.uint8)
+
+    def _from_cache(self, x):
+        """View a uint8 cache as FP8 again (same bits)."""
+        if x.dtype == jnp.uint8:
+            return jax.lax.bitcast_convert_type(x, self.activation_dtype)
+        return x
+
+    def _prepare_k_for_attention(self, key):
+        if self.can_use_fp8_kv_cache():
+            return self.k_qdq.call_dq(self._from_cache(key))
+        return self.k_qdq(key)
+
+    def _prepare_v_for_attention(self, value):
+        if self.can_use_fp8_kv_cache():
+            return self.v_qdq.call_dq(self._from_cache(value))
+        return self.v_qdq(value)
+
     @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
         """Convert a CachedGemma3Attention instance for static quantization.
 
         Args:
             orig (CachedGemma3Attention): Original layer instance.
             weight_dtype (jnp.dtype): Dtype for quantized weights.
             activation_dtype (jnp.dtype): Dtype for quantized activations.
+            const_scale (bool): Whether to use constant scales.
+            const_weight (bool): ignored, included for API consistency.
+            w_quant_granularity (str): ignored, included for API consistency.
+            dot_product_attention_enable (bool): Whether attention may route through the fused
+                dot-product-attention op; when False the fallback einsum path is always used.
 
         Returns:
             CachedGemma3Attention: Updated layer instance.
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig.activation_dtype = activation_dtype
+        orig.dot_product_attention_enable = dot_product_attention_enable
+        orig._use_fp8_cache = is_fp8_kv_cache_enabled_by_env() and (
+            jnp.issubdtype(activation_dtype, jnp.floating) and jnp.dtype(activation_dtype).itemsize == 1
+        )
         orig.q_qdq = StaticQDQLayer("q_qdq", activation_dtype, orig.dtype_policy, False, const_scale)
         orig.k_qdq = StaticQDQLayer("k_qdq", activation_dtype, orig.dtype_policy, False, const_scale)
         orig.attention_softmax_qdq = StaticQDQLayer(
-            "attention_softmax_qdq", activation_dtype, orig.dtype_policy, False, const_scale
+            "attention_softmax_qdq", activation_dtype, orig.dtype_policy, False, const_scale, fixed_range=(0.0, 1.0)
         )
         orig.v_qdq = StaticQDQLayer("v_qdq", activation_dtype, orig.dtype_policy, False, const_scale)
         orig._is_quantized = None
@@ -990,6 +1276,7 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
         self._is_quantized = True
         self._tracker.lock()
 
+    # fmt: off
     def _compute_attention(
         self,
         q,
@@ -999,23 +1286,12 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
         training=False,
         cache_update_index=0,
     ):
-        """Compute attention with static activation quantization.
-
-        Args:
-            q (jnp.ndarray): Query tensor.
-            k (jnp.ndarray): Key tensor.
-            v (jnp.ndarray): Value tensor.
-            attention_mask (Optional[jnp.ndarray]): Optional attention mask.
-            training (bool): Training mode flag.
-            cache_update_index (int): Cache update index for generation.
-
-        Returns:
-            jnp.ndarray: Attention output tensor.
-        """
         if self.query_head_dim_normalize:
             query_normalization = 1 / np.sqrt(self.head_dim)
         else:
-            query_normalization = 1 / np.sqrt(self.hidden_dim // self.num_query_heads)
+            query_normalization = 1 / np.sqrt(
+                self.hidden_dim // self.num_query_heads
+            )
 
         if self.use_sliding_window_attention and attention_mask is not None:
             attention_mask = self._mask_sliding_window(
@@ -1023,10 +1299,25 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
                 cache_update_index=cache_update_index,
             )
 
-        if self._use_fused_attention_op():
-            logger.warning(
-                "Flash attention is not supported in static quantization yet. "
-                "Falling back to standard attention computation."
+        if self.dot_product_attention_enable and self._use_fused_attention_op():
+            if attention_mask is not None:
+                attention_mask = ops.expand_dims(attention_mask, axis=1)
+                attention_mask = ops.cast(attention_mask, dtype="bool")
+            # Only pass soft cap if needed as not all keras versions support.
+            if self.logit_soft_cap:
+                kwargs = {"attn_logits_soft_cap": self.logit_soft_cap}
+            else:
+                kwargs = {}
+            q = self.q_qdq(q)
+            k = self._prepare_k_for_attention(k)
+            v = self._prepare_v_for_attention(v)
+            return ops.dot_product_attention(
+                query=q,
+                key=k,
+                value=v,
+                mask=attention_mask,
+                scale=query_normalization,
+                **kwargs,
             )
 
         q *= ops.cast(query_normalization, dtype=q.dtype)
@@ -1044,27 +1335,170 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
 
         # Fallback to standard attention if flash attention is disabled
         q = self.q_qdq(q)
-        k = self.k_qdq(k)
+        k = self._prepare_k_for_attention(k)
         attention_logits = ops.einsum("btkgh,bskh->bkgts", q, k)
         if self.logit_soft_cap is not None:
-            attention_logits = ops.divide(attention_logits, self.logit_soft_cap)
-            attention_logits = ops.multiply(ops.tanh(attention_logits), self.logit_soft_cap)
+            attention_logits = ops.divide(
+                attention_logits, self.logit_soft_cap
+            )
+            attention_logits = ops.multiply(
+                ops.tanh(attention_logits), self.logit_soft_cap
+            )
 
         if attention_mask is not None:
             attention_mask = attention_mask[:, None, None, :, :]
 
+        # orig_dtype = attention_logits.dtype
         attention_softmax = self.softmax(attention_logits, mask=attention_mask)
+        # attention_softmax = ops.cast(attention_softmax, orig_dtype)
 
         if self.dropout:
-            attention_softmax = self.dropout_layer(attention_softmax, training=training)
+            attention_softmax = self.dropout_layer(
+                attention_softmax, training=training
+            )
 
         attention_softmax = self.attention_softmax_qdq(attention_softmax)
-        v = self.v_qdq(v)
+        v = self._prepare_v_for_attention(v)
         results = ops.einsum("bkgts,bskh->btkgh", attention_softmax, v)
         return ops.reshape(results, (b, q_len, self.num_query_heads, h))
+    # fmt: on
+
+    # fmt: off
+    def call(
+        self,
+        x,
+        attention_mask=None,
+        cache=None,
+        cache_update_index=0,
+        cache_update_mask=None,
+        training=False,
+    ):
+        # Preserve the original vLLM route, and use FP8 caching when calibrated.
+        # Calibration data are collected in _compute_attention, which uses exactly
+        # the same k and v tensors as used here in this call.
+
+        # Route to vLLM paged attention while serving on TPU; otherwise the
+        # original dense path below runs unchanged.
+        vllm_context = get_vllm_context()
+        if (
+            vllm_context is not None
+            and vllm_context.paged_attention_func is not None
+        ):
+            return self._compute_vllm_attention(x, cache, vllm_context)
+
+        if not self.can_use_fp8_kv_cache():
+            return super().call(
+                x,
+                attention_mask=attention_mask,
+                cache=cache,
+                cache_update_index=cache_update_index,
+                cache_update_mask=cache_update_mask,
+                training=training,
+            )
+
+        query = self.query_dense(x)
+
+        if self.use_query_key_norm:
+            query = self.query_norm(query)
+
+        query = self._apply_rope(query, cache_update_index)
+
+        if cache is not None:
+            key_cache, value_cache = cache
+            key_update = self.key_dense(x)
+
+            if self.use_query_key_norm:
+                key_update = self.key_norm(key_update)
+
+            key_update = self._apply_rope(key_update, cache_update_index)
+            value_update = self.value_dense(x)
+
+            # Quantize key/value updates to FP8 before writing to cache
+            key_update = self._to_cache(self.k_qdq.call_q(key_update))
+            value_update = self._to_cache(self.v_qdq.call_q(value_update))
+
+            # Update cache. Note that the cache is updated only if the
+            # corresponding `cache_update_mask` value is True. This is to
+            # ensure that we don't update the cache at indices corresponding to
+            # the prompt. For Gemma3, in particular, this is useful because
+            # image tokens have bidirectional attention. During generation,
+            # if we have uneven inputs during generation, we might end up having
+            # causal attention between image tokens, which is incorrect. To
+            # avoid this, bidirectional attention is taken care of during
+            # the prefill step, and during generation, the cache is not updated
+            # for the prompt. The shape of `cache_update_mask` is
+            # `(bsz, seq_len)`, where `seq_len` is 1 when we are generating
+            # token-by-token.
+            start = [0, cache_update_index, 0, 0]
+            if cache_update_mask is not None:
+                cache_update_mask = ops.expand_dims(
+                    ops.expand_dims(cache_update_mask, axis=-1),
+                    axis=-1,
+                )
+                key_original = ops.slice(
+                    key_cache, start, ops.shape(key_update)
+                )
+                value_original = ops.slice(
+                    value_cache, start, ops.shape(value_update)
+                )
+
+                key_update = ops.where(
+                    cache_update_mask,
+                    key_update,
+                    key_original,
+                )
+                value_update = ops.where(
+                    cache_update_mask,
+                    value_update,
+                    value_original,
+                )
+
+            key = ops.slice_update(key_cache, start, key_update)
+            value = ops.slice_update(value_cache, start, value_update)
+            cache = (key, value)
+
+            # Key/value stay FP8 here; they are dequantized once in _compute_attention,
+            # right before the attention op.
+        else:
+            key = self.key_dense(x)
+
+            if self.use_query_key_norm:
+                key = self.key_norm(key)
+
+            key = self._apply_rope(key, cache_update_index)
+            value = self.value_dense(x)
+
+            # Quantize to FP8 so _compute_attention runs the same single dequant before the op.
+            key = self._to_cache(self.k_qdq.call_q(key))
+            value = self._to_cache(self.v_qdq.call_q(value))
+
+        attention_vec = self._compute_attention(
+            query,
+            key,
+            value,
+            attention_mask,
+            training=training,
+            cache_update_index=cache_update_index,
+        )
+
+        # Wipe attn vec if there are no attended tokens.
+        no_attended_tokens = ops.all(
+            ops.equal(attention_mask, 0), axis=-1, keepdims=True
+        )[..., None]
+        attention_vec = ops.where(
+            no_attended_tokens, ops.zeros_like(attention_vec), attention_vec
+        )
+
+        attention_output = self.output_dense(attention_vec)
+
+        if cache is not None:
+            return attention_output, cache
+        return attention_output
+    # fmt: on
 
 
 verify_api(CachedGemma3Attention, QStaticCachedGemma3Attention, "_compute_attention")
+verify_api(CachedGemma3Attention, QStaticCachedGemma3Attention, "call")
 
 
 @register_static_quantized_layer(Gemma3VisionAttention)
@@ -1072,7 +1506,16 @@ class QStaticGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
     """Statically quantized Gemma3VisionAttention layer."""
 
     @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
         """Convert a Gemma3VisionAttention instance for static quantization.
 
         Args:
@@ -1081,6 +1524,8 @@ class QStaticGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
             activation_dtype (jnp.dtype): Dtype for quantized activations.
             const_scale (bool): Whether to use constant scales.
             const_weight (bool): ignored, included for API consistency.
+            w_quant_granularity (str): ignored, included for API consistency.
+            dot_product_attention_enable (bool): ignored, included for API consistency.
 
         Returns:
             Gemma3VisionAttention: Updated layer instance.
@@ -1206,144 +1651,57 @@ class QStaticGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
 verify_api(Gemma3VisionAttention, QStaticGemma3VisionAttention, "call")
 
 
-# @register_static_quantized_layer(RotaryEmbedding)
-class QStaticRotaryEmbedding(SaveableLayerMixin, RotaryEmbedding):
-    """Statically quantized RotaryEmbedding layer."""
-
-    @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
-        """Convert a RotaryEmbedding instance for static quantization.
-
-        Args:
-            orig (RotaryEmbedding): Original layer instance.
-            weight_dtype (jnp.dtype): Dtype for quantized weights.
-            activation_dtype (jnp.dtype): Dtype for quantized activations.
-            const_scale (bool): Whether to use constant scales.
-            const_weight (bool): ignored, included for API consistency.
-
-        Returns:
-            RotaryEmbedding: Updated layer instance.
-        """
-        orig._tracker.unlock()
-        orig.__class__ = cls
-        orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
-        orig.positions_qdq = StaticQDQLayer(
-            "positions_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale
-        )
-        orig.inverse_freq_qdq = StaticQDQLayer(
-            "inverse_freq_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale
-        )
-        orig._is_quantized = None
-        orig._tracker.lock()
-        return orig
-
-    def add_observers(self):
-        """Attach observer layers for calibration.
-
-        Returns:
-            None: Adds observer layers.
-        """
-        self.positions_qdq.add_observers()
-        self.inverse_freq_qdq.add_observers()
-
-    def add_variables(self):
-        """Create quantization variables for activation QDQ.
-
-        Returns:
-            None: Initializes QDQ helper variables.
-        """
-        self.positions_qdq.add_variables()
-        self.inverse_freq_qdq.add_variables()
-
-    def convert(self):
-        """Compute activation calibration values for QDQ helpers.
-
-        Returns:
-            None: Updates QDQ helpers with calibrated values.
-        """
-        self.positions_qdq.convert()
-        self.inverse_freq_qdq.convert()
-
-    def post_quantization_cleanup(self):
-        """Finalize static quantization and mark the layer as quantized.
-
-        Returns:
-            None: Cleans up observers and marks quantized state.
-        """
-        self._tracker.unlock()
-        self.positions_qdq.post_quantization_cleanup()
-        self.inverse_freq_qdq.post_quantization_cleanup()
-        self._is_quantized = True
-        self._tracker.lock()
-
-    def _compute_cos_sin_embedding(self, inputs, start_index=0, positions=None):
-        """Compute cosine/sine embeddings with quantized inputs.
-
-        Args:
-            inputs (jnp.ndarray): Input tensor.
-            start_index (int): Starting index for positions.
-            positions (Optional[jnp.ndarray]): Optional explicit positions tensor.
-
-        Returns:
-            Tuple[jnp.ndarray, jnp.ndarray]: Cosine and sine embeddings.
-        """
-        feature_axis = len(inputs.shape) - 1
-        sequence_axis = 1
-
-        rotary_dim = ops.shape(inputs)[feature_axis]
-        inverse_freq = self._get_inverse_freq(rotary_dim)
-
-        if positions is None:
-            positions = self._compute_positions(inputs, start_index)
-        else:
-            positions = ops.cast(positions, "float32")
-
-        positions = positions / ops.cast(self.scaling_factor, "float32")
-        positions = self.positions_qdq(positions)
-        inverse_freq = self.inverse_freq_qdq(inverse_freq)
-        freq = ops.einsum("i,j->ij", positions, inverse_freq)
-        embedding = ops.stack((freq, freq), axis=-2)
-        embedding = ops.reshape(embedding, (*ops.shape(freq)[:-1], ops.shape(freq)[-1] * 2))
-
-        # Reshape the embedding to be broadcastable with input shape.
-        if feature_axis < sequence_axis:
-            embedding = ops.transpose(embedding)
-        for axis in range(len(inputs.shape)):
-            if axis != sequence_axis and axis != feature_axis:
-                embedding = ops.expand_dims(embedding, axis)
-
-        cos_emb = ops.cast(ops.cos(embedding), self.compute_dtype)
-        sin_emb = ops.cast(ops.sin(embedding), self.compute_dtype)
-        return cos_emb, sin_emb
-
-
-# verify_api(RotaryEmbedding, QStaticRotaryEmbedding, "_compute_cos_sin_embedding")
-
-
-@register_static_quantized_layer(ReversibleEmbedding)
-class QStaticReversibleEmbedding(SaveableLayerMixin, ReversibleEmbedding):
+@register_static_quantized_layer(keras.layers.ReversibleEmbedding)
+@register_static_quantized_layer(keras_hub.layers.ReversibleEmbedding)
+class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbedding):
     """Statically quantized ReversibleEmbedding layer."""
 
+    def _derive_w_quant_axis(self):
+        return (0,)
+
     @classmethod
-    def prepare(cls, orig, weight_dtype, activation_dtype, const_scale=False, const_weight=False):
+    def prepare(
+        cls,
+        orig,
+        weight_dtype,
+        activation_dtype,
+        const_scale,
+        const_weight,
+        w_quant_granularity,
+        dot_product_attention_enable,
+    ):
         """Convert a ReversibleEmbedding instance for static quantization.
 
         Args:
-            orig (ReversibleEmbedding): Original layer instance.
+            orig (keras.layers.ReversibleEmbedding): Original layer instance.
             weight_dtype (jnp.dtype): Dtype for quantized weights.
             activation_dtype (jnp.dtype): Dtype for quantized activations.
+            const_scale (bool): Whether to use constant scales.
+            const_weight (bool): Whether to use constant weight.
+            w_quant_granularity (str): Whether to use per_channel or per_tensor quantization for weights
+            dot_product_attention_enable (bool): ignored, included for API consistency.
 
         Returns:
-            ReversibleEmbedding: Updated layer instance.
+            keras.layers.ReversibleEmbedding: Updated layer instance.
         """
         orig._tracker.unlock()
         orig.__class__ = cls
+        orig._is_quantized = None
+        orig.weight_dtype = weight_dtype
+        orig.activation_dtype = activation_dtype
         orig._is_int8 = jnp.issubdtype(activation_dtype, jnp.integer)
-        orig.inputs_qdq = StaticQDQLayer("inputs_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale)
-        orig.kernel_qdq = StaticQDQLayer("kernel_qdq", weight_dtype, orig.dtype_policy, orig._is_int8, const_scale)
         orig.const_scale = const_scale
         orig.const_weight = const_weight
-        orig._is_quantized = None
+        orig.w_quant_granularity = w_quant_granularity
+        orig.inputs_qdq = StaticQDQLayer(
+            "inputs_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, orig.const_scale
+        )
+        if const_scale:
+            orig._const_variables = ["w_scale"]
+        else:
+            orig._const_variables = []
+        if const_weight:
+            orig._const_variables.append("_kernel_quant")
         orig._tracker.lock()
         return orig
 
@@ -1354,40 +1712,133 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, ReversibleEmbedding):
             None: Adds observer layers.
         """
         self.inputs_qdq.add_observers()
-        self.kernel_qdq.add_observers()
 
     def add_variables(self):
-        """Create quantization variables for activation QDQ.
+        """Create quantization variables for activations and embedding weights.
 
         Returns:
-            None: Initializes QDQ helper variables.
-        """
-        self.inputs_qdq.add_variables()
-        self.kernel_qdq.add_variables()
-
-    def convert(self):
-        """Compute activation calibration values for QDQ helpers.
-
-        Returns:
-            None: Updates QDQ helpers with calibrated values.
-        """
-        # TODO maybe make kernel (offline) quantization for reversible embedding (self.embeddings in our path) ?
-        self.inputs_qdq.convert()
-        self.kernel_qdq.convert()
-
-    def post_quantization_cleanup(self):
-        """Finalize static quantization and mark the layer as quantized.
-
-        Returns:
-            None: Cleans up observers and marks quantized state.
+            None: Initializes quantization variables.
         """
         self._tracker.unlock()
-        self.inputs_qdq.post_quantization_cleanup()
-        self.kernel_qdq.post_quantization_cleanup()
+        self.inputs_qdq.add_variables()
+
+        self.w_quant_axis = self._derive_w_quant_axis() if self.w_quant_granularity == "per_channel" else None
+        if hasattr(self, "model_is_during_load"):
+            reverse_embeddings_shape = tuple(reversed(self.embeddings.shape))
+            w_scale_shape = calculate_w_scale_shape(reverse_embeddings_shape, self.w_quant_axis)
+        else:
+            if self.tie_weights:
+                reverse_embeddings = ops.transpose(self.embeddings.value)
+            else:
+                reverse_embeddings = self.reverse_embeddings.value
+            w_scale, _ = get_q_params(
+                reverse_embeddings,
+                self.weight_dtype,
+                self.compute_dtype,
+                asymmetric=False,
+                axis=self.w_quant_axis,
+            )
+            w_scale_shape = w_scale.shape
+            wquantfun = get_quantize_fun(dtype=self.weight_dtype, asymmetric=False)
+            _kernel_quant = wquantfun(reverse_embeddings, w_scale, axis=self.w_quant_axis)
+            reverse_embeddings_shape = reverse_embeddings.shape
+
+        self.w_scale = self.add_weight(
+            name="w_scale",
+            shape=w_scale_shape,
+            initializer="zeros",
+            trainable=False,
+            autocast=False,
+            dtype=self.compute_dtype,
+        )
+        self._kernel_quant = self.add_weight(
+            name="_kernel_quant",
+            shape=reverse_embeddings_shape,
+            initializer="zeros",
+            trainable=False,
+            autocast=False,
+            dtype=self.weight_dtype,
+        )
+
+        if not hasattr(self, "model_is_during_load"):
+            self.w_scale.assign(w_scale)
+            self._kernel_quant.assign(_kernel_quant)
+
+        self.wdequantfun = get_dequantize_fun(dtype=self.compute_dtype, asymmetric=False)
+
+        self._tracker.lock()
+
+    def convert(self):
+        """Compute activation calibration values for QDQ helpers, set quantization status flag.
+
+        Returns:
+            None: Updates quantization variables with calibrated values.
+        """
+        self._tracker.unlock()
+
+        self.inputs_qdq.convert()
+        if not self.inputs_qdq._is_quantized:
+            self._is_quantized = False
+            self._tracker.lock()
+            return
+
         self._is_quantized = True
         self._tracker.lock()
 
+    def post_quantization_cleanup(self):
+        """Finalize static quantization and replace weights with cached constants.
+
+        Returns:
+            None: Cleans up observers and finalizes quantized state.
+        """
+        if self._is_quantized is None:
+            return
+
+        self._tracker.unlock()
+        self.inputs_qdq.post_quantization_cleanup()
+        if self._is_quantized:
+            self.call = self.call_quantized
+
+            if hasattr(self, "reverse_embeddings"):
+                self._trainable_variables.remove(self.reverse_embeddings)
+                del self.reverse_embeddings
+
+            # convert variables to attributes (const) if needed
+            if not hasattr(self, "model_is_during_load"):
+                for name in self._const_variables:
+                    if hasattr(self, name):
+                        var = getattr(self, name)
+                        value = jnp.array(var.value)
+                        self._non_trainable_variables[:] = [v for v in self._non_trainable_variables if v is not var]
+                        delattr(self, name)
+                        setattr(self, name, value)
+        else:
+            self.call = super().call
+
+            attrs_to_remove = ["w_scale", "_kernel_quant"]
+            for attr_name in attrs_to_remove:
+                if hasattr(self, attr_name):
+                    self._non_trainable_variables[:] = [
+                        v for v in self._non_trainable_variables if v is not getattr(self, attr_name)
+                    ]
+                    delattr(self, attr_name)
+            # All variables which names are stored in _const_variables are deleted in above loop
+            # so _const_variables can be cleared
+            self._const_variables.clear()
+
+        if hasattr(self, "_layers") and hasattr(self, "input_observer"):
+            if self.input_observer in self._layers:
+                self._layers.remove(self.input_observer)
+                del self.input_observer
+
+        self._tracker.lock()
+
     def call(self, inputs, reverse=False):
+        if reverse:
+            inputs = self.inputs_qdq(inputs)
+        return super().call(inputs, reverse=reverse)
+
+    def call_quantized(self, inputs, reverse=False):
         """Compute forward or reverse embedding with static quantization.
 
         Args:
@@ -1398,15 +1849,18 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, ReversibleEmbedding):
             jnp.ndarray: Embedded outputs or logits.
         """
         if reverse:
-            if self.tie_weights:
-                kernel = ops.transpose(ops.convert_to_tensor(self.embeddings))
+            if self.const_weight:
+                kernel = self._kernel_quant
+                w_scale = self.w_scale
             else:
-                kernel = self.reverse_embeddings
+                kernel = self._kernel_quant.value
+                w_scale = self.w_scale.value
+
             if self.reverse_dtype is not None:
                 inputs = ops.cast(inputs, self.reverse_dtype)
                 kernel = ops.cast(kernel, self.reverse_dtype)
             inputs = self.inputs_qdq(inputs)
-            kernel = self.kernel_qdq(kernel)
+            kernel = self.wdequantfun(kernel, w_scale, axis=self.w_quant_axis)
             logits = ops.matmul(inputs, kernel)
             # Optionally soft-cap logits.
             if self.logit_soft_cap is not None:
@@ -1414,7 +1868,11 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, ReversibleEmbedding):
                 logits = ops.tanh(logits / soft_cap) * soft_cap
             return logits
 
-        return super(ReversibleEmbedding, self).call(inputs)
+        result = super(keras.layers.ReversibleEmbedding, self).call(inputs)
+        mask = super(keras.layers.ReversibleEmbedding, self).compute_mask(inputs)
+        if mask is not None:
+            set_keras_mask(result, mask)
+        return result
 
 
-verify_api(ReversibleEmbedding, QStaticReversibleEmbedding, "call")
+verify_api(keras.layers.ReversibleEmbedding, QStaticReversibleEmbedding, "call")

@@ -16,6 +16,10 @@ from neural_compressor.torch.quantization import (
     prepare,
     quantize,
 )
+from neural_compressor.torch.quantization.quantize import (
+    _AutoRoundModelReference,
+    _is_autoround_string_model_reference,
+)
 from neural_compressor.torch.utils import logger
 
 torch.backends.__allow_nonbracketed_mutation_flag = True
@@ -26,6 +30,12 @@ try:
     auto_round_installed = True
 except ImportError:
     auto_round_installed = False
+
+if auto_round_installed:
+    from neural_compressor.torch.algorithms.autoround.autoround import (
+        AutoRoundQuantizer,
+        _build_autoround_init_kwargs,
+    )
 
 try:
     import compressed_tensors
@@ -47,6 +57,61 @@ def run_fn(model, dataloader):
             model(**data)
         else:
             model(data)
+
+
+@pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
+def test_build_autoround_init_kwargs_separates_scheme_and_algorithm_config():
+    """Keep scheme overrides on AutoRound and move tuning options to alg_configs."""
+    try:
+        from auto_round.algorithms.quantization.sign_round.config import SignRoundConfig
+    except ImportError:
+        pytest.skip("Installed AutoRound uses the legacy flat parameter API")
+
+    config = AutoRoundConfig(
+        dtype="int4",
+        use_sym=False,
+        act_dtype="int8",
+        iters=1,
+        sampler="rand",
+        truncation=True,
+    )
+    init_kwargs = _build_autoround_init_kwargs(config, keys_to_pop=[])
+
+    assert isinstance(init_kwargs["alg_configs"], SignRoundConfig)
+    assert init_kwargs["alg_configs"].iters == 1
+    assert init_kwargs["data_type"] == "int4"
+    assert init_kwargs["sym"] is False
+    assert init_kwargs["act_data_type"] == "int8"
+    assert "iters" not in init_kwargs
+    assert "non_tunable_params" not in init_kwargs
+    assert "sampler" not in init_kwargs
+    assert "truncation" not in init_kwargs
+
+
+@pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
+def test_build_autoround_init_kwargs_keeps_scheme_overrides_at_entry_level():
+    """Keep renamed and direct scheme parameters at the AutoRound entry level."""
+    try:
+        from auto_round.algorithms.quantization.sign_round.config import SignRoundConfig
+    except ImportError:
+        pytest.skip("Installed AutoRound uses the legacy flat parameter API")
+
+    quantizer = AutoRoundQuantizer(
+        bits=4,
+        data_type="int",
+        sym=False,
+        act_data_type="int",
+        act_bits=8,
+        iters=0,
+    )
+    init_kwargs = _build_autoround_init_kwargs(quantizer, keys_to_pop=[])
+
+    assert isinstance(init_kwargs["alg_configs"], SignRoundConfig)
+    assert init_kwargs["bits"] == 4
+    assert init_kwargs["data_type"] == "int"
+    assert init_kwargs["sym"] is False
+    assert init_kwargs["act_data_type"] == "int"
+    assert init_kwargs["act_bits"] == 8
 
 
 @pytest.mark.skipif(not auto_round_installed, reason="auto_round module is not installed")
@@ -200,7 +265,7 @@ class TestAutoRoundCPU:
         tokenizer = AutoTokenizer.from_pretrained(model_name)
         processor = AutoProcessor.from_pretrained(model_name, trust_remote_code=True)
         model = Qwen2VLForConditionalGeneration.from_pretrained(model_name, trust_remote_code=True, device_map="cpu")
-        dataloader, template, truncation, batch_size, gradient_accumulate_steps, seqlen, nsamples = get_mllm_dataloader(
+        dataloader, template, truncation, batch_size, seqlen, nsamples = get_mllm_dataloader(
             template=None,
             model=model,
             tokenizer=tokenizer,
@@ -215,19 +280,18 @@ class TestAutoRoundCPU:
             truncation=False,
             seed=42,
             nsamples=1,
-            gradient_accumulate_steps=1,
             quant_nontext_module=True,
         )
         quant_config = AutoRoundConfig(
             bits=4,
             group_size=128,
             nsamples=1,
-            batch_size=batch_size,
+            batch_size=4,
             iters=1,
             seqlen=seqlen,
             quant_nontext_module=True,
             truncation=truncation,
-            gradient_accumulate_steps=gradient_accumulate_steps,
+            gradient_accumulate_steps=1,
             device_map="cpu",
             tokenizer=tokenizer,
             processor=processor,
@@ -638,3 +702,87 @@ class TestAutoRoundCPU:
             assert (
                 getattr(attn, "q_scale", None) is not None
             ), f"Missing q_scale in attention for scheme={scheme}, static_attention_dtype={static_attention_dtype}"
+
+    def test_is_autoround_string_model_reference(self):
+        """Test detection when AutoRound receives a string model reference."""
+        config = AutoRoundConfig(model_free=True, scheme="MXFP4")
+        model = "/path/to/model"
+        assert _is_autoround_string_model_reference(model, config) is True
+
+    def test_is_autoround_string_model_reference_false_not_string(self):
+        """Test detection returns False when model is not a string."""
+        config = AutoRoundConfig(model_free=True, scheme="MXFP4")
+        model = torch.nn.Linear(10, 10)
+        assert _is_autoround_string_model_reference(model, config) is False
+
+    def test_is_autoround_string_model_reference_with_model_free_false(self):
+        """Test string references are preserved when static quantization disables model-free mode."""
+        config = AutoRoundConfig(model_free=False, scheme="MXFP4", static_kv_dtype="fp8")
+        model = "/path/to/model"
+        assert _is_autoround_string_model_reference(model, config) is True
+
+    def test_autoround_model_reference_creation(self):
+        """Test _AutoRoundModelReference wrapper creation."""
+        model_ref = "/path/to/deepseek-v4"
+        config = AutoRoundConfig(model_free=True, scheme="MXFP4")
+        example_inputs = {"input_ids": torch.ones(1, 10, dtype=torch.long)}
+
+        ref = _AutoRoundModelReference(model_reference=model_ref, quant_config=config, example_inputs=example_inputs)
+
+        assert ref.model_reference == model_ref
+        assert ref.quant_config is config
+        assert ref.example_inputs == example_inputs
+        assert ref.is_prepared is True
+
+    def test_prepare_with_string_model_and_model_free_returns_reference(self):
+        """Test that prepare() returns _AutoRoundModelReference when called with string model and model_free=True."""
+        model = "/path/to/model"
+        config = AutoRoundConfig(
+            model_free=True,
+            scheme="MXFP4",
+            ignore_layers="compressor",
+            output_dir="/tmp/test_output",
+        )
+
+        result = prepare(model, config)
+
+        assert isinstance(result, _AutoRoundModelReference)
+        assert result.model_reference == model
+        assert result.quant_config is config
+
+    def test_prepare_with_string_model_and_static_kv_returns_reference(self):
+        """Test prepare keeps a model path usable when static KV disables model-free mode."""
+        model = "/path/to/model"
+        config = AutoRoundConfig(model_free=False, scheme="MXFP4", static_kv_dtype="fp8")
+
+        result = prepare(model, config)
+
+        assert isinstance(result, _AutoRoundModelReference)
+        assert result.model_reference == model
+        assert result.quant_config is config
+
+    def test_model_free_with_string_model(self):
+        """Test that prepare() preserves all config attributes in _AutoRoundModelReference."""
+        model = "facebook/opt-125m"
+        layer_config = {"fc2": {"bits": 4, "data_type": "mx_fp"}}
+        config = AutoRoundConfig(
+            model_free=True,
+            scheme="MXFP8",
+            ignore_layers="self_attn",
+            layer_config=layer_config,
+            export_format="llm_compressor",
+            output_dir="/tmp/quantized_model",
+        )
+
+        result = prepare(model, config)
+
+        assert isinstance(result, _AutoRoundModelReference)
+        assert result.quant_config.scheme == "MXFP8"
+        assert result.quant_config.ignore_layers == "self_attn"
+        assert result.quant_config.layer_config == layer_config
+        assert result.quant_config.export_format == "llm_compressor"
+
+        result = convert(result)
+        assert not hasattr(result.model.decoder.layers[0].self_attn.k_proj, "quantization_scheme"), "Ignored layers were not preserved during conversion."
+        assert result.model.decoder.layers[0].fc1.quantization_scheme.format.value == 'mxfp8-quantized', "Model conversion did not preserve the quantization scheme format."
+        assert result.model.decoder.layers[0].fc2.quantization_scheme.format.value == 'mxfp4-pack-quantized', "Model conversion did not preserve the quantization scheme format for layer_config."

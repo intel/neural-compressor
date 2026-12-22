@@ -63,7 +63,8 @@ QCONFIG_NAME = "qconfig.json"
 def register_algo(name):
     """Decorator function to register algorithms in the algos_mapping dictionary.
 
-    Usage example:
+    Usage example::
+
         @register_algo(name=example_algo)
         def example_algo(model: torch.nn.Module, quant_config: RTNConfig) -> torch.nn.Module:
             ...
@@ -167,7 +168,7 @@ def get_quantizer(model, quantizer_cls, quant_config=None, *args, **kwargs):
 
     Args:
         model (torch.nn.Module): pytorch model.
-        quantizer_cls (Quantizer): quantizer class of a specific algorithm.
+        quantizer_cls (neural_compressor.torch.algorithms.base_algorithm.Quantizer): quantizer class of a specific algorithm.
         quant_config (dict, optional): Specifies how to apply the algorithm on the given model.
             Defaults to None.
 
@@ -192,7 +193,7 @@ def postprocess_model(model, mode, quantizer):
     Args:
         model (torch.nn.Module): pytorch model.
         mode (Mode): The mode of current phase, including 'prepare', 'convert' and 'quantize'.
-        quantizer (Quantizer): quantizer object.
+        quantizer (neural_compressor.torch.algorithms.base_algorithm.Quantizer): quantizer object.
     """
     if mode == Mode.PREPARE:
         model.quantizer = quantizer
@@ -334,7 +335,7 @@ def dowload_hf_model(repo_id, cache_dir=None, repo_type=None, revision=None):
         else None
     )
 
-    file_path = snapshot_download(repo_id, ignore_patterns=ignore_patterns)
+    file_path = snapshot_download(repo_id, ignore_patterns=ignore_patterns)  # nosec B615 - caller-supplied repo
     return file_path
 
 
@@ -351,6 +352,12 @@ def load_empty_model(pretrained_model_name_or_path, cls=None, **kwargs):
     else:
         path = dowload_hf_model(pretrained_model_name_or_path)
     if cls.__base__ == _BaseAutoModelClass:
+        from packaging.version import Version
+        from transformers import __version__ as transformers_version
+
+        # hub kernels can't kernelize a model on the 'meta' device
+        if Version(transformers_version) >= Version("4.53.0"):
+            kwargs.setdefault("use_kernels", False)
         with init_empty_weights():
             model = cls.from_pretrained(path, **kwargs)
     else:  # pragma: no cover
@@ -491,7 +498,7 @@ def validate_modules(module_names):  # pragma: no cover
     """Test a list of modules' validity.
 
     Args:
-    modules (list of str): List of strings to be validated.
+    module_names (list of str): List of block names to be validated.
 
     Returns:
     bool: True if all modules have equal length or not dependent, otherwise False.

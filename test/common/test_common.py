@@ -12,7 +12,6 @@ The folder structure:
 ├── 3x
 │   ├── common
 │   ├── onnxrt
-│   ├── tensorflow
 │   └── torch
 
 For each fwk CI:
@@ -22,12 +21,6 @@ onnxrt_included_folder:
     │   ├── common
     │   ├── onnxrt
 
-tensorflow_included_folder:
-    ├── 3x
-    │   ├── common
-    │   ├── tensorflow
-
-
 torch_included_folder:
     ├── 3x
     │   ├── common
@@ -35,6 +28,7 @@ torch_included_folder:
 """
 
 import copy
+import functools
 import unittest
 
 from neural_compressor.common import Logger
@@ -45,6 +39,7 @@ from typing import Any, Callable, List, Optional, Tuple, Union
 
 from neural_compressor.common.base_config import (
     BaseConfig,
+    ComposableConfig,
     config_registry,
     get_all_config_set_from_config_registry,
     register_config,
@@ -57,6 +52,7 @@ from neural_compressor.common.base_tuning import (
     Evaluator,
     SequentialSampler,
     TuningConfig,
+    TuningMonitor,
     init_tuning,
 )
 from neural_compressor.common.tuning_param import TuningParam
@@ -248,6 +244,24 @@ class TestEvaluator(unittest.TestCase):
         evaluator.self_check()
         self.assertEqual(evaluator.get_number_of_eval_functions(), 1)
 
+    def test_partial_and_callable_object_eval_fn(self):
+        def eval_acc_fn(model, dataloader) -> float:
+            return 0.5
+
+        class EvalMetric:
+            def __call__(self, model) -> float:
+                return 0.25
+
+        for eval_fn, expected_name in (
+            (functools.partial(eval_acc_fn, dataloader=None), "eval_acc_fn"),
+            (EvalMetric(), "EvalMetric"),
+        ):
+            for eval_fns in (eval_fn, {"eval_fn": eval_fn}):
+                evaluator = Evaluator()
+                evaluator.set_eval_fn_registry(eval_fns)
+                self.assertEqual(evaluator.eval_fn_registry[0]["name"], expected_name)
+                self.assertEqual(evaluator.evaluate("model"), eval_fn("model"))
+
 
 class TestBaseConfig(unittest.TestCase):
     @classmethod
@@ -294,6 +308,29 @@ class TestBaseConfig(unittest.TestCase):
         self.assertIn(OP1_NAME, [op_info[0] for op_info in config_mapping])
         self.assertIn(OP2_NAME, [op_info[0] for op_info in config_mapping])
 
+    def test_composable_config_from_dict(self):
+        config_dict = {
+            FAKE_CONFIG_NAME: {"weight_bits": 2},
+            FAKE_CONFIG_NAME_1: {"weight_bits": 6},
+        }
+        registry = config_registry.get_cls_configs()[FAKE_FRAMEWORK_NAME]
+        mixed_config = ComposableConfig.from_dict(config_dict, config_registry=registry)
+        self.assertIsInstance(mixed_config, ComposableConfig)
+        self.assertEqual(len(mixed_config.config_list), 2)
+        self.assertIsInstance(mixed_config.config_list[0], FakeAlgoConfig)
+        self.assertEqual(mixed_config.config_list[0].weight_bits, 2)
+        self.assertIsInstance(mixed_config.config_list[1], FakeAlgoOneConfig)
+        self.assertEqual(mixed_config.config_list[1].weight_bits, 6)
+
+    def test_composable_config_from_dict_unknown_name(self):
+        config_dict = {
+            FAKE_CONFIG_NAME: {"weight_bits": 2},
+            "no_such_config": {"weight_bits": 4},
+        }
+        registry = config_registry.get_cls_configs()[FAKE_FRAMEWORK_NAME]
+        with self.assertRaisesRegex(ValueError, "Unknown config name 'no_such_config'"):
+            ComposableConfig.from_dict(config_dict, config_registry=registry)
+
     def test_set_local_op_name(self):
         quant_config = FakeAlgoConfig(weight_bits=4)
         # set `OP1_NAME`
@@ -319,6 +356,29 @@ class TestBaseConfig(unittest.TestCase):
         self.assertTrue(configs_mapping[("OP1_NAME", "OP_TYPE1")].weight_bits == 6)
         self.assertTrue(configs_mapping[("OP2_NAME", "OP_TYPE1")].weight_bits == 6)
         self.assertTrue(configs_mapping[("OP3_NAME", "OP_TYPE2")].weight_bits == 4)
+
+    def test_params_dict_excludes_internal_state(self):
+        quant_config = FakeAlgoConfig(weight_bits=4)
+        self.assertNotIn("_is_initialized", quant_config.get_params_dict())
+        self.assertNotIn("_is_initialized", quant_config.to_dict())
+
+    def test_update_param_after_init(self):
+        quant_config = FakeAlgoConfig(weight_bits=4)
+        quant_config.weight_bits = 8
+        self.assertEqual(quant_config.global_config.weight_bits, 8)
+
+    def test_json_file_round_trip(self):
+        import os
+        import tempfile
+
+        quant_config = FakeAlgoConfig(weight_bits=4)
+        quant_config.set_local("OP1_NAME", FakeAlgoConfig(weight_bits=6))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            json_file = os.path.join(tmp_dir, "config.json")
+            quant_config.to_json_file(json_file)
+            loaded_config = FakeAlgoConfig.from_json_file(json_file)
+        self.assertEqual(loaded_config.weight_bits, 4)
+        self.assertEqual(loaded_config.local_config["OP1_NAME"].weight_bits, 6)
 
 
 class TestConfigSet(unittest.TestCase):
@@ -422,6 +482,36 @@ class TestAutoTune(unittest.TestCase):
 
         q_model = tunner.run(model=model, tune_config=tuning_config, eval_fn=fake_eval_fn)
         self.assertIsNotNone(q_model)
+
+
+class TestTuningMonitorRelativeLoss(unittest.TestCase):
+    """The Relative Loss column must agree with the PASSED/FAILED column it is printed next to."""
+
+    def _table_output(self, baseline: float, trial_result: float) -> str:
+        """Run one trial and return the printed results table as text."""
+        monitor = TuningMonitor(TuningConfig(tolerable_loss=0.01))
+        monitor.set_baseline(baseline)
+        with self.assertLogs("neural_compressor", level="INFO") as captured:
+            monitor.add_trial_result(0, trial_result, FakeAlgoConfig(weight_bits=8))
+        output = chr(10).join(captured.output)
+        self.assertIn("Relative Loss", output)
+        return output
+
+    def test_better_trial_on_negative_baseline_is_a_negative_loss(self):
+        # baseline -2.0, trial -1.9 is better (higher is better), so it must not read as +5.00%
+        table = self._table_output(baseline=-2.0, trial_result=-1.9)
+        self.assertIn("PASSED", table)
+        self.assertIn("/ -5.00%", table)
+
+    def test_worse_trial_on_negative_baseline_is_a_positive_loss(self):
+        table = self._table_output(baseline=-2.0, trial_result=-2.1)
+        self.assertIn("FAILED", table)
+        self.assertIn("/ 5.00%", table)
+
+    def test_positive_baseline_is_unchanged(self):
+        table = self._table_output(baseline=2.0, trial_result=2.1)
+        self.assertIn("PASSED", table)
+        self.assertIn("/ -5.00%", table)
 
 
 if __name__ == "__main__":

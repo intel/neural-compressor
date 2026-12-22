@@ -19,7 +19,7 @@
 
 The following prerequisites and requirements must be satisfied for a successful installation:
 
-- Python version: 3.10 or 3.11 or 3.12 or 3.13
+- Python version: 3.11 or 3.12 or 3.13
 
 > Notes:
 > - If you get some build issues, please check [frequently asked questions](faq.md) at first.
@@ -33,8 +33,11 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 #### Use Docker Image with torch installed for HPU
 https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click 
 
-#### Install torch/intel_extension_for_pytorch for Intel GPU
-https://intel.github.io/intel-extension-for-pytorch/index.html#installation 
+#### Install torch for Intel GPU
+```Shell
+pip install torch --index-url https://download.pytorch.org/whl/xpu
+```
+Refer to [Getting Started on Intel GPU](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html) for driver requirements.
 
 #### Install torch for other platform
 https://pytorch.org/get-started/locally
@@ -42,28 +45,23 @@ https://pytorch.org/get-started/locally
 ### Install from Binary
 - Install from Pypi
 ```Shell
-# Framework extension API for PyTorch/Tensorflow/JAX
+# Framework extension API for PyTorch/JAX
 pip install neural-compressor
 # Framework extension API + corresponding framework dependency
 pip install neural-compressor[pt]
-pip install neural-compressor[tf]
-pip install neural-compressor[jax] # JAX support is available since v3.8
+pip install neural-compressor[jax]
 ```
 ```Shell
 # Framework extension API + PyTorch dependency
 pip install neural-compressor-pt
 ```
 ```Shell
-# Framework extension API + TensorFlow dependency
-pip install neural-compressor-tf
-```
-```Shell
-# Framework extension API + JAX dependency, available since v3.8
+# Framework extension API + JAX dependency, available since v3.9
 pip install neural-compressor-jax
 ```
 
 ### Install from Source
-The latest code on master branch may not be stable. Please switch to the latest release tag for better stability. Feel free to open an [issue](https://github.com/intel/neural-compressor/issues) if you encounter an error.  
+The latest code on main branch may not be stable. Please switch to the latest release tag for better stability. Feel free to open an [issue](https://github.com/intel/neural-compressor/issues) if you encounter an error.  
 ```Shell
 git clone https://github.com/intel/neural-compressor.git
 cd neural-compressor
@@ -73,11 +71,6 @@ git fetch --tags && git checkout "$(git tag -l 'v*' --sort=-v:refname | head -n 
 ```Shell
 # PyTorch framework extension API + PyTorch dependency
 INC_PT_ONLY=1 pip install .
-```
-
-```Shell
-# TensorFlow framework extension API + TensorFlow dependency
-INC_TF_ONLY=1 pip install .
 ```
 
 ```Shell
@@ -110,7 +103,6 @@ INC_JAX_ONLY=1 pip install .
 <thead>
   <tr style="vertical-align: middle; text-align: center;">
     <th>Framework</th>
-    <th>TensorFlow</th>
     <th>PyTorch</th>
     <th>JAX</th>
   </tr>
@@ -119,12 +111,9 @@ INC_JAX_ONLY=1 pip install .
   <tr align="center">
     <th>Version</th>
     <td class="tg-7zrl">
-    <a href=https://github.com/tensorflow/tensorflow/releases/tag/v2.19.0>2.19.0</a><br></td>
+    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.14.0>2.14</a><br></td>
     <td class="tg-7zrl">
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.10.0>2.10.0</a><br>
-    <a href=https://github.com/pytorch/pytorch/releases/tag/v2.9.1>2.9.1</a><br></td>
-    <td class="tg-7zrl">
-    <a href=https://github.com/jax-ml/jax/releases/tag/jax-v0.9.1>0.9</a><br></td>
+    <a href=https://github.com/jax-ml/jax/releases/tag/jax-v0.10.2>0.10</a><br></td>
   </tr>
 </tbody>
 </table>

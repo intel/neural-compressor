@@ -11,8 +11,9 @@ This document describes how to use Quantization-Aware Training (QAT) in Intel Ne
 3. [Quick Start](#quick-start)  
 4. [Core Components](#core-components)  
 5. [Configuration and Key Parameters](#configuration-and-key-parameters)  
-6. [Best Practices and Troubleshooting](#best-practices-and-troubleshooting)  
-7. [References](#references)
+6. [Unified Fake-Quant QAT, Distillation (KD), QAD, and `compressed-tensors` Export](#unified-fake-quant-qat-distillation-kd-qad-and-compressed-tensors-export)  
+7. [Best Practices and Troubleshooting](#best-practices-and-troubleshooting)  
+8. [References](#references)
 
 ---
 
@@ -69,11 +70,11 @@ Compared with PTQ, QAT offers:
 
 ## Quick Start
 
-This section walks through an end-to-end [example](https://github.com/intel/neural-compressor/tree/master/examples/pytorch/nlp/huggingface_models/language-modeling/quantization/llm_qat).
+This section walks through an end-to-end [example](/examples/pytorch/llm/others/qat).
 
 ### 1. Setup Environment
 
-From the `llm_qat` directory:
+From the `qat` directory:
 
 ```bash
 pip install -r requirements.txt
@@ -224,123 +225,25 @@ This section describes the key building blocks used by QAT under the hood.
 
 ### 1. `prepare_qat` and Module Replacement
 
-The QAT preparation uses utility functions in `neural_compressor/torch/algorithms/qat/quant_utils.py`:
-
-```python
-def replace_with_quant_linear(model, quant_cfg=None):
-    """Recursively replace modules with quantized modules."""
-    for name, child in model.named_children():
-        if isinstance(child, nn.Linear):
-            if "lm_head" in name:
-                continue
-            # Replace on the parent
-            quantized = convert(child, quant_cfg, QuantLinear)
-            setattr(model, name, quantized)
-        replace_with_quant_linear(getattr(model, name), quant_cfg=quant_cfg)
-    return model
-```
-
-- All `nn.Linear` layers (except `lm_head` by default) are recursively replaced with `QuantLinear`.
-- The quantization configuration (`quant_cfg`) is retrieved from AutoRound schemes (`preset_name_to_scheme`).
+`prepare_qat(model, FakeQuantConfig(...))` matches modules against the config rules and swaps every supported module
+(e.g. `nn.Linear`) for its fake-quant counterpart in place. The conversion logic lives in
+`neural_compressor/torch/algorithms/fake_quant/conversion.py` (`convert_to_quantized_model`, `replace_quant_modules`).
 
 ### 2. `QuantLinear`
 
-Defined in `neural_compressor/torch/algorithms/qat/quant_linear.py`:
-
-```python
-class QuantLinear(nn.Module):
-    """Quantized version of nn.Linear."""
-
-    def forward(self, input: torch.Tensor):
-        qw = self.weight_quantizer(self.weight)
-        qi = self.input_quantizer(input)
-        out = F.linear(qi, qw, self.bias)
-        out = self.output_quantizer(out)
-        return out
-
-    def _setup(self, quant_cfg):
-        self.weight_quantizer = TensorQuantizer(
-            data_type=quant_cfg.data_type,
-            block_size=quant_cfg.group_size,
-            bits=quant_cfg.bits,
-            sym=quant_cfg.sym,
-            if_quant=True,
-            learn_exponent=False,
-        )
-        self.input_quantizer = TensorQuantizer(
-            data_type=quant_cfg.act_data_type,
-            block_size=quant_cfg.act_group_size,
-            bits=quant_cfg.act_bits,
-            sym=quant_cfg.act_sym,
-            if_quant=True,
-            learn_exponent=False,
-        )
-        self.output_quantizer = TensorQuantizer(
-            data_type=quant_cfg.act_data_type,
-            block_size=quant_cfg.act_group_size,
-            bits=quant_cfg.act_bits,
-            sym=quant_cfg.act_sym,
-            if_quant=False,
-        )
-        # Disable output quantization for now
-        self.output_quantizer.disable()
-```
-
-Key points:
-
-- **Weight quantizer**: usually MXFP4 or MXFP8 with block-wise scaling.
-- **Input quantizer**: activation quantization; configurable via AutoRound scheme.
-- **Output quantizer**: currently disabled (acts as a pure passthrough). This can be extended later if full activation quantization is needed.
+Defined in `neural_compressor/torch/algorithms/fake_quant/quant_linear.py`. It is a drop-in `nn.Linear` subclass that
+shares the original `weight`/`bias` parameters and holds `weight_quantizer`, `input_quantizer` and `output_quantizer`
+(`TensorQuantizer`) slots configured from the matched `ModuleQuantConfig`.
 
 ### 3. `TensorQuantizer`
 
-Defined in `neural_compressor/torch/algorithms/qat/tensor_quantizer.py`, this module encapsulates the fake-quant logic:
-
-```python
-class TensorQuantizer(nn.Module):
-    def __init__(
-        self,
-        data_type="mx_fp8",
-        bits=8,
-        block_size=32,
-        sym=True,
-        if_quant=True,
-        learn_exponent=False,
-        amax=None,
-        scale_shape=None,
-        device=None,
-    ):
-        ...
-        assert get_quant_func is not None, "The quantization function is imported from AutoRound, please install it."
-
-        self.quant_func, self.data_type = get_quant_func(self.data_type, self.num_bits, self.sym)
-        ...
-```
-
-In the forward pass:
-
-```python
-def forward(self, inputs: torch.Tensor):
-    if self._disabled or (not self._if_quant):
-        self._input_dtype = inputs.dtype
-        return inputs
-
-    x = inputs.contiguous()
-    if self.fake_quant:
-        q = self._fake_quantize(x)[0]
-    else:
-        q = self._real_quantize(x)
-
-    return q.to(inputs.dtype)
-```
-
-- Uses AutoRound’s `get_quant_func` to obtain the proper quantizer for `mx_fp4`, `mx_fp8`, etc.
-- Supports block-wise exponent sharing (`block_size`) and optional saving of scales.
-- For MX formats, `weight_pack` can pack weights and E8M0 scales to efficient storage formats.
+Defined in `neural_compressor/torch/algorithms/fake_quant/tensor_quantizer.py`. Each instance applies fake
+quantize-dequantize for one tensor slot according to its `QuantizerConfig` (format, dynamic/static `amax`, observer,
+backend) and uses a straight-through estimator in the backward pass.
 
 ### 4. QAT-Specific Trainer (`QATTrainer`)
 
-Defined in `examples/.../llm_qat/utils.py`:
+Defined in `examples/.../qat/utils.py`:
 
 ```python
 class QATTrainer(Trainer):
@@ -391,29 +294,123 @@ class DataArguments:
     eval_size: int = 0
 ```
 
+---
 
-### AutoRound Quantization Schemes
+## Unified Fake-Quant QAT, Distillation (KD), QAD, and `compressed-tensors` Export
 
-The mapping from scheme names to quantization configs is handled by AutoRound:
+Intel Neural Compressor also provides a unified, self-contained fake-quantization, knowledge distillation, and Quantization-Aware Distillation (QAD) stack that does not require external quantization toolkits at training time and exports directly to **vLLM**-ready `compressed-tensors` checkpoints.
+
+### Supported Quantization Formats & Triton QDQ Kernels
+
+`FakeQuantConfig` (`neural_compressor.torch.quantization`) supports mixed per-layer / regex-targeted schemes across 5 native formats:
+
+| Format | Block Size | Scale Representation | Dynamic / Static |
+|---|---|---|---|
+| `mxfp4` | 32 | `E8M0` power-of-two (`ceil(log2(max / 6.0))`) | Dynamic |
+| `mxfp8` | 32 | `E8M0` power-of-two (`ceil(log2(max / 448.0))`) | Dynamic |
+| `nvfp4` | 16 | Two-level FP8 `E4M3` block scale + global FP32 `amax` | Dynamic block (+ optional static global `amax`) |
+| `fp8_e4m3` | Per-tensor | FP32 `amax / 448.0` | Static (`amax`) or Dynamic |
+| `bf16` | — | No-op passthrough | Explicit layer exemption |
+
+On GPU, `backend="auto"` dispatches to fused single-pass Triton QDQ kernels (`MXFP4`, `MXFP8`, `NVFP4`, `FP8_E4M3`) with **0-ULP bitwise parity** against reference PyTorch/CUDA implementations and **0 B** temporary workspace.
+
+### Composable Python APIs
+
+#### 1. Mixed-Precision QAT (`FakeQuantConfig` + `prepare_qat` + `QATTrainer`)
 
 ```python
-from auto_round.schemes import preset_name_to_scheme
+from neural_compressor.torch.quantization import (
+    FakeQuantConfig,
+    QATTrainer,
+    QuantSchemeRule,
+    QuantizationTrainingArguments,
+    prepare_qat,
+)
 
-quant_cfg = preset_name_to_scheme(scheme)
+quant_cfg = FakeQuantConfig(
+    backend="auto",
+    config_groups=[
+        QuantSchemeRule(
+            targets=[r"re:.*\.mlp\.(gate_proj|up_proj|down_proj)$"],
+            weights="mxfp4",
+            input_activations="mxfp4",
+        ),
+        QuantSchemeRule(
+            targets=[r"re:.*\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"],
+            weights={"format": "fp8_e4m3", "dynamic": False},
+            input_activations={"format": "fp8_e4m3", "dynamic": False},
+        ),
+    ],
+)
+
+model = prepare_qat(model, quant_cfg)
+trainer = QATTrainer(
+    model=model,
+    args=QuantizationTrainingArguments(output_dir="runs/qat", calib_batches=32, bf16=True),
+    train_dataset=train_dataset,
+)
+trainer.train()
 ```
 
-This `quant_cfg` is then used to initialize `TensorQuantizer` instances inside `QuantLinear`.
+#### 2. Standalone Knowledge Distillation (`KDTrainer`)
 
-### Detecting Quantization Format
+`neural_compressor.torch.distillation` provides `KDTrainer` with chunked `lm_head` evaluation (`logits_chunk_size`), forward/reverse Top-$k$ or full-vocab KL (`TopKLogitsKLLoss`, `LogitsKLLoss`), automatic FSDP2 teacher layer sharding (`teacher_placement="shard"`), and zero-VRAM `teacher_model="self"` for LoRA self-distillation.
 
-`get_quantization_format` inspects layers to determine the applied MX format:
+#### 3. Quantization-Aware Distillation (`QADTrainer` & PEFT `QuantLoraLinear`)
+
+`neural_compressor.torch.qad` composes `KDTrainer` and `QATTrainer` via cooperative multiple inheritance, plus `prepare_qad_model` for PEFT LoRA integration (`lora_merge_before_quant=True` $\implies y = Q_w(W + s \cdot BA)\,Q_a(x)$):
 
 ```python
-if weight_quantizer.num_bits == 8 and weight_quantizer.data_type == "mx_fp8":
-    return "MXFP8"
-if weight_quantizer.num_bits == 4 and weight_quantizer.data_type == "mx_fp4":
-    return "MXFP4"
+from neural_compressor.torch.qad import QADTrainer, QADTrainingArguments, prepare_qad_model
+
+student = prepare_qad_model(
+    student,
+    quant_cfg,
+    lora_config={
+        "r": 32,
+        "lora_alpha": 32,
+        "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    },
+    lora_merge_before_quant=True,
+)
+
+trainer = QADTrainer(
+    model=student,
+    teacher_model="self",  # Zero extra teacher VRAM!
+    args=QADTrainingArguments(
+        output_dir="runs/qad_lora",
+        calib_batches=32,
+        kd_loss_type="topk_kl",
+        kd_top_k=4096,
+        kd_loss_weight=1.0,
+        ce_loss_weight=0.0,
+        logits_chunk_size=1024,
+        bf16=True,
+    ),
+    train_dataset=train_dataset,
+)
+trainer.train()
 ```
+
+#### 4. Real Packed `compressed-tensors` Export for vLLM
+
+`export_hf_checkpoint` streams safetensors shards in bounded host RAM, merges optional PEFT LoRA adapters, packs real `MXFP4` (`uint8` nibbles + `E8M0` scales), `MXFP8`, `NVFP4`, or `FP8_E4M3` weights with a `compressed-tensors` `quantization_config` header, and preserves multimodal VLM vision towers (`keep_vision=True`):
+
+```python
+from neural_compressor.torch.export import export_hf_checkpoint
+
+export_hf_checkpoint(
+    "runs/qad_lora/checkpoint-500",
+    "runs/export-mxfp4-fp8",
+    export_format="compressed_tensors",
+    quant_config=quant_cfg,
+    quant_state_path="runs/qad_lora/checkpoint-500/quantizer_state.json",
+    base_model_path="/path/to/Qwen3.8-27B",
+    keep_vision=True,
+)
+```
+
+See the complete end-to-end 27B recipes and launch scripts in [`examples/pytorch/llm/qwen/qad`](/examples/pytorch/llm/qwen/qad).
 
 ---
 
@@ -477,4 +474,4 @@ if weight_quantizer.num_bits == 4 and weight_quantizer.data_type == "mx_fp4":
   [intel/auto-round](https://github.com/intel/auto-round)
 
 - **QAT LLM Example**  
-  [llm_qat example directory](https://github.com/intel/neural-compressor/tree/master/examples/pytorch/nlp/huggingface_models/language-modeling/quantization/llm_qat)
+  [qat example directory](/examples/pytorch/llm/others/qat)

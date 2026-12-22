@@ -14,6 +14,7 @@
 """The auto-tune module."""
 
 import copy
+import functools
 import uuid
 from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Sized, Tuple, Union
 
@@ -61,12 +62,23 @@ class EvaluationFuncWrapper:
         return result
 
 
+def _get_eval_fn_name(eval_fn: Callable) -> str:
+    """Return a readable name for an evaluation function.
+
+    ``functools.partial`` objects and callable class instances have no ``__name__``.
+    """
+    while isinstance(eval_fn, functools.partial):
+        eval_fn = eval_fn.func
+    return getattr(eval_fn, "__name__", type(eval_fn).__name__)
+
+
 class Evaluator:
     """Evaluator is a collection of evaluation functions.
 
     Note: will deprecate this class in the future.
 
-    Examples:
+    Example::
+
         def eval_acc(model):
             ...
 
@@ -139,7 +151,7 @@ class Evaluator:
             {
                 self.EVAL_FN: user_eval_fn_pair[self.EVAL_FN],
                 self.WEIGHT: user_eval_fn_pair.get(self.WEIGHT, 1.0),
-                self.FN_NAME: user_eval_fn_pair.get(self.FN_NAME, user_eval_fn_pair[self.EVAL_FN].__name__),
+                self.FN_NAME: user_eval_fn_pair.get(self.FN_NAME) or _get_eval_fn_name(user_eval_fn_pair[self.EVAL_FN]),
             }
             for user_eval_fn_pair in user_eval_fns
         ]
@@ -167,7 +179,7 @@ class Evaluator:
             # single eval_fn
             eval_fn_pair = copy.deepcopy(self.EVAL_FN_TEMPLATE)
             eval_fn_pair[self.EVAL_FN] = eval_fns
-            eval_fn_pair[self.FN_NAME] = eval_fns.__name__
+            eval_fn_pair[self.FN_NAME] = _get_eval_fn_name(eval_fns)
             eval_fns = [eval_fn_pair]
         elif isinstance(eval_fns, Dict):
             eval_fns = [eval_fns]
@@ -364,26 +376,27 @@ class ConfigLoader:
 class TuningConfig:
     """Config for auto tuning pipeline.
 
-    Examples:
+    Example::
+
         from neural_compressor.torch.quantization import TuningConfig
+
         tune_config = TuningConfig(
             config_set=[config1, config2, ...],
             max_trials=3,
             tolerable_loss=0.01)
 
-        The tuning process stops when either of the following conditions is met:
-            1) The number of trials reaches the maximum trials.
-            2) The metric loss is within the tolerable loss.
+    The tuning process stops when either of the following conditions is met:
 
-        For condition 2), we calculate the metric loss as follows:
-            relative_loss = (fp32_baseline - eval_result_of_q_model) / fp32_baseline
-            If relative_loss <= tolerable_loss, we stop the tuning process.
-            For example:
-                tolerable_loss = 0.01
-                fp32_baseline = 100
-                eval_result_of_q_model = 99
-                relative_loss = (100 - 99) / 100 = 0.01
-                The metric loss is within the tolerable loss, so the tuning process is stopped.
+    1) The number of trials reaches the maximum trials.
+    2) The metric loss is within the tolerable loss.
+
+    For condition 2), we calculate the metric loss as follows::
+
+        relative_loss = (fp32_baseline - eval_result_of_q_model) / fp32_baseline
+        # If relative_loss <= tolerable_loss, we stop the tuning process. For example:
+        # tolerable_loss = 0.01, fp32_baseline = 100, eval_result_of_q_model = 99
+        # relative_loss = (100 - 99) / 100 = 0.01, the metric loss is within the tolerable loss,
+        # so the tuning process is stopped.
     """
 
     def __init__(
@@ -483,7 +496,9 @@ class TuningMonitor:
         relative_loss_val = 0.0
         relative_loss_str = "N/A"
         if self.baseline is not None:
-            relative_loss_val = (baseline_val - trial_result) / baseline_val
+            # Divide by |baseline| so a negative baseline keeps the same sign convention as a
+            # positive one: a better trial reports a negative loss, matching the PASSED/FAILED column.
+            relative_loss_val = (baseline_val - trial_result) / abs(baseline_val)
             relative_loss_str = f"{relative_loss_val*100:.2f}%"
 
         # Get best result so far

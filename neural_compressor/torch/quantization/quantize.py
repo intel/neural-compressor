@@ -14,23 +14,33 @@
 """Intel Neural Compressor Pytorch quantization base API."""
 
 import copy
+import warnings
 from typing import Any, Callable, Dict, Tuple
 
 import torch
 
 from neural_compressor.common.base_config import BaseConfig, ComposableConfig, config_registry
-from neural_compressor.common.utils import Mode, call_counter, log_process
-from neural_compressor.torch.quantization.config import (
-    AutoRoundConfig,
-    FP8Config,
-    HybridGPTQConfig,
-    INT8StaticQuantConfig,
-    SmoothQuantConfig,
-)
-from neural_compressor.torch.utils import is_ipex_available, logger
+from neural_compressor.common.utils import FAKE_QUANT, Mode, call_counter, log_process
+from neural_compressor.torch.quantization.config import AutoRoundConfig, FP8Config, HybridGPTQConfig
+from neural_compressor.torch.utils import logger
 from neural_compressor.torch.utils.utility import WHITE_MODULE_LIST, algos_mapping, get_model_info
 
 FRAMEWORK_NAME = "torch"
+
+
+class _AutoRoundModelReference:
+    """A lightweight container for AutoRound string model references."""
+
+    def __init__(self, model_reference: str, quant_config: BaseConfig, example_inputs: Any = None):
+        self.model_reference = model_reference
+        self.quant_config = quant_config
+        self.example_inputs = example_inputs
+        self.is_prepared = True
+
+
+def _is_autoround_string_model_reference(model: Any, quant_config: BaseConfig) -> bool:
+    """Return True when AutoRound is called with a string model reference."""
+    return isinstance(quant_config, AutoRoundConfig) and isinstance(model, str)
 
 
 def need_apply(configs_mapping: Dict[Tuple[str, callable], BaseConfig], algo_name):
@@ -70,31 +80,17 @@ def preprocess_quant_config(model, quant_config, mode="prepare", example_inputs=
     logger.debug("Quantize model with config:")
     logger.debug(quant_config.to_dict())
 
-    if is_ipex_available and (
-        isinstance(quant_config, INT8StaticQuantConfig) or isinstance(quant_config, SmoothQuantConfig)
-    ):
-        if mode == "quantize":
-            if isinstance(quant_config, SmoothQuantConfig):
-                from neural_compressor.torch.algorithms.smooth_quant import TorchSmoothQuant
-
-                sq = TorchSmoothQuant(
-                    model, dataloader=None, example_inputs=example_inputs, q_func=run_fn, record_max_info=True
-                )
-                model.sq_info = sq
-                model = sq.transform(
-                    alpha=quant_config.alpha,
-                    folding=quant_config.folding,
-                    auto_alpha_args=quant_config.auto_alpha_args,
-                    scale_sharing=quant_config.scale_sharing,
-                )
-        model_info = quant_config.get_model_info(model, example_inputs)
-    elif isinstance(quant_config, AutoRoundConfig):
-        for _attr in ("tokenizer", "processor", "image_processor", "template"):
-            _backup = getattr(quant_config, _attr, None)
-            if _backup is not None:
-                setattr(model, _attr, _backup)
-                delattr(quant_config, _attr)
-        model_info = quant_config.get_model_info(model=model)
+    if isinstance(quant_config, AutoRoundConfig):
+        if _is_autoround_string_model_reference(model, quant_config):
+            # Keep optional large objects on config when model is a string reference.
+            model_info = quant_config.get_model_info(model=None)
+        else:
+            for _attr in ("tokenizer", "processor", "image_processor", "template"):
+                _backup = getattr(quant_config, _attr, None)
+                if _backup is not None:
+                    setattr(model, _attr, _backup)
+                    delattr(quant_config, _attr)
+            model_info = quant_config.get_model_info(model=model)
     else:
         model_info = quant_config.get_model_info(model=model)
 
@@ -148,7 +144,16 @@ def quantize(
                 example_inputs=example_inputs,
                 mode=Mode.QUANTIZE,
             )
-    setattr(q_model, "is_quantized", True)
+    # Fake-quant keeps float parameters, so it is not a deployment-quantized
+    # model; marking it `is_quantized` would make HF Trainer refuse to train it.
+    is_fake_quant = any(getattr(config, "name", None) == FAKE_QUANT for config in configs_mapping.values())
+    if is_fake_quant:
+        setattr(q_model, "is_fake_quant", True)
+        setattr(q_model, "is_prepared", True)
+        setattr(q_model, "quant_config", quant_config)
+        setattr(q_model, "example_inputs", example_inputs)
+    else:
+        setattr(q_model, "is_quantized", True)
     return q_model
 
 
@@ -172,6 +177,9 @@ def prepare(
     Returns:
         prepared and calibrated module.
     """
+    if _is_autoround_string_model_reference(model, quant_config):
+        return _AutoRoundModelReference(model_reference=model, quant_config=quant_config, example_inputs=example_inputs)
+
     prepared_model = model if inplace else copy.deepcopy(model)
     prepared_model, configs_mapping = preprocess_quant_config(
         prepared_model, quant_config, mode="prepare", example_inputs=example_inputs
@@ -192,35 +200,84 @@ def prepare(
     return prepared_model
 
 
-@log_process(mode=Mode.PREPARE)
+_LEGACY_QAT_FORMATS = {
+    "MXFP8": "mxfp8",
+    "MXFP4": "mxfp4",
+    "MXFP8_E4M3": "mxfp8",
+}
+
+
+def _legacy_qat_config(mapping):
+    """Translate the legacy ``{nn.ModuleType: scheme}`` mapping into a config."""
+    from neural_compressor.torch.algorithms.fake_quant import FakeQuantConfig, QuantSchemeRule
+
+    schemes = set()
+    for module_type, scheme in mapping.items():
+        if module_type is not torch.nn.Linear:
+            raise NotImplementedError(
+                f"legacy prepare_qat only supported nn.Linear, got {module_type!r}; " "pass a FakeQuantConfig instead"
+            )
+        schemes.add(scheme)
+    if len(schemes) != 1:
+        raise ValueError(f"legacy prepare_qat needs one scheme for all modules, got {sorted(schemes)}")
+    scheme = schemes.pop()
+    if scheme not in _LEGACY_QAT_FORMATS:
+        raise ValueError(
+            f"unsupported legacy QAT scheme {scheme!r}; known: {sorted(_LEGACY_QAT_FORMATS)}. "
+            "Pass a FakeQuantConfig for the new API."
+        )
+    fmt = _LEGACY_QAT_FORMATS[scheme]
+    return FakeQuantConfig(
+        config_groups=[QuantSchemeRule(targets=["Linear"], weights=fmt, input_activations=fmt)],
+    )
+
+
 def prepare_qat(
     model: torch.nn.Module,
+    quant_config=None,
     mapping=None,
     inplace: bool = True,
 ):
-    r"""Prepares a copy of the model for quantization calibration or
-    quantization-aware training and converts it to quantized version.
+    """Prepare a model for quantization-aware training.
 
-    Quantization configuration should be assigned preemptively
-    to individual submodules in `.qconfig` attribute.
+    The new API takes a :class:`FakeQuantConfig` and is equivalent to
+    ``prepare(model, quant_config)``: quantizers are inserted, static ones wait
+    for :func:`calibrate` or a calibration ``run_fn``. The model may be in eval
+    mode (calibration and QAT do not require training mode).
+
+    The legacy ``mapping={nn.Linear: "MXFP8"}`` form is accepted for one
+    release and translated to a config with a deprecation warning.
 
     Args:
-        model: input model to be modified in-place
-        quant_config: quantization config that maps float modules to quantized modules to be
-                 replaced.
-        inplace: carry out model transformations in-place, the original module
-                 is mutated
+        model: Model to modify (in place when ``inplace=True``).
+        quant_config: :class:`FakeQuantConfig` describing the quantizers.
+        mapping: Legacy ``{module_type: scheme}`` mapping.
+        inplace: Mutate the input model instead of a copy.
     """
-    assert model.training, "prepare_qat only works on models in training mode"
+    from neural_compressor.torch.algorithms.fake_quant import FakeQuantConfig
 
-    from .config import get_default_qat_module_mappings
-
-    if mapping is None:
-        mapping = get_default_qat_module_mappings()
-
-    from ..algorithms.qat.quant_utils import convert_model_with_mapping
-
-    return convert_model_with_mapping(model, mapping)
+    if mapping is None and isinstance(quant_config, dict) and any(isinstance(key, type) for key in quant_config):
+        mapping, quant_config = quant_config, None
+    if quant_config is None and mapping is None:
+        warnings.warn(
+            "prepare_qat() without a config keeps the legacy MXFP8 default for one release; "
+            "pass a FakeQuantConfig instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        mapping = {torch.nn.Linear: "MXFP8"}
+    if mapping is not None:
+        warnings.warn(
+            "prepare_qat(mapping=...) is deprecated; pass a FakeQuantConfig instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        if quant_config is not None:
+            raise ValueError("pass either quant_config or mapping, not both")
+        quant_config = _legacy_qat_config(mapping)
+    if not isinstance(quant_config, FakeQuantConfig):
+        raise TypeError(f"prepare_qat expects a FakeQuantConfig, got {type(quant_config)!r}")
+    return prepare(model, quant_config, inplace=inplace)
 
 
 @log_process(mode=Mode.CONVERT)
@@ -240,6 +297,13 @@ def convert(
     Returns:
         The quantized model.
     """
+    if isinstance(model, _AutoRoundModelReference):
+        if quant_config is None:
+            quant_config = model.quant_config
+        else:
+            logger.warning("quant_config will be ignored since the model has been prepared.")
+        model = model.model_reference
+
     q_model = model if inplace else copy.deepcopy(model)
 
     assert (
@@ -267,12 +331,7 @@ def convert(
     logger.debug(quant_config.to_dict())
 
     # select quantization algo according to config
-    if is_ipex_available and (
-        isinstance(quant_config, INT8StaticQuantConfig) or isinstance(quant_config, SmoothQuantConfig)
-    ):
-        model_info = quant_config.get_model_info(q_model, example_inputs)
-    else:
-        model_info = quant_config.get_model_info(model=q_model)
+    model_info = quant_config.get_model_info(model=q_model)
     configs_mapping = quant_config.to_config_mapping(model_info=model_info)
     logger.debug(configs_mapping)
 
@@ -287,7 +346,12 @@ def convert(
                 mode=Mode.CONVERT,
                 **kwargs,
             )
-    setattr(q_model, "is_quantized", True)
+    if hasattr(q_model, "__dict__"):
+        is_fake_quant = any(getattr(config, "name", None) == FAKE_QUANT for config in configs_mapping.values())
+        if is_fake_quant:
+            setattr(q_model, "is_fake_quant", True)
+        else:
+            setattr(q_model, "is_quantized", True)
     return q_model
 
 

@@ -1,5 +1,4 @@
-
-### Version mapping between Intel Neural Compressor to Gaudi Software Stack ###
+# Version Mapping between Intel Neural Compressor and Gaudi Software Stack
 <table>
     <thead>
         <tr>
@@ -47,6 +46,12 @@
         <tr>
             <td>v3.7.1</td>
             <td>v1.23</td>
+        </tr>
+    </tbody>
+    <tbody>
+        <tr>
+            <td>v3.8.1</td>
+            <td>v1.24</td>
         </tr>
     </tbody>
 </table>

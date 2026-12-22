@@ -18,7 +18,7 @@ from typing import Callable, Dict, Optional
 
 algos_mapping: Dict[str, Callable] = {}
 import itertools
-from functools import partial
+from functools import cache, partial
 
 import jax
 import keras
@@ -27,6 +27,7 @@ import keras_hub.src.utils.tensor_utils as tensor_utils
 import ml_dtypes
 from jax import numpy as jnp
 from keras import ops, tree
+from keras_hub.models import Gemma3CausalLM
 
 from neural_compressor.common import logger
 
@@ -83,10 +84,12 @@ dtype_utils.dtype_size = add_fp8_support(dtype_utils.dtype_size)
 def register_algo(name):
     """Decorator function to register algorithms in the algos_mapping dictionary.
 
-    Usage example:
+    Usage example::
+
         @register_algo(name=example_algo)
-        def example_algo(model: tf.keras.Model, quant_config: StaticQuantConfig) -> tf.keras.Model:
+        def example_algo(model: keras.Model, quant_config: StaticQuantConfig) -> keras.Model:
             ...
+
     Args:
         name (str): The name under which the algorithm function will be registered.
 
@@ -109,6 +112,13 @@ def register_algo(name):
     return decorator
 
 
+def calculate_w_scale_shape(kernel_shape, w_quant_axis):
+    if w_quant_axis is None:
+        return (1,) * len(kernel_shape)
+    else:
+        return tuple(1 if i in w_quant_axis else dim for i, dim in enumerate(kernel_shape))
+
+
 def get_quantize_fun(dtype=ml_dtypes.float8_e4m3, asymmetric=False):
     """Create a quantization function for the specified dtype.
 
@@ -121,12 +131,13 @@ def get_quantize_fun(dtype=ml_dtypes.float8_e4m3, asymmetric=False):
     """
 
     @partial(jax.lax.composite, name="inc.quantize")
-    def quantize_tensor_float(x, scale):
+    def quantize_tensor_float(x, scale, *, axis=None):
         """Quantize floating-point tensors using clamping.
 
         Args:
             x (jnp.ndarray): Input tensor.
             scale (jnp.ndarray): Scale factor for quantization.
+            axis (int | tuple | None): Optional quantization axis attribute for MLIR composite emission.
 
         Returns:
             jnp.ndarray: Quantized tensor.
@@ -136,12 +147,13 @@ def get_quantize_fun(dtype=ml_dtypes.float8_e4m3, asymmetric=False):
         ).astype(dtype)
 
     @partial(jax.lax.composite, name="inc.quantize")
-    def quantize_tensor_int(x, scale):
+    def quantize_tensor_int(x, scale, *, axis=None):
         """Quantize integer tensors using symmetric scaling.
 
         Args:
             x (jnp.ndarray): Input tensor.
             scale (jnp.ndarray): Scale factor for quantization.
+            axis (int | tuple | None): Optional quantization axis attribute for MLIR composite emission.
 
         Returns:
             jnp.ndarray: Quantized tensor.
@@ -151,13 +163,14 @@ def get_quantize_fun(dtype=ml_dtypes.float8_e4m3, asymmetric=False):
         return val.astype(dtype)
 
     @partial(jax.lax.composite, name="inc.quantize")
-    def quantize_tensor_int_asymmetric(x, scale, zero_point):
+    def quantize_tensor_int_asymmetric(x, scale, zero_point, *, axis=None):
         """Quantize integer tensors using asymmetric scaling.
 
         Args:
             x (jnp.ndarray): Input tensor.
             scale (jnp.ndarray): Scale factor for quantization.
             zero_point (jnp.ndarray): Zero point offset.
+            axis (int | tuple | None): Optional quantization axis attribute for MLIR composite emission.
 
         Returns:
             jnp.ndarray: Quantized tensor.
@@ -186,12 +199,13 @@ def get_dequantize_fun(dtype=jnp.float32, asymmetric=False):
     """
 
     @partial(jax.lax.composite, name="inc.dequantize")
-    def dequantize(x, scale):
+    def dequantize(x, scale, *, axis=None):
         """Dequantize a tensor by applying the scale.
 
         Args:
             x (jnp.ndarray): Quantized tensor.
             scale (jnp.ndarray): Scale factor used for quantization.
+            axis (int | tuple | None): Optional quantization axis attribute for MLIR composite emission.
 
         Returns:
             jnp.ndarray: Dequantized tensor.
@@ -199,13 +213,14 @@ def get_dequantize_fun(dtype=jnp.float32, asymmetric=False):
         return x.astype(dtype) * scale
 
     @partial(jax.lax.composite, name="inc.dequantize")
-    def dequantize_asymmetric(x, scale, zero_point=jnp.array(0, dtype=dtype)):
+    def dequantize_asymmetric(x, scale, zero_point=jnp.array(0, dtype=dtype), *, axis=None):
         """Dequantize a tensor with asymmetric scaling.
 
         Args:
             x (jnp.ndarray): Quantized tensor.
             scale (jnp.ndarray): Scale factor used for quantization.
             zero_point (jnp.ndarray): Zero point offset.
+            axis (int | tuple | None): Optional quantization axis attribute for MLIR composite emission.
 
         Returns:
             jnp.ndarray: Dequantized tensor.
@@ -216,7 +231,7 @@ def get_dequantize_fun(dtype=jnp.float32, asymmetric=False):
     return dequantize_asymmetric if asymmetric else dequantize
 
 
-def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float32):
+def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float32, axis=None):
     """Compute the quantization scale for a weight tensor.
 
     Args:
@@ -242,11 +257,9 @@ def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float3
         if 0 in orig_weight.shape:
             # For empty tensor, return scale as 1.0
             return jnp.array(1.0, dtype=compute_dtype)
-        return (
-            (jnp.max(jnp.abs(orig_weight), keepdims=True) / jnp.finfo(dtype).max.astype(orig_weight.dtype))
-            .reshape((1,))
-            .astype(compute_dtype)
-        )
+        dtype_max = jnp.finfo(dtype).max.astype(orig_weight.dtype).astype(orig_weight.dtype)
+        max_val = jnp.max(jnp.abs(orig_weight), axis=axis, keepdims=True)
+        return (max_val / dtype_max).astype(compute_dtype)
 
     @partial(jax.lax.composite, name="inc.get_scale_int")
     def integer_get_scale(orig_weight):
@@ -261,11 +274,9 @@ def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float3
         if 0 in orig_weight.shape:
             # For empty tensor, return scale as 1.0
             return jnp.array(1.0, dtype=compute_dtype)
-        return (
-            (jnp.max(jnp.abs(orig_weight), keepdims=True) / jnp.array(jnp.iinfo(dtype).max).astype(orig_weight.dtype))
-            .reshape((1,))
-            .astype(compute_dtype)
-        )
+        dtype_max = jnp.array(jnp.iinfo(dtype).max).astype(orig_weight.dtype)
+        max_val = jnp.max(jnp.abs(orig_weight), axis=axis, keepdims=True)
+        return (max_val / dtype_max).astype(compute_dtype)
 
     if jnp.issubdtype(dtype, jnp.floating):
         return float_get_scale(orig_weight)
@@ -275,7 +286,7 @@ def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float3
         raise ValueError(f"Unsupported dtype: {dtype}")
 
 
-def get_q_params(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float32, asymmetric=False):
+def get_q_params(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float32, asymmetric=False, axis=None):
     """Compute quantization scale and zero-point for a weight tensor.
 
     Args:
@@ -283,6 +294,7 @@ def get_q_params(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.flo
         dtype (jnp.dtype): Target quantized dtype.
         compute_dtype (jnp.dtype): dtype for scale computation.
         asymmetric (bool): Whether to compute asymmetric quantization parameters.
+        axis (int | tuple | None): If None compute scale per tensor, if int or tuple of ints compute scales per channel along specified axis
 
     Returns:
         Tuple[jnp.ndarray, Optional[jnp.ndarray]]: Scale and zero-point. Zero-point is `None` for floating-point
@@ -302,21 +314,22 @@ def get_q_params(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.flo
         if 0 in orig_weight.shape:
             # For empty tensor, return scale as 1.0
             return jnp.array(1.0, dtype=compute_dtype), jnp.array(0.0, dtype=jnp.int32)
-        orig_min = jnp.min(orig_weight).astype(compute_dtype)
-        orig_max = jnp.max(orig_weight).astype(compute_dtype)
-        int_min = jnp.array(jnp.iinfo(dtype).min).astype(compute_dtype)
-        int_max = jnp.array(jnp.iinfo(dtype).max).astype(compute_dtype)
-        scale = (orig_max - orig_min) / (int_max - int_min)
-        zero_point = jnp.round(int_min - orig_min / scale)
-        return scale.reshape((1,)).astype(compute_dtype), zero_point.reshape((1,)).astype(jnp.int32)
+
+        dtype_min = jnp.array(jnp.iinfo(dtype).min).astype(compute_dtype)
+        dtype_max = jnp.array(jnp.iinfo(dtype).max).astype(compute_dtype)
+        orig_min = jnp.min(orig_weight, axis=axis, keepdims=True).astype(compute_dtype)
+        orig_max = jnp.max(orig_weight, axis=axis, keepdims=True).astype(compute_dtype)
+        scale = (orig_max - orig_min) / (dtype_max - dtype_min)
+        zero_point = jnp.round(dtype_min - orig_min / scale)
+        return scale.astype(compute_dtype), zero_point.astype(jnp.int32)
 
     if jnp.issubdtype(dtype, jnp.floating):
-        return get_scale(orig_weight, dtype, compute_dtype), None
+        return get_scale(orig_weight, dtype, compute_dtype, axis), None
     elif jnp.issubdtype(dtype, jnp.integer):
         if asymmetric:
             return integer_get_q_params(orig_weight)
         else:
-            return get_scale(orig_weight, dtype, compute_dtype), None
+            return get_scale(orig_weight, dtype, compute_dtype, axis), None
     else:
         raise ValueError(f"Unsupported dtype: {dtype}")
 
@@ -503,6 +516,115 @@ def causal_lm_make_replace_generate_function(self, revert=False):
     return self.generate_function
 
 
+# fmt: off
+def _build_cache_fp8(
+    self,
+    token_ids,
+    img_embeddings,
+    vision_mask,
+    padding_mask,
+    vision_indices,
+):
+    """Build an empty cache for use with `call_with_cache()`.
+
+    Attention layers select FP8 only when both K/V helpers are calibrated.
+    Other layers use the model compute dtype. The decision is made here, at
+    allocation, because K/V calibration states are only restored after
+    deserialization-time preparation.
+    """
+    batch_size = ops.shape(token_ids)[0]
+    max_length = (
+        ops.shape(token_ids)[1]
+        # + self.backbone.image_sequence_length
+    )
+    # num_layers = self.backbone.num_layers
+    num_heads = self.backbone.num_key_value_heads
+    head_dim = self.backbone.head_dim
+    # Allocate per-layer (key, value) caches as a tuple.
+    layer_shape = [batch_size, max_length, num_heads, head_dim]
+    cache = []
+    for layer in self.backbone.transformer_layers:
+        cache_dtype = select_kv_cache_dtype(layer, self.compute_dtype)
+        cache.append(
+            (
+                ops.zeros(layer_shape, dtype=cache_dtype),
+                ops.zeros(layer_shape, dtype=cache_dtype),
+            )
+        )
+    cache = tuple(cache)
+    # Seed the cache.
+    logits, hidden_states, cache = self.call_with_cache(
+        token_ids=token_ids,
+        img_embeddings=img_embeddings,
+        vision_mask=vision_mask,
+        cache=cache,
+        cache_update_index=0,
+        padding_mask=padding_mask,
+        vision_indices=vision_indices,
+        cache_update_mask=None,
+    )
+    return hidden_states, cache
+# fmt: on
+
+
+FP8_KV_CACHE_ENV_VAR = "INC_JAX_FP8_KV_CACHE"
+
+
+@cache
+def is_fp8_kv_cache_enabled_by_env() -> bool:
+    """Check whether FP8 KV cache is enabled by the ``INC_JAX_FP8_KV_CACHE`` environment variable.
+
+    FP8 KV cache is disabled by default; set the variable to ``1``, ``true``, ``yes`` or ``on`` to enable it.
+    The variable is read once per process; call ``is_fp8_kv_cache_enabled_by_env.cache_clear()`` to re-read it.
+
+    Returns:
+        bool: True if FP8 KV cache is enabled.
+    """
+    import os
+
+    return os.environ.get(FP8_KV_CACHE_ENV_VAR, "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def select_kv_cache_dtype(layer, default_dtype):
+    """Select the KV-cache dtype of a decoder layer.
+
+    An FP8 cache is used only when ``layer.attention.can_use_fp8_kv_cache()`` returns True.
+    Its FP8 values are stored as uint8 bits (``QStaticCachedGemma3Attention._to_cache``):
+    Keras casts floating-point call inputs to the compute dtype, but leaves integer ones
+    alone, so autocast stays on and the rest of the layer computes in the policy dtype.
+    Other layers use ``default_dtype``.
+
+    Args:
+        layer (keras.layers.Layer): Decoder layer with an ``attention`` sublayer.
+        default_dtype (str | jnp.dtype): Cache dtype for layers without an FP8 cache.
+
+    Returns:
+        str | jnp.dtype: KV-cache dtype for the layer.
+    """
+    attention = layer.attention
+    can_use_fp8_kv_cache = getattr(attention, "can_use_fp8_kv_cache", None)
+    if can_use_fp8_kv_cache is None or not can_use_fp8_kv_cache():
+        return default_dtype
+    return jnp.uint8
+
+
+def causal_lm_make_replace_build_cache(self):
+    """Replace _build_cache to allocate KV caches using each attention layer's dtype.
+
+    The cache dtype is decided at cache allocation
+    (see ``select_kv_cache_dtype``). Any cached ``generate_function`` is
+    invalidated so the next ``generate()`` call traces the new cache path.
+
+    Args:
+        self (keras.Model): Causal language model instance to modify.
+    """
+    import types
+
+    self._build_cache = types.MethodType(_build_cache_fp8, self)
+    # Drop any previously traced generate function so the next generate() retraces with the new cache path.
+    self.generate_function = None
+
+
 def iterate_over_layers(model, operations, /, *, filter_function: Optional[Callable] = lambda _: True):
     """Apply operations to model layers matching the filter function.
 
@@ -537,8 +659,33 @@ def verify_api(orig_cls, quant_cls, method_name):
     orig_method = getattr(orig_cls, method_name)
     quant_method = getattr(quant_cls, method_name)
     if inspect.signature(orig_method) != inspect.signature(quant_method):
+        library = orig_cls.__module__.split(".", 1)[0]
         logger.error(
             f"Signature of {orig_cls.__name__}.{method_name} has changed, "
             f"please update {quant_cls.__name__} class to match it, "
-            "or revert Keras to earlier version where the signature is not changed.\n"
+            f"or use an earlier compatible version of {library}.\n"
         )
+
+
+def verify_replacement_api(orig_cls, method_name, replacement):
+    """Check if a function bound as a method replacement matches the original method API.
+
+    Args:
+        orig_cls (type): Class owning the original method.
+        method_name (str): Name of the replaced method.
+        replacement (Callable): Function installed in place of ``orig_cls.method_name``.
+
+    Returns:
+        None: Logs an error if the signatures differ.
+    """
+    orig_method = getattr(orig_cls, method_name)
+    if inspect.signature(orig_method) != inspect.signature(replacement):
+        library = orig_cls.__module__.split(".", 1)[0]
+        logger.error(
+            f"Signature of {orig_cls.__name__}.{method_name} has changed, "
+            f"please update {replacement.__qualname__} to match it, "
+            f"or use an earlier compatible version of {library}.\n"
+        )
+
+
+verify_replacement_api(Gemma3CausalLM, "_build_cache", _build_cache_fp8)

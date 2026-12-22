@@ -205,11 +205,11 @@ def qdq_weight_sym(weight, bits=4, quantile=1.0, return_int=False, full_range=Fa
         quantile (float, optional): percentile of clip. Defaults to 1.0.
         return_int (bool, optional): Choose return fp32 or int8/uint8 data.
                                      Defaults to False.
-        full_range (bool, optional): Choose sym range whether use -2**(bits-1).
-                For example: 4 bit
+        full_range (bool, optional): Choose sym range whether use -2**(bits-1). Defaults to False.
+                For example, 4 bit::
+
                     scale = amax / 8 if full_range else amax / 7
                     If True, scale = -scale if abs(min)> abs(max) else scale
-                    Defaults to False.
 
     Returns:
         output: qdq weight
@@ -413,24 +413,13 @@ def quant_tensor(
         if return_int:
             return weight, scale, zp
         else:
-            if weight.shape[1] % group_size != 0:
-                if zp is not None:
-                    weight1 = weight1.reshape(-1, group_size).sub_(zp[:, :-1].reshape(-1, 1))
-                    weight2 = weight2.sub_(zp[:, -1].reshape(-1, 1))
-                else:
-                    weight1 = weight1.reshape(-1, group_size)
-                weight1 = weight1.mul_(scale[:, :-1].reshape(-1, 1))
-                weight1 = weight1.reshape(orig_shape[0], -1)
-                weight2 = weight2.mul_(scale[:, -1].reshape(-1, 1))
-                orig_weight.copy_(torch.cat([weight1, weight2], dim=1))
+            if zp is not None:
+                weight = weight.reshape(-1, group_size) - zp.reshape(-1, 1)
             else:
-                if zp is not None:
-                    weight = weight.reshape(-1, group_size) - zp.reshape(-1, 1)
-                else:
-                    weight = weight.reshape(-1, group_size)
-                weight = weight.mul_(scale.reshape(-1, 1))
-                weight = weight.reshape(orig_shape[0], -1)
-                orig_weight.copy_(weight)
+                weight = weight.reshape(-1, group_size)
+            weight = weight.mul_(scale.reshape(-1, 1))
+            weight = weight.reshape(orig_shape[0], -1)
+            orig_weight.copy_(weight)
             return orig_weight
     else:
         return q_state
@@ -1103,7 +1092,8 @@ def get_module_input_output(
     Args:
         model: torch model.
         module_hook_config (dict, optional): required module name for input/output. Defaults to {}.
-            For example:
+            For example::
+
                 module_hook_config = {
                     'fc1': ['output'],
                     'fc2': ['input', 'output']
@@ -1116,7 +1106,8 @@ def get_module_input_output(
 
     Returns:
         total_values: recorded input_values, output_values.
-            for example:
+            for example::
+
                 {'fc1':
                     {'input': [], 'output': []},
                 }
@@ -1131,7 +1122,7 @@ def get_module_input_output(
         Args:
             name: the module name.
             record_input (bool): to record input.
-            record_ouput (bool): to record output.
+            record_output (bool): to record output.
 
         Returns:
             A hook function

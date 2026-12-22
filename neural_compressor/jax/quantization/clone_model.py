@@ -49,7 +49,7 @@ def clone_model(model):
 
     # Models built by subclassing keras.Model do not store their weights in config.
     # Additional loop over original model is required to build each layer and assign proper values to cloned model.
-    if len(new_model.variables) != len(original_model.variables):
+    if len(new_model.variables) != len(original_model.variables) or not new_model.built:
         _build_all_layers(original_model, new_model)
     return new_model
 

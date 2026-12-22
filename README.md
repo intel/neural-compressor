@@ -2,11 +2,15 @@
 
 Intel® Neural Compressor
 ===========================
-<h3> An open-source Python library supporting popular model compression techniques on mainstream deep learning frameworks (PyTorch, TensorFlow, and JAX)</h3>
+<h3> An open-source Python library supporting popular model compression techniques on mainstream deep learning frameworks (PyTorch and JAX)</h3>
+
+<p align="center">
+  <b>English</b> · <a href="https://github.com/intel/neural-compressor/blob/main/README.zh.md">简体中文</a>
+</p>
 
 [![python](https://img.shields.io/badge/python-3.11%2B-blue)](https://github.com/intel/neural-compressor)
-[![version](https://img.shields.io/badge/release-3.8-green)](https://github.com/intel/neural-compressor/releases)
-[![license](https://img.shields.io/badge/license-Apache%202-blue)](https://github.com/intel/neural-compressor/blob/master/LICENSE)
+[![version](https://img.shields.io/badge/release-3.10-green)](https://github.com/intel/neural-compressor/releases)
+[![license](https://img.shields.io/badge/license-Apache%202-blue)](https://github.com/intel/neural-compressor/blob/main/LICENSE)
 [![coverage](https://img.shields.io/badge/coverage-85%25-green)](https://github.com/intel/neural-compressor)
 [![Downloads](https://static.pepy.tech/personalized-badge/neural-compressor?period=total&units=international_system&left_color=grey&right_color=green&left_text=downloads)](https://pepy.tech/project/neural-compressor)
 
@@ -15,14 +19,14 @@ Intel® Neural Compressor
 ---
 <div align="left">
 
-Intel® Neural Compressor aims to provide popular model compression techniques such as Static Quantization, Dynamic Quantization, SmoothQuant, Weight-Only Quantization, Quantization-Aware Training, Mixed Precision, etc.
+Intel® Neural Compressor aims to provide popular model compression techniques such as Weight-Only Quantization, FP8 Quantization, MX/NVFP4 Quantization, Quantization-Aware Training and Quantization-Aware Distillation for PyTorch, and Static/Dynamic Quantization (incl. SmoothQuant) for JAX.
 
 * Support advanced quantization of Large Language Models (LLMs) and Vision-Language Models (VLMs) such as LLaMA, Qwen, DeepSeek, Flux, FramePack, etc., 
 across diverse quantization techniques and low-precision data types through integration with [AutoRound](https://github.com/intel/auto-round).
 
-* Support a wide range of Intel hardware such as [Intel Gaudi Al Accelerators](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html), [Intel Core Ultra Processors](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html), [Intel Xeon Scalable Processors](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html), 
-[Intel Xeon CPU Max Series](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html), [Intel Data Center GPU Flex Series](https://www.intel.com/content/www/us/en/products/overview.html), and [Intel Data Center GPU Max Series](https://www.intel.com/content/www/us/en/products/overview.html) with extensive testing;
-support AMD CPU, ARM CPU, and NVidia GPU with limited testing. 
+* Support a wide range of Intel hardware such as [Intel Gaudi AI Accelerators](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html), [Intel Core Ultra Processors](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html), [Intel Xeon Scalable Processors](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html), 
+[Intel Xeon CPU Max Series](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html), and [Intel Arc B-Series Graphics](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html) with extensive testing;
+support AMD CPU, ARM CPU, and NVIDIA GPU with limited testing. 
 
 ## What's New
 * [2026/12] [QAT / QAD](./docs/source/PT_QAT.md) experimental support
@@ -36,8 +40,8 @@ support AMD CPU, ARM CPU, and NVidia GPU with limited testing.
 Choose the necessary framework dependencies to install based on your deploy environment.
 ### Install Framework for PyTorch Backend (on-demand)
 Intel Neural Compressor supports PyTorch with CPU, GPU and HPU. Please install the corresponding PyTorch version based on your hardware environment.
-* [Install intel_extension_for_pytorch for CPU](https://intel.github.io/intel-extension-for-pytorch/cpu/latest/)    
-* [Install intel_extension_for_pytorch for Intel GPU](https://intel.github.io/intel-extension-for-pytorch/xpu/latest/)    
+* [Install torch for CPU](https://pytorch.org/get-started/locally)    
+* [Install torch for Intel GPU](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html)    
 * [Use Docker Image with torch installed for HPU](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#bare-metal-fresh-os-single-click)    
   **Note**: There is a version mapping between Intel Neural Compressor and Gaudi Software Stack, please refer to this [table](./docs/source/gaudi_version_map.md) and make sure to use a matched combination.    
 * [Install torch for other platform](https://pytorch.org/get-started/locally)    
@@ -46,62 +50,38 @@ Intel Neural Compressor supports PyTorch with CPU, GPU and HPU. Please install t
 ```
 # Framework extension API + PyTorch dependency
 pip install neural-compressor-pt
-# Framework extension API + TensorFlow dependency
-pip install neural-compressor-tf
-# Framework extension API + JAX dependency, available since v3.8
+# Framework extension API + JAX dependency
 pip install neural-compressor-jax
 ```    
 **Note**: Further installation methods can be found under [Installation Guide](./docs/source/installation_guide.md). check out our [FAQ](./docs/source/faq.md) for more details.
 
 ## Getting Started
-After successfully installing these packages, try your first quantization program. **Following example code demonstrates FP8 Quantization**, it is supported by Intel Gaudi2 AI Accelerator.     
-To try on Intel Gaudi2, docker image with Gaudi Software Stack is recommended, please refer to following script for environment setup. More details can be found in [Gaudi Guide](https://docs.habana.ai/en/latest/Installation_Guide/Bare_Metal_Fresh_OS.html#launch-docker-image-that-was-built).    
+After installing Intel Neural Compressor and [AutoRound](https://github.com/intel/auto-round) (`pip install neural-compressor-pt auto-round`), try your first quantization program. The following example quantizes an LLM to **MXFP4** in model-free mode, which quantizes the checkpoint weights directly without loading the model (RTN, about one minute on CPU for a 0.6B model), and then runs inference with the quantized model.
 
-Run a container with an interactive shell, [more info](https://docs.habana.ai/en/latest/Installation_Guide/Additional_Installation/Docker_Installation.html#docker-installation)
-```
-docker run -it --runtime=habana -e HABANA_VISIBLE_DEVICES=all -e OMPI_MCA_btl_vader_single_copy_mechanism=none --cap-add=sys_nice --net=host --ipc=host vault.habana.ai/gaudi-docker/1.24.0/ubuntu24.04/habanalabs/pytorch-installer-2.10.0:latest
-```
-
-> Note: Since Habana software >= 1.21.0, `PT_HPU_LAZY_MODE=0` is the default setting. However, most low-precision functions (such as `convert_from_uint4`) do not support this setting. Therefore, we recommend setting `PT_HPU_LAZY_MODE=1` to maintain compatibility.
-
-Run the example,
 ```python
-from neural_compressor.torch.quantization import (
-    FP8Config,
-    prepare,
-    convert,
-)
+from transformers import AutoTokenizer
 
-import torch
-import torchvision.models as models
+from neural_compressor.torch.quantization import AutoRoundConfig, convert, prepare
 
-model = models.resnet18()
-qconfig = FP8Config(fp8_config="E4M3")
-model = prepare(model, qconfig)
 
-# Customer defined calibration. Below is a dummy calibration
-model(torch.randn(1, 3, 224, 224).to("hpu"))
+def main():
+    model_name = "Qwen/Qwen3-0.6B"
+    # Model-free MXFP4 quantization (RTN): quantize the checkpoint weights directly without loading the model
+    quant_config = AutoRoundConfig(
+        model_free=True, scheme="MXFP4", export_format="auto_round", output_dir="./qwen3-0.6b-mxfp4"
+    )
+    model = convert(prepare(model_name, quant_config))  # saved to output_dir, then reloaded for inference
 
-model = convert(model)
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    inputs = tokenizer("There is a girl who likes adventure,", return_tensors="pt").to(model.device)
+    print(tokenizer.decode(model.generate(**inputs, max_new_tokens=20)[0]))
 
-output = model(torch.randn(1, 3, 224, 224).to("hpu")).to("cpu")
-print(output.shape)
-```    
-More [FP8 quantization doc](./docs/source/PT_FP8Quant.md).
 
-**Following example code demonstrates weight-only large language model loading** on Intel Gaudi2 AI Accelerator. 
-```python
-from neural_compressor.torch.quantization import load
-
-model_name = "TheBloke/Llama-2-7B-GPTQ"
-model = load(
-    model_name_or_path=model_name,
-    format="huggingface",
-    device="hpu",
-    torch_dtype=torch.bfloat16,
-)
+if __name__ == "__main__":  # required: model-free mode uses multiprocessing
+    main()
 ```
-**Note:** Intel Neural Compressor will convert the model format from auto-gptq to hpu format on the first load and save hpu_model.safetensors to the local cache directory for the next load. So it may take a while to load for the first time.
+
+For better accuracy, load the model and use AutoRound tuning (`iters>0`) instead, see [MX quantization](./docs/source/PT_MXQuant.md). More details: [AutoRound](./docs/source/PT_AutoRound.md), [FP8 quantization](./docs/source/PT_FP8Quant.md), [weight-only quantization](./docs/source/PT_WeightOnlyQuant.md).
 
 ## Documentation
 
@@ -129,41 +109,15 @@ model = load(
         <td colspan="8" align="center"><a href="./docs/source/PyTorch.md">Overview</a></td>
     </tr>
     <tr>
-        <td colspan="3" align="center"><a href="./docs/source/PT_DynamicQuant.md">Dynamic Quantization</a></td>
-        <td colspan="3" align="center"><a href="./docs/source/PT_StaticQuant.md">Static Quantization</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_SmoothQuant.md">Smooth Quantization</a></td>
-    </tr>
-    <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_WeightOnlyQuant.md">Weight-Only Quantization</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_FP8Quant.md">FP8 Quantization</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_MixedPrecision.md">Mixed Precision</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_AutoRound.md">AutoRound</a></td>
     </tr>
     <tr>
-        <td colspan="4" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
-        <td colspan="4" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
+        <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">Quantization-Aware Training / Distillation</a></td>
     </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">Tensorflow Extension APIs</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="3" align="center"><a href="./docs/source/TensorFlow.md">Overview</a></td>
-          <td colspan="3" align="center"><a href="./docs/source/TF_Quant.md">Static Quantization</a></td>
-          <td colspan="2" align="center"><a href="./docs/source/TF_SQ.md">Smooth Quantization</a></td>
-      </tr>
-  </tbody>
-  <thead>
-      <tr>
-        <th colspan="8">Transformers-like APIs</th>
-      </tr>
-  </thead>
-  <tbody>
-      <tr>
-          <td colspan="8" align="center"><a href="./docs/source/transformers_like_api.md">Overview</a></td>
-      </tr>
   </tbody>
   <thead>
       <tr>
@@ -194,7 +148,7 @@ model = load(
 * Blog on SqueezeBits: [[Intel Gaudi] #4. FP8 Quantization](https://blog.squeezebits.com/intel-gaudi-4-fp8-quantization--40269) (Jan 2025)
 
 > **Note**:
-> View [Full Publication List](https://github.com/intel/neural-compressor/blob/master/docs/source/publication_list.md).
+> View [Full Publication List](https://github.com/intel/neural-compressor/blob/main/docs/source/publication_list.md).
 
 ## Additional Content
 

@@ -1,5 +1,5 @@
-Pytorch Quantization AutoTune
-============
+PyTorch Quantization AutoTune
+#############################
 
 .. autoapisummary::
 

@@ -4,8 +4,7 @@ AutoTune
 1. [Overview](#overview)
 2. [How it Works](#how-it-works)
 3. [Working with Autotune](#working-with-autotune) \
-    3.1 [Working with PyTorch Model](#working-with-pytorch-model) \
-    3.1 [Working with Tensorflow Model](#working-with-tensorflow-model)
+    3.1 [Working with PyTorch Model](#working-with-pytorch-model)
 
 
 ## Overview
@@ -19,7 +18,7 @@ The autotune module constructs the tuning space according to the pre-defined tun
 
 ## Working with Autotune
 
-The `autotune` API is used across all of frameworks supported by INC. It accepts three primary arguments: `model`, `tune_config`, and `eval_fn`.
+The `autotune` API is currently available for PyTorch (`neural_compressor.torch.quantization.autotune`); the JAX extension API does not provide it. It accepts three primary arguments: `model`, `tune_config`, and `eval_fn`.
 
 The `TuningConfig` class defines the tuning process, including the tuning space, order, and exit policy.
 
@@ -34,7 +33,7 @@ The `TuningConfig` class defines the tuning process, including the tuning space,
   config_set = RTNConfig(use_sym=False, group_size=[32, 64])
 
   # Customize the tuning space with two algorithm configurations
-  config_set = ([RTNConfig(use_sym=False, group_size=32), GPTQConfig(group_size=128, use_sym=False)],)
+  config_set = [RTNConfig(use_sym=False, group_size=32), GPTQConfig(group_size=128, use_sym=False)]
   ```
 
 - Define the tuning order
@@ -62,29 +61,4 @@ tune_config = TuningConfig(
     max_trials=10,
 )
 q_model = autotune(model, tune_config=tune_config, eval_fn=eval_fn)
-```
-
-### Working with Tensorflow Model
-
-The example below demonstrates how to autotune a TensorFlow model on two `StaticQuantConfig` configurations.
-
-```python
-from neural_compressor.tensorflow.quantization import StaticQuantConfig, autotune
-
-calib_dataloader = MyDataloader(...)
-custom_tune_config = TuningConfig(
-    config_set=[
-        StaticQuantConfig(weight_sym=True, act_sym=True),
-        StaticQuantConfig(weight_sym=False, act_sym=False),
-    ]
-)
-
-
-def eval_fn(model) -> float:
-    return ...
-
-
-best_model = autotune(
-    model="baseline_model", tune_config=custom_tune_config, eval_fn=eval_fn, calib_dataloader=calib_dataloader
-)
 ```

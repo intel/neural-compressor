@@ -13,7 +13,6 @@
 # limitations under the License.
 """Intel Neural Compressor PyTorch supported algorithm entries."""
 
-from copy import deepcopy
 from types import MethodType
 from typing import Callable, Dict, Tuple
 
@@ -26,14 +25,11 @@ from neural_compressor.common.utils import (
     GPTQ,
     HQQ,
     HYBRID_GPTQ,
-    MIXED_PRECISION,
-    MX_QUANT,
     RTN,
-    SMOOTH_QUANT,
-    STATIC_QUANT,
     TEQ,
     Mode,
 )
+from neural_compressor.torch.algorithms.fake_quant import fake_quant_entry  # noqa: F401  (registers "fake_quant")
 from neural_compressor.torch.quantization import (
     AutoRoundConfig,
     AWQConfig,
@@ -41,22 +37,16 @@ from neural_compressor.torch.quantization import (
     GPTQConfig,
     HQQConfig,
     HybridGPTQConfig,
-    MixedPrecisionConfig,
-    MXQuantConfig,
     RTNConfig,
-    SmoothQuantConfig,
-    StaticQuantConfig,
     TEQConfig,
 )
 from neural_compressor.torch.utils import (
     dump_model_op_stats,
     get_quantizer,
-    is_ipex_imported,
     logger,
     postprocess_model,
     register_algo,
 )
-from neural_compressor.torch.utils.constants import PT2E_DYNAMIC_QUANT, PT2E_STATIC_QUANT
 
 
 ###################### RTN Algo Entry ##################################
@@ -182,222 +172,6 @@ def gptq_entry(
     model.save = MethodType(save, model)
     postprocess_model(model, mode, quantizer)
     dump_model_op_stats(mode, configs_mapping)
-
-    return model
-
-
-###################### Static Quant Algo Entry ##################################
-@register_algo(name=STATIC_QUANT)
-@torch.no_grad()
-def static_quant_entry(
-    model: torch.nn.Module,
-    configs_mapping: Dict[Tuple[str, callable], StaticQuantConfig],
-    mode: Mode = Mode.QUANTIZE,
-    *args,
-    **kwargs,
-) -> torch.nn.Module:
-    """The main entry to apply static quantization, includes pt2e quantization and ipex quantization.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping (Dict[Tuple[str, callable], StaticQuantConfig]): per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    if not is_ipex_imported():
-        return pt2e_static_quant_entry(model, configs_mapping, mode, *args, **kwargs)
-    logger.info("Quantize model with the static quant algorithm.")
-    logger.warning(
-        "Static Quantization with IPEX(Intel Extension for PyTorch) is deprecated. "
-        "Please use PT2E quantization instead."
-    )
-    from neural_compressor.torch.algorithms.static_quant import StaticQuantQuantizer
-
-    # convert the user config into internal format
-    quant_config_mapping = {}
-    cfgs = deepcopy(configs_mapping)
-    quant_config_mapping["op"] = cfgs
-    for (op_name, op_type), cfg in cfgs.items():
-        if cfg.name != STATIC_QUANT:
-            continue
-        quant_config_mapping["op"][(op_name, op_type)] = {
-            "weight": {
-                "dtype": cfg.w_dtype,
-                "scheme": "sym",
-                "granularity": cfg.w_granularity,
-                "algorithm": cfg.w_algo,
-            },
-            "activation": {
-                "dtype": cfg.act_dtype,
-                "scheme": "sym" if cfg.act_sym else "asym",
-                "granularity": cfg.act_granularity,
-                "algorithm": cfg.act_algo,
-            },
-        }
-        quant_config_mapping["use_bf16"] = "bf16" not in cfg.excluded_precisions
-
-    run_fn = kwargs.get("run_fn", None)
-    example_inputs = kwargs.get("example_inputs", None)
-    inplace = kwargs.get("inplace", True)
-    assert example_inputs is not None, "Please provide example_inputs for static quantization."
-
-    quantizer = get_quantizer(model, quantizer_cls=StaticQuantQuantizer, quant_config=quant_config_mapping)
-    model = quantizer.execute(model, mode=mode, run_fn=run_fn, example_inputs=example_inputs, inplace=inplace)
-    postprocess_model(model, mode, quantizer)
-
-    return model
-
-
-###################### PT2E Dynamic Quant Algo Entry ##################################
-@register_algo(name=PT2E_DYNAMIC_QUANT)
-@torch.no_grad()
-def pt2e_dynamic_quant_entry(
-    model: torch.nn.Module,
-    configs_mapping,
-    mode: Mode,
-    *args,
-    **kwargs,
-) -> torch.nn.Module:
-    """The main entry to apply pt2e dynamic quantization.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping: per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    logger.info("Quantize model with the PT2E static quant algorithm.")
-    from neural_compressor.torch.algorithms.pt2e_quant.core import W8A8PT2EQuantizer
-    from neural_compressor.torch.algorithms.pt2e_quant.save_load import save
-
-    run_fn = kwargs.get("run_fn", None)
-    example_inputs = kwargs.get("example_inputs", None)
-    inplace = kwargs.get("inplace", True)
-    dynamic_shapes = model.dynamic_shapes
-    W8A8PT2EQuantizer.is_dynamic = True
-    for _, quant_config in configs_mapping.items():
-        if quant_config.name == PT2E_DYNAMIC_QUANT:
-            w8a8_quantizer = W8A8PT2EQuantizer(quant_config=quant_config)
-            model = w8a8_quantizer.execute(
-                model, mode=mode, run_fn=run_fn, example_inputs=example_inputs, inplace=inplace
-            )
-            model.dynamic_shapes = dynamic_shapes
-            model.qconfig = configs_mapping
-            model.save = MethodType(save, model)
-            return model
-
-
-###################### PT2E Static Quant Algo Entry ##################################
-@register_algo(name=PT2E_STATIC_QUANT)
-@torch.no_grad()
-def pt2e_static_quant_entry(
-    model: torch.nn.Module,
-    configs_mapping,
-    mode: Mode,
-    *args,
-    **kwargs,
-) -> torch.nn.Module:
-    """The main entry to apply pt2e static quantization.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping: per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    logger.info("Quantize model with the PT2E static quant algorithm.")
-    from neural_compressor.torch.algorithms.pt2e_quant.core import W8A8PT2EQuantizer
-    from neural_compressor.torch.algorithms.pt2e_quant.save_load import save
-
-    run_fn = kwargs.get("run_fn", None)
-    example_inputs = kwargs.get("example_inputs", None)
-    inplace = kwargs.get("inplace", True)
-    dynamic_shapes = model.dynamic_shapes
-    W8A8PT2EQuantizer.is_dynamic = False
-    for _, quant_config in configs_mapping.items():
-        if quant_config.name == STATIC_QUANT:
-            w8a8_quantizer = W8A8PT2EQuantizer(quant_config=quant_config)
-            model = w8a8_quantizer.execute(
-                model, mode=mode, run_fn=run_fn, example_inputs=example_inputs, inplace=inplace
-            )
-            model.dynamic_shapes = dynamic_shapes
-            model.qconfig = configs_mapping
-            model.save = MethodType(save, model)
-            return model
-
-
-###################### Smooth Quant Algo Entry ##################################
-@register_algo(name=SMOOTH_QUANT)
-@torch.no_grad()
-def smooth_quant_entry(
-    model: torch.nn.Module,
-    configs_mapping: Dict[Tuple[str, callable], SmoothQuantConfig],
-    mode: Mode = Mode.QUANTIZE,
-    *args,
-    **kwargs,
-) -> torch.nn.Module:
-    """The main entry to apply smooth quantization.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping (Dict[Tuple[str, callable], SmoothQuantConfig]): per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    logger.info("Quantize model with the smooth quant algorithm.")
-    logger.warning("Smooth quantization with IPEX(Intel Extension for PyTorch) is deprecated.")
-    from neural_compressor.torch.algorithms.smooth_quant import SmoothQuantQuantizer, TorchSmoothQuant
-
-    # convert the user config into internal format
-    quant_config_mapping = {}
-    cfgs = deepcopy(configs_mapping)
-    quant_config_mapping["op"] = cfgs
-    for (op_name, op_type), cfg in cfgs.items():
-        quant_config_mapping["op"][(op_name, op_type)] = {
-            "weight": {
-                "dtype": cfg.w_dtype,
-                "scheme": "sym",
-                "granularity": cfg.w_granularity,
-                "algorithm": cfg.w_algo,
-            },
-            "activation": {
-                "dtype": cfg.act_dtype,
-                "scheme": "sym" if cfg.act_sym else "asym",
-                "granularity": cfg.act_granularity,
-                "algorithm": cfg.act_algo,
-            },
-        }
-        quant_config_mapping["recipe_cfgs"] = {
-            "smooth_quant": True,
-            "smooth_quant_args": {
-                "alpha": cfg.alpha,
-                "folding": cfg.folding,
-                "scale_sharing": cfg.scale_sharing,
-                "auto_alpha_args": cfg.auto_alpha_args if cfg.auto_alpha_args is not None else {},
-            },
-            "layer_wise_quant_args": {},
-            "first_conv_or_matmul_quantization": True,
-            "last_conv_or_matmul_quantization": True,
-            "pre_post_process_quantization": True,
-        }
-        quant_config_mapping["use_bf16"] = "bf16" not in cfg.excluded_precisions
-
-    run_fn = kwargs.get("run_fn", None)
-    example_inputs = kwargs.get("example_inputs", None)
-    inplace = kwargs.get("inplace", True)
-    assert example_inputs is not None, "Please provide example_inputs for smooth quantization."
-
-    quantizer = get_quantizer(model, quantizer_cls=SmoothQuantQuantizer, quant_config=quant_config_mapping)
-    model = quantizer.execute(model, mode=mode, run_fn=run_fn, example_inputs=example_inputs, inplace=inplace)
-    postprocess_model(model, mode, quantizer)
 
     return model
 
@@ -560,12 +334,12 @@ def teq_quantize_entry(
 ###################### AUTOROUND Algo Entry ##################################
 @register_algo(name=AUTOROUND)
 def autoround_quantize_entry(
-    model: torch.nn.Module,
+    model,
     configs_mapping: Dict[Tuple[str, callable], AutoRoundConfig],
     mode: Mode = Mode.QUANTIZE,
     *args,
     **kwargs,
-) -> torch.nn.Module:
+):
     """The main entry to apply AutoRound quantization.
 
     Args:
@@ -630,8 +404,10 @@ def autoround_quantize_entry(
     kwargs.pop("example_inputs")
     quantizer = get_quantizer(model, quantizer_cls=AutoRoundQuantizer, quant_config=quant_config, **params_dict)
     model = quantizer.execute(model=model, mode=mode, *args, **kwargs)
-    model.qconfig = configs_mapping
-    model.save = MethodType(save, model)
+    if hasattr(model, "__dict__"):
+        model.qconfig = configs_mapping
+        if isinstance(model, torch.nn.Module):
+            model.save = MethodType(save, model)
     postprocess_model(model, mode, quantizer)
     return model
 
@@ -712,58 +488,3 @@ def hybrid_gptq_entry(
 
     fp8_entry(model, configs_mapping, mode, *args, **kwargs)
     return model
-
-
-###################### MX Quant Algo Entry ##################################
-@register_algo(name=MX_QUANT)
-@torch.no_grad()
-def mx_quant_entry(
-    model: torch.nn.Module,
-    configs_mapping: Dict[Tuple[str, callable], MXQuantConfig],
-    mode: Mode = Mode.QUANTIZE,
-    *args,
-    **kwargs,
-) -> torch.nn.Module:
-    """The main entry to apply AutoRound quantization.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping (Dict[Tuple[str, callable], AutoRoundConfig]): per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    logger.info("Quantize model with the mx quant algorithm.")
-    from neural_compressor.torch.algorithms.mx_quant.mx import MXQuantizer
-
-    quantizer = get_quantizer(model, quantizer_cls=MXQuantizer, quant_config=configs_mapping)
-    model = quantizer.execute(model, mode=mode)
-    model.qconfig = configs_mapping
-    postprocess_model(model, mode, quantizer)
-
-    return model
-
-
-###################### Mixed Precision Algo Entry ##################################
-@register_algo(MIXED_PRECISION)
-def mixed_precision_entry(
-    model: torch.nn.Module, configs_mapping: Dict[Tuple[str], MixedPrecisionConfig], *args, **kwargs
-) -> torch.nn.Module:
-    """The main entry to apply Mixed Precision.
-
-    Args:
-        model (torch.nn.Module): raw fp32 model or prepared model.
-        configs_mapping (Dict[Tuple[str, callable], MixPrecisionConfig]): per-op configuration.
-        mode (Mode, optional): select from [PREPARE, CONVERT and QUANTIZE]. Defaults to Mode.QUANTIZE.
-
-    Returns:
-        torch.nn.Module: prepared model or quantized model.
-    """
-    # only support fp16 and bf16 now, more types might be added later
-    from neural_compressor.torch.algorithms.mixed_precision import HalfPrecisionConverter
-
-    half_precision_converter = HalfPrecisionConverter(configs_mapping, *args, **kwargs)
-    mixed_precision_model = half_precision_converter.convert(model)
-
-    return mixed_precision_model

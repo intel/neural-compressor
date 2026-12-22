@@ -1,0 +1,86 @@
+# Phase 2: Qwen3.8-27B Online Joint Backbone + Native MTP QAD + Phase-2 Optimization Algorithms
+# Validates:
+#   1. LoftQ Self-Teacher-Safe SVD Initialization (delta_b0_init -> exact zero delta at step 0)
+#   2. Learnable Weight Clipping (LWC) on MXFP4 dynamic MLP + MTP MLP weights
+#   3. LSQ+ Learnable Static FP8 Amax (learnable_amax) on Attention / GatedDeltaNet / MTP Attn
+#   4. Block-32 Randomized Hadamard Transform (RHT) rotation on MXFP4 weights & inputs
+#   5. Online Joint Backbone + Native MTP Co-Distillation (Leviathan-Kalman acceptance tracking)
+#   6. Direct compressed-tensors export (language_model + visual + mtp)
+model_name_or_path: /home/kaokaolv/models/Qwen3.8-27B
+model_dtype: bfloat16
+data_prefix: /home/kaokaolv/qad/data/tokenized_cascade2_full/nvidia--Nemotron-Cascade-2-SFT-Data_chat_train_messages_max150000
+
+quant:
+  preset: qwen3_5_mxfp4_hybrid
+  backend: auto
+
+calib_batches: 4
+
+# Phase-2 QAD Optimization Algorithms
+use_lora: true
+lora_r: 16
+lora_alpha: 16
+lora_dropout: 0.0
+lora_merge_before_quant: true
+fused_lora_qdq: true
+use_loftq: true
+loftq_mode: auto
+lwc: true
+lwc_init: 4.0
+learnable_amax: true
+hadamard_block_size: 0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - in_proj_qkv
+  - in_proj_z
+  - out_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+
+# Phase-2 Native MTP Online Co-Distillation
+enable_mtp_qad: true
+mtp_mode: online
+mtp_ttt_steps: 1
+mtp_loss_type: lk_lambda
+mtp_lk_lambda: 0.1
+mtp_loss_weight: 0.3
+quantize_mtp_layers: true
+
+# Self-Teacher Top-4096 Forward KL
+teacher_model_name_or_path: self
+teacher_placement: self
+kd_loss_type: topk_kl
+kd_top_k: 4096
+kd_temperature: 1.0
+kd_loss_weight: 1.0
+ce_loss_weight: 0.0
+logits_chunk_size: 1024
+
+# 4-GPU FSDP2 Training
+bf16: true
+seq_length: 1024
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 10
+learning_rate: 2.0e-4
+lr_scheduler_type: cosine
+warmup_steps: 2
+weight_decay: 0.0
+max_grad_norm: 1.0
+seed: 42
+logging_steps: 1
+save_strategy: "no"
+fsdp: "full_shard auto_wrap"
+fsdp_config:
+  fsdp_version: 2
+  reshard_after_forward: true
+  activation_checkpointing: true
+  transformer_layer_cls_to_wrap:
+    - Qwen3_5DecoderLayer
+
+export_format: compressed_tensors
+keep_vision_on_export: true

@@ -73,13 +73,15 @@ def trace_gptq_target_blocks(module, module_types=[torch.nn.ModuleList, torch.nn
         module_types: List of torch.nn.Module.
 
     Returns:
-        gptq_related_blocks = {
-            "embeddings": {}, # Dict embedding layers before transformer stack module,
-            "transformers_pre": {}, # TODO
-            "transformers_name": string. LLMs' transformer stack module name ,
-            "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
-            "transformers": {}, Dict# TODO
-        }
+        dict: gptq_related_blocks, for example::
+
+            gptq_related_blocks = {
+                "embeddings": {}, # Dict embedding layers before transformer stack module,
+                "transformers_pre": {}, # TODO
+                "transformers_name": string. LLMs' transformer stack module name ,
+                "transformers": torch.nn.ModuleList. LLMs' transformer stack module,
+                "transformers": {}, Dict# TODO
+            }
     """
     find_transformers = False
     if type(module).__name__ == "MixFormerSequentialForCausalLM":  # pragma: no cover
@@ -501,7 +503,7 @@ class RAWGPTQuantizer(object):
         """Gather single batch from a list.
 
         Args:
-            data_dict (dict): data list.
+            data_list (list): data list.
             idx (int): index
 
         Returns:
@@ -785,7 +787,7 @@ class RAWGPTQuantizer(object):
                         gptq_perm = None
                     if self.use_layer_wise:
                         state_dict = torch.load(
-                            LWQ_WORKSPACE + f"/{self.get_full_layer_name(layer_name, block_idx)}.pt"
+                            LWQ_WORKSPACE + f"/{self.get_full_layer_name(layer_name, block_idx)}.pt", weights_only=True
                         )
                         Q = state_dict["weight"].data
                         bias = state_dict["bias"] if "bias" in state_dict.keys() else None
@@ -1013,7 +1015,7 @@ class RAWGPTQuantizer(object):
                 else:
                     gptq_perm = None
                 if self.use_layer_wise:  # pragma: no cover
-                    state_dict = torch.load(LWQ_WORKSPACE + f"/{full_layer_name}.pt")
+                    state_dict = torch.load(LWQ_WORKSPACE + f"/{full_layer_name}.pt", weights_only=True)
                     Q = state_dict["weight"].data
                     bias = state_dict["bias"] if "bias" in state_dict.keys() else None
                 else:
@@ -1155,7 +1157,7 @@ class GPTQ:
 
         Args:
             W (tensor): weight tensor.
-            block_size (int): Execute quantization per block, block shape = [C_out, block_size]. Default to 128.
+            blocksize (int): Execute quantization per block, block shape = [C_out, blocksize]. Default to 128.
             percdamp (float): percdamp (float): Percentage of Hessian's diagonal values' average, which will be added
                                 to Hessian's diagonal to increase numerical stability. Defaults to 0.01.
             groupsize (int): Size of weight groups. Defaults to -1.

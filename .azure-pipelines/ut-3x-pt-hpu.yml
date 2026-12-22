@@ -5,7 +5,7 @@ pr:
   drafts: false
   branches:
     include:
-      - master
+      - main
   paths:
     include:
       - .azure-pipelines/scripts/ut/run_3x_pt_hpu.sh
@@ -15,7 +15,6 @@ pr:
       - .azure-pipelines/scripts/ut/coverage.3x_pt_hpu
       - neural_compressor/common
       - neural_compressor/torch
-      - neural_compressor/transformers
       - test/torch/algorithms/fp8_quant
       - test/torch/quantization/fp8_quant
       - test/torch/quantization/weight_only/test_rtn.py
@@ -31,7 +30,6 @@ variables:
   UPLOAD_PATH: $(Build.SourcesDirectory)/log_dir
   DOWNLOAD_PATH: $(Build.SourcesDirectory)/log_dir
   ARTIFACT_NAME: "UT_coverage_report_3x_pt_hpu"
-  REPO: $(Build.Repository.Uri)
 
 stages:
   - stage: Torch_habana
@@ -50,27 +48,11 @@ stages:
               uploadPath: $(UPLOAD_PATH)
               utArtifact: "ut_3x"
 
-  - stage: Torch_habana_baseline
-    displayName: Torch 3x Habana FP8 baseline
-    dependsOn: []
-    jobs:
-      - job:
-        displayName: Torch 3x Habana FP8 baseline
-        timeoutInMinutes: 120
-        steps:
-          - template: template/ut-template.yml
-            parameters:
-              imageSource: "pull"
-              dockerConfigName: "gitCloneDockerConfig"
-              utScriptFileName: "run_3x_pt_hpu"
-              uploadPath: $(UPLOAD_PATH)
-              utArtifact: "ut_3x_baseline"
-
   - stage: Coverage
-    displayName: "Coverage Compare"
+    displayName: "Coverage Report"
     pool:
       vmImage: "ubuntu-latest"
-    dependsOn: [Torch_habana, Torch_habana_baseline]
+    dependsOn: [Torch_habana]
     jobs:
       - job: CollectDatafiles
         steps:

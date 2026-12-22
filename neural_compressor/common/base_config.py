@@ -83,7 +83,8 @@ class ConfigRegistry(object):
         This decorator is used to register the configuration classes
         for different algorithms within specific frameworks.
 
-        Usage example:
+        Usage example::
+
             @ConfigRegistry.register_config_impl(framework_name=FRAMEWORK_NAME, algo_name=ExampleAlgorithm, priority=1)
             class ExampleAlgorithmConfig:
                 # Configuration details for the ExampleAlgorithm
@@ -173,7 +174,8 @@ def register_config(framework_name: str, algo_name: str, priority: Union[float, 
 
     The register the configuration classes for different algorithms within specific frameworks.
 
-    Usage example:
+    Usage example::
+
         @register_config(framework_name=FRAMEWORK_NAME, algo_name=ExampleAlgorithm, priority=100)
         class ExampleAlgorithmConfig:
             # Configuration details for the ExampleAlgorithm
@@ -342,7 +344,7 @@ class BaseConfig(ABC):
         """
         result = dict()
         for param, value in self.__dict__.items():
-            if param not in ["_global_config", "_local_config", "_white_list"]:
+            if param not in ["_global_config", "_local_config", "_white_list", "_is_initialized"]:
                 result[param] = value
         return result
 
@@ -392,7 +394,7 @@ class BaseConfig(ABC):
         """
         with open(filename, "r", encoding="utf-8") as file:
             config_dict = json.load(file)
-        return cls.from_dict(**config_dict)
+        return cls.from_dict(config_dict)
 
     def to_json_file(self, filename):
         """Save the config to a JSON file.
@@ -626,7 +628,7 @@ class BaseConfig(ABC):
         Returns:
             str: String identifier for the operator type.
         """
-        # * Ort and TF may override this method.
+        # * Backend-specific subclasses may override this method.
         op_type_name = getattr(op_type, "__name__", "")
         if op_type_name == "":
             logger.warning("The op_type %s has no attribute __name__.", op_type)
@@ -642,7 +644,7 @@ class BaseConfig(ABC):
         Returns:
             bool: True if the identifier is an operator type, otherwise False.
         """
-        # * Ort and TF may override this method.
+        # * Backend-specific subclasses may override this method.
         return not isinstance(name, str)
 
     @classmethod
@@ -761,14 +763,20 @@ class ComposableConfig(BaseConfig):
 
         Raises:
             AssertionError: If the config_dict does not include at least one configuration.
+            ValueError: If config_dict names a configuration that is not in config_registry.
         """
         assert len(config_dict) >= 1, "The config dict must include at least one configuration."
-        num_configs = len(config_dict)
-        name, value = next(iter(config_dict.items()))
-        config = config_registry[name].from_dict(value)
-        for _ in range(num_configs - 1):
-            name, value = next(iter(config_dict.items()))
-            config += config_registry[name].from_dict(value)
+
+        def config_class(config_name: str) -> Type[BaseConfig]:
+            if config_name not in config_registry:
+                raise ValueError(f"Unknown config name {config_name!r}; known: {sorted(config_registry)}")
+            return config_registry[config_name]
+
+        config_items = iter(config_dict.items())
+        name, value = next(config_items)
+        config = config_class(name).from_dict(value)
+        for name, value in config_items:
+            config += config_class(name).from_dict(value)
         return config
 
     def to_json_string(self, use_diff: bool = False) -> str:

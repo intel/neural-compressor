@@ -1,0 +1,49 @@
+# Phase 2: Qwen3.8-27B Offline Multi-Step TTT Native MTP Boost QAD
+# Freezes the quantized MXFP4+FP8 student backbone (running WITH fake-quantizers active) and
+# trains the Native MTP module (mtp.*) with 2-step autoregressive Test-Time Training (TTT)
+# + 33% ground-truth / rolled hidden mixing + Leviathan-Kalman speculative acceptance objective.
+model_name_or_path: /home/kaokaolv/models/Qwen3.8-27B
+model_dtype: bfloat16
+data_prefix: /home/kaokaolv/qad/data/tokenized_cascade2_full/nvidia--Nemotron-Cascade-2-SFT-Data_chat_train_messages_max150000
+
+quant:
+  preset: qwen3_5_mxfp4_hybrid
+  backend: auto
+
+calib_batches: 4
+use_lora: false
+
+enable_mtp_qad: true
+mtp_mode: offline_boost
+mtp_ttt_steps: 2
+mtp_decay_factor: 0.8
+mtp_mix_hidden_states: true
+mtp_loss_type: lk_lambda
+mtp_lk_lambda: 0.1
+mtp_loss_weight: 1.0
+quantize_mtp_layers: true
+
+teacher_model_name_or_path: self
+teacher_placement: self
+logits_chunk_size: 1024
+
+bf16: true
+seq_length: 1024
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 10
+learning_rate: 1.0e-4
+lr_scheduler_type: cosine
+warmup_steps: 2
+weight_decay: 0.0
+max_grad_norm: 1.0
+seed: 42
+logging_steps: 1
+save_strategy: "no"
+fsdp: "full_shard auto_wrap"
+fsdp_config:
+  fsdp_version: 2
+  reshard_after_forward: true
+  activation_checkpointing: true
+  transformer_layer_cls_to_wrap:
+    - Qwen3_5DecoderLayer

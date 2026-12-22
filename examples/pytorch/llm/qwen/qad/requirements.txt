@@ -1,0 +1,38 @@
+# Example-specific dependencies for Qwen3.8-27B QAD.
+#
+# neural-compressor itself must be installed from this repository:
+#     pip install -e .            # at the neural-compressor repo root
+# That pulls its own runtime deps (numpy, packaging, prettytable, psutil,
+# py-cpuinfo, pydantic), so they are not duplicated here.
+#
+# Tested in RTX PRO 6000 Blackwell & H200 Hopper containers (`nvcr.io/nvidia/pytorch:26.01-py3`) with:
+#   torch 2.10.0+cu128 (nv26.01), triton 3.6.0, transformers 5.2.0+,
+#   peft 0.21.2, accelerate 1.13.0+, compressed-tensors 0.14.0+,
+#   flash-linear-attention (fla) 0.4.2, pytest 8.1.1.
+
+# --- core runtime -----------------------------------------------------------
+torch>=2.4                  # FSDP2 (fully_shard) and torch.distributed.checkpoint
+transformers>=5.2.0         # Qwen3.5 / Qwen3.8 (qwen3_5) architecture
+accelerate>=1.0             # HF Trainer FSDP2 path (fsdp_version=2)
+peft>=0.13                  # LoRA path A/B (lora_A/lora_B, active_adapters)
+compressed-tensors>=0.9     # export.py --format compressed_tensors (packed MXFP4 + FP8)
+safetensors                 # model load/export
+numpy                       # packed dataset reader
+pyyaml                      # recipes/*.yaml
+
+# --- data preparation -------------------------------------------------------
+datasets                    # prepare_data.py: HF dataset -> Megatron .bin/.idx
+
+# --- full-VLM export (default --keep-vision) --------------------------------
+pillow                      # AutoProcessor / image processor
+torchvision                 # Qwen2VL/Qwen3.5 image processor imports torchvision
+
+# --- tests ------------------------------------------------------------------
+pytest                      # test/torch/qad and test/torch/quantization
+
+# --- strongly recommended GPU kernel packages -------------------------------
+# triton>=3.0               # fused zero-temp MXFP4 / FP8 / LoRA+QDQ kernels (bundled with torch CUDA)
+# flash-linear-attention    # (`fla>=0.4`) Triton chunked GatedDeltaNet recurrence for 48 linear_attn layers
+# causal-conv1d             # optional fused depthwise conv1d kernel for GatedDeltaNet (~0.5-6s/step faster)
+# flash-attn                # optional FlashAttention v2; cuDNN SM90/SM120 SDPA works natively without it
+# unsloth                   # optional backend; LoRA path A only (HF supports Path A & Path B)

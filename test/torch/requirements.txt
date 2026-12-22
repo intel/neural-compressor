@@ -1,14 +1,16 @@
 accelerate
-auto-round @ git+https://github.com/intel/auto-round.git@main
 auto-round-lib
 compressed-tensors >= 0.15.0
 datasets
 expecttest
+git+https://github.com/intel/auto-round.git@v0.17.0rc
+lm_eval
 numpy
 peft
 prettytable
 psutil
 pytest
+requests
 torchao
 torchvision
 transformers >= 5.5.0
