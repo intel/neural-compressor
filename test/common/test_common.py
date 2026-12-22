@@ -276,6 +276,10 @@ class TestBaseConfig(unittest.TestCase):
         # print the test name
         logger.info(f"Running TestBaseConfig test: {self.id()}")
 
+    def test_invalid_white_list_error_includes_value(self):
+        with self.assertRaisesRegex(NotImplementedError, r"got \[\]$"):
+            FakeAlgoConfig(white_list=[])
+
     def test_api(self):
         fake_default_config = get_default_fake_config()
         self.assertEqual(fake_default_config.weight_dtype, "int")
