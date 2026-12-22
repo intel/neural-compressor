@@ -184,6 +184,52 @@ class TestGPTQQuant:
         # compare atol, this case is an ideal case.
         assert atol_false > atol_true, "act_order=True doesn't help accuracy, maybe is reasonable, please double check."
 
+    @pytest.mark.parametrize("act_order", [False, True])
+    @pytest.mark.parametrize("use_sym", [True, False])
+    def test_static_groups(self, act_order, use_sym):
+        model = copy.deepcopy(self.tiny_gptj)
+        quant_config = GPTQConfig(group_size=8, use_sym=use_sym, act_order=act_order, static_groups=True)
+        model = prepare(model, quant_config)
+        run_fn(model)
+        model = convert(model)
+        assert get_woq_linear_num(model, "INCWeightOnlyLinear") > 0
+        out = model(self.example_inputs)[0]
+        assert torch.allclose(out, self.label, atol=0.1), "Accuracy gap atol > 0.1 is unexpected."
+
+    @pytest.mark.parametrize("act_order", [False, True])
+    def test_static_groups_export_matches_fake_quant(self, act_order):
+        from neural_compressor.torch.algorithms.weight_only.gptq import GPTQ
+        from neural_compressor.torch.algorithms.weight_only.utility import quant_weight_w_scale
+
+        torch.manual_seed(0)
+        in_features, out_features, group_size = 64, 16, 16
+        layer = torch.nn.Linear(in_features, out_features, bias=False)
+        gptq = GPTQ(layer, layer.weight.data.clone())
+        gptq.quantizer.configure(
+            {
+                "dtype": "int",
+                "bits": 4,
+                "sym": False,
+                "group_size": group_size,
+                "perchannel": True,
+                "mse": False,
+                "use_double_quant": False,
+                "double_quant_sym": False,
+            }
+        )
+        gptq.add_batch(torch.randn(4, 32, in_features), None)
+        scale, _, zero, Q = gptq.fasterquant(
+            layer.weight.data.clone(), groupsize=group_size, act_order=act_order, static_groups=True
+        )
+        # one scale/zero per original group
+        assert scale.shape == (out_features, in_features // group_size)
+        assert zero.shape == (out_features, in_features // group_size)
+        # Q is already in the original channel order: requantizing it with the exported
+        # scale/zero (as the export step does) must reproduce Q exactly.
+        int_weight = quant_weight_w_scale(Q.clone(), scale, None, zero, group_size)
+        dq = (int_weight.reshape(out_features, -1, group_size) - zero.unsqueeze(-1)) * scale.unsqueeze(-1)
+        assert torch.allclose(dq.reshape(out_features, in_features), Q, atol=1e-5)
+
     @pytest.mark.skipif(not is_hpu_available(), reason="These tests are not supported on HPU for now.")
     def test_block_wise(self):
         from neural_compressor.torch import load_empty_model
