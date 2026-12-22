@@ -308,6 +308,18 @@ class TestBaseConfig(unittest.TestCase):
         self.assertIn(OP1_NAME, [op_info[0] for op_info in config_mapping])
         self.assertIn(OP2_NAME, [op_info[0] for op_info in config_mapping])
 
+    def test_mixed_config_local_op_type(self):
+        """A local config keyed by op type must be resolved from the op-type mapping."""
+        OP_TYPE1_CONFIG_BITS = 8
+        fake_config = FakeAlgoConfig(weight_bits=4)
+        fake_config.set_local(OP_TYPE1, FakeAlgoConfig(weight_bits=OP_TYPE1_CONFIG_BITS))
+        fake1_config = FakeAlgoOneConfig(weight_bits=2)
+        mixed_config = fake_config + fake1_config
+        model_info = mixed_config.get_model_info(FakeModel())
+        config_mapping = mixed_config.to_config_mapping(model_info=model_info)
+        self.assertEqual(config_mapping[("OP1_NAME", "OP_TYPE1")].weight_bits, OP_TYPE1_CONFIG_BITS)
+        self.assertEqual(config_mapping[("OP2_NAME", "OP_TYPE1")].weight_bits, OP_TYPE1_CONFIG_BITS)
+
     def test_composable_config_from_dict(self):
         config_dict = {
             FAKE_CONFIG_NAME: {"weight_bits": 2},
