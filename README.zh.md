@@ -26,12 +26,12 @@ Intel® Neural Compressor 旨在提供主流的模型压缩技术：PyTorch 侧�
 * 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html) 以及 [Intel Arc B 系列显卡](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
 
 ## 最新动态
-* [2026/03] 支持针对 [Keras/JAX](./docs/source/JAX.md) 的 FP8 量化（实验性功能）
-* [2026/03] 通过 [AutoRound](./docs/source/PT_AutoRound.md) 支持 FP8 KV 缓存/注意力静态量化（实验性功能）
+* [2026/12] 实验性支持 [QAT / QAD（量化感知训练/蒸馏）](./docs/source/PT_QAT.md)
+* [2026/09] 实验性支持基于 E5M3 缩放的 NVFP4 量化
+* [2026/03] 支持针对 [Keras/JAX](./docs/source/JAX.md) 的 FP8 量化
+* [2026/03] 通过 [AutoRound](./docs/source/PT_AutoRound.md) 支持 FP8 KV 缓存/注意力静态量化
 * [2025/12] 实验性支持 [NVFP4 量化](./docs/source/PT_NVFP4Quant.md)
-* [2025/10] 实验性支持 [MXFP8 / MXFP4 量化](./docs/source/PT_MXQuant.md)
-* [2025/09] 在 Intel Gaudi AI 加速器上支持 FP8 动态量化（涵盖 Linear、FusedMoE）
-* [2025/05] 在 Intel Gaudi AI 加速器上实现 DeepSeek V3/R1 模型的 FP8 静态量化
+* [2025/10] 支持 [MXFP8 / MXFP4 量化](./docs/source/PT_MXQuant.md)
 
 ## 安装指南
 请根据您的部署环境选择并安装相应的框架依赖。
@@ -160,4 +160,4 @@ if __name__ == "__main__":  # required: model-free mode uses multiprocessing
 ---
 
 > **翻译说明（Translation Disclaimer）**
-> 本文档由社区志愿者（[@JasonYeYuhe](https://github.com/JasonYeYuhe)）人工翻译并维护，旨在降低中文开发者的阅读门槛。最后同步日期：2026年10月31日。若译文与英文原版存在任何出入或滞后，请以 [英文原版 (README.md)](README.md) 为准。欢迎通过 PR 协助改进译文！
+> 本文档由社区志愿者（[@JasonYeYuhe](https://github.com/JasonYeYuhe)）人工翻译并维护，旨在降低中文开发者的阅读门槛。最后同步日期：2026年12月22日。若译文与英文原版存在任何出入或滞后，请以 [英文原版 (README.md)](README.md) 为准。欢迎通过 PR 协助改进译文！
