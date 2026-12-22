@@ -143,6 +143,18 @@ class TestAWQQuant:
             get_woq_linear_num(loaded_model, "INCWeightOnlyLinear") == 30
         ), "Incorrect number of INCWeightOnlyLinear modules"
 
+    @pytest.mark.parametrize("use_auto_clip", [True, False])
+    def test_awq_quantizes_mullinear(self, use_auto_clip):
+        quant_config = AWQConfig(use_auto_clip=use_auto_clip)
+        model = prepare(copy.deepcopy(self.tiny_gptj), quant_config, example_inputs=self.example_inputs)
+        calib_func(model)
+        q_model = convert(model)
+        mul_linears = [name for name, module in q_model.named_modules() if isinstance(module, MulLinear)]
+        assert mul_linears, "this test needs at least one layer that AWQ wraps in MulLinear"
+        unquantized = [name for name in mul_linears if isinstance(q_model.get_submodule(name).linear, torch.nn.Linear)]
+        assert not unquantized, f"MulLinear layers left unquantized: {unquantized}"
+        assert get_woq_linear_num(q_model, "INCWeightOnlyLinear") == 30
+
     def test_quant_lm_head(self):
         # tie_word_embeddings=false
         gptj_model = transformers.AutoModelForCausalLM.from_pretrained(
