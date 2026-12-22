@@ -183,3 +183,48 @@ class TestUtility:
         expected_result = [((1,), {"a": 1}), ((2,), {"b": 2}), ((3,), {"c": 3})]
         for i, data in enumerate(dataloader):
             assert data == expected_result[i]
+
+
+class TestQuantTensorDoubleQuant:
+    double_quant_kwargs = dict(
+        double_quant=True,
+        double_quant_dtype="int",
+        double_quant_bits=2,
+        double_quant_scheme="sym",
+        double_quant_group_size=4,
+    )
+
+    @pytest.mark.parametrize("columns", [64, 72])  # 72 is not a multiple of group_size
+    @pytest.mark.parametrize("scheme", ["sym", "asym"])
+    def test_double_quant_applied_to_scales(self, columns, scheme):
+        from neural_compressor.torch.algorithms.weight_only.utility import quant_tensor
+
+        torch.manual_seed(0)
+        weight = torch.randn(4, columns)
+        _, plain_scale, _ = quant_tensor(weight.clone(), bits=4, group_size=16, scheme=scheme, return_int=True)
+        _, dq_scale, _ = quant_tensor(
+            weight.clone(), bits=4, group_size=16, scheme=scheme, return_int=True, **self.double_quant_kwargs
+        )
+        # reference: double quant fake-quantizes the flattened first-level scales
+        expected = quant_tensor(
+            plain_scale.clone().reshape(1, -1), bits=2, group_size=4, scheme="sym", quantile=1.0
+        ).reshape(plain_scale.shape)
+        assert dq_scale.shape == plain_scale.shape
+        assert torch.allclose(dq_scale, expected)
+
+    @pytest.mark.parametrize("columns", [64, 72])
+    @pytest.mark.parametrize("scheme", ["sym", "asym"])
+    def test_double_quant_fake_quant_matches_int_path(self, columns, scheme):
+        from neural_compressor.torch.algorithms.weight_only.utility import quant_tensor
+
+        torch.manual_seed(0)
+        weight = torch.randn(4, columns)
+        fake = quant_tensor(weight.clone(), bits=4, group_size=16, scheme=scheme, **self.double_quant_kwargs)
+        assert isinstance(fake, torch.Tensor) and fake.shape == weight.shape
+        int_weight, scale, zp = quant_tensor(
+            weight.clone(), bits=4, group_size=16, scheme=scheme, return_int=True, **self.double_quant_kwargs
+        )
+        g_idx = torch.arange(columns) // 16
+        expected = int_weight if zp is None else int_weight - zp[:, g_idx]
+        expected = expected * scale[:, g_idx]
+        assert torch.allclose(fake, expected, atol=1e-6)
