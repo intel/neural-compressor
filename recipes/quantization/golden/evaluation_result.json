@@ -1,0 +1,39 @@
+{
+  "score": 0.8125,
+  "metrics": {
+    "piqa": {
+      "metric": "acc,none",
+      "score": 0.81,
+      "num_samples": 1000,
+      "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "raw_result_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "hellaswag": {
+      "metric": "acc,none",
+      "score": 0.82,
+      "num_samples": 1000,
+      "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "raw_result_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "mmlu": {
+      "metric": "acc,none",
+      "score": 0.82,
+      "num_samples": 1000,
+      "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "raw_result_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "gsm8k": {
+      "metric": "exact_match,strict-match",
+      "score": 0.8,
+      "num_samples": 1000,
+      "sample_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "raw_result_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  },
+  "throughput": null,
+  "details": {
+    "driver": "lm_eval_script",
+    "script_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "evaluation_identity_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "shortlist.schema.json",
+  "title": "Deterministic QDA shortlist decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "coverage", "fallback", "reference_content_sha256", "policy_sha256", "decisions"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "coverage": {"type": "string", "enum": ["full", "shortlisted"]},
+    "fallback": {"type": ["string", "null"]},
+    "reference_content_sha256": {
+      "anyOf": [{"$ref": "common.schema.json#/$defs/sha256"}, {"type": "null"}]
+    },
+    "policy_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["candidate_id", "shortlisted", "decision", "rules", "kl_nats", "domains_kl_nats", "tie_margin_nats", "full_eval_required", "reason"],
+        "properties": {
+          "candidate_id": {"type": "string", "minLength": 1},
+          "shortlisted": {"type": "boolean"},
+          "decision": {"type": "string", "minLength": 1},
+          "rules": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "kl_nats": {"type": ["number", "null"], "minimum": 0},
+          "domains_kl_nats": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+          "tie_margin_nats": {"type": ["number", "null"]},
+          "full_eval_required": {"type": "boolean"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "request_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "config": {
+    "driver": "lm_eval_script",
+    "tasks": ["piqa"],
+    "backend": "vllm",
+    "runtime": "vllm",
+    "batch_size": "auto",
+    "num_runs": 1,
+    "temperature": 0.0,
+    "top_p": null,
+    "max_tokens": null,
+    "max_model_len": 4096,
+    "gpu_memory_utilization": 0.8,
+    "generation_config": {},
+    "model_family": null
+  },
+  "serve_args": {"enforce_eager": true},
+  "eval_args": {"EXTRA_SERVE_ARGS": "--enforce-eager"},
+  "warnings": [],
+  "unsupported_args": [],
+  "requires_review": false,
+  "advisor": {"name": "kimi-code", "version": "0.28.1", "model": "kimi-k3", "config_sha256": "9999999999999999999999999999999999999999999999999999999999999999"},
+  "evidence_refs": ["eval.json"]
+}

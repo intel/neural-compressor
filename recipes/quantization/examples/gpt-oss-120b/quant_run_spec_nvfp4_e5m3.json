@@ -1,0 +1,109 @@
+{
+  "benchmark": {
+    "backend": "vllm",
+    "batch_size": "auto",
+    "driver": "evalscope_script",
+    "generation_config": {
+      "reasoning_effort": "high"
+    },
+    "gpu_memory_utilization": 0.9,
+    "max_model_len": 131072,
+    "max_tokens": 65536,
+    "model_family": null,
+    "num_runs": 1,
+    "runtime": "vllm",
+    "tasks": [
+      "aime25",
+      "gpqa_diamond",
+      "gsm8k",
+      "mmlu"
+    ],
+    "temperature": 1.0,
+    "timeout_s": 86400,
+    "top_p": 1.0
+  },
+  "budget": {
+    "max_hours": 48.0,
+    "max_trials": 1,
+    "min_gain": 0.0,
+    "no_gain_patience": 2
+  },
+  "candidate_order": "input",
+  "candidates": [
+    {
+      "config": {
+        "batch_size": 8,
+        "device_map": "auto",
+        "disable_model_free": true,
+        "export_format": "llm_compressor",
+        "model_free": false,
+        "nsamples": 128,
+        "recipe": "rtn",
+        "reloading": false,
+        "scheme": "NVFP4_E5M3",
+        "seqlen": 2048
+      },
+      "eval_args": {
+        "env": {
+          "DEFAULT_SERVED_MODEL_NAME": "gpt-oss-120b",
+          "EVAL_TIMEOUT": "18000",
+          "FLASHINFER_WORKSPACE_BASE": "/path/to/flashinfer",
+          "HF_HOME": "/path/to/hf_home",
+          "MODELSCOPE_CACHE": "/path/to/modelscope_cache",
+          "TOKENIZERS_PARALLELISM": "false",
+          "VLLM_QDQ": "1",
+          "VLLM_QDQ_CUTE": "1",
+          "VLLM_WORKER_MULTIPROC_METHOD": "spawn"
+        },
+        "eval_batch_size": 64,
+        "max_model_len": 131072,
+        "max_tokens": 65536,
+        "temp": 1.0,
+        "top_p": 1.0
+      },
+      "name": "experts-nvfp4-e5m3-rtn-full",
+      "origin": null,
+      "proxy_of": null,
+      "rationale": "Quantize only the routed expert projections of gpt-oss-120b-BF16 to NVFP4_E5M3 (E2M1 weights/activations with unsigned E5M3 block scales, group size 16, no global scale) with RTN. Attention, router, embeddings and lm_head stay BF16, exported as compressed-tensors (nvfp4-e5m3-pack-quantized). Uses the regular AutoRound flow (disable_model_free=True) because the model-free GPT-OSS fused-expert split does not transpose the [expert, hidden, 2*inter] layout."
+    }
+  ],
+  "checkpoint_retention": "best_only",
+  "evaluation_id": "evalscope_script:gpt-oss-reasoning-high-e5m3:aime25-gpqa_diamond-gsm8k-mmlu:v1",
+  "export_format": "llm_compressor",
+  "ignore_layers": [
+    "self_attn",
+    "mlp.router",
+    "embed_tokens",
+    "lm_head"
+  ],
+  "model": "/path/to/gpt-oss-120b-BF16",
+  "permissions": {
+    "allow_code_patch": false,
+    "allow_trust_remote_code": false,
+    "approval_policy": "gated"
+  },
+  "preflight_strict": true,
+  "qda": null,
+  "qda_bypass_when_le_top_k": true,
+  "retry_failed": true,
+  "revision": "main",
+  "schema_version": 2,
+  "schemes": [
+    "NVFP4_E5M3"
+  ],
+  "selection": "accuracy",
+  "serving": {
+    "enforce_eager": false,
+    "extra_args": {},
+    "gpu_memory_utilization": 0.9,
+    "hf_overrides": {},
+    "max_model_len": 131072,
+    "thinking_mode": "auto",
+    "tp_size": 4,
+    "trust_remote_code": false,
+    "vllm_recipe_path": null
+  },
+  "stop_on_first_pass": true,
+  "tolerable_loss": 0.02,
+  "workdir": "runs/gpt-oss-120b-e5m3-full"
+}

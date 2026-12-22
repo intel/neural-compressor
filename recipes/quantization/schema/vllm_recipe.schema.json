@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vllm_recipe.schema.json",
+  "title": "Frozen vLLM recipe",
+  "$ref": "common.schema.json#/$defs/vllmRecipe"
+}

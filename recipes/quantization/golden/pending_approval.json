@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "approval_id": "9999999999999999999999999999999999999999999999999999999999999999",
+  "plan_id": "32a35357d263114340f62f379aa0df9b26be9aecd44a3199ae456da130c21402",
+  "status": "pending",
+  "kind": "trust_remote_code",
+  "target": "org/example-moe",
+  "summary": "Model serving requests trust_remote_code=True, which requires explicit approval.",
+  "details": {
+    "model": "org/example-moe"
+  },
+  "resume_command": [
+    "inc-quant",
+    "resume",
+    "--workdir",
+    "/work/run-001",
+    "--approve",
+    "9999999999999999999999999999999999999999999999999999999999999999"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "patch_proposal.schema.json",
+  "title": "Reviewed patch proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "proposal_id", "patch_path", "patch_sha256", "base_revision", "files", "rationale", "evidence", "action_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "patch_path": {"$ref": "common.schema.json#/$defs/path"},
+    "patch_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "base_revision": {"type": "string", "minLength": 1},
+    "files": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "rationale": {"type": "string"},
+    "evidence": {"type": "object"},
+    "action_sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+  }
+}
