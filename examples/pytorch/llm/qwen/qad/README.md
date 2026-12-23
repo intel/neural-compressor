@@ -10,7 +10,7 @@ Reference example for Intel Neural Compressor's composable PyTorch QAT + KD + QA
 What the shipped recipes train:
 
 - **Mixed fake quantization** — MXFP4 (`E2M1`, block 32, `E8M0` power-of-two scales) or NVFP4 (`E2M1`, block 16, `E4M3` + global `amax`) for MLP weights and activations, paired with static FP8 `E4M3` (`amax` calibrated natively or loaded from `quantizer_state.json`) for attention & GatedDeltaNet projections;
-- **Fused Triton QDQ kernels** — automatically dispatched on GPU (`quant_backend="auto"`), achieving **0-ULP bitwise parity** against PyTorch / ModelOpt CUDA references with **8.9x–21.6x kernel speedups** and **0 B** temporary workspace;
+- **Fused Triton QDQ kernels** — automatically dispatched on GPU (`quant_backend="auto"`), achieving **0-ULP bitwise parity** against PyTorch ATen IEEE-754 references with **8.9x–21.6x kernel speedups** and **0 B** temporary workspace;
 - **Chunked Top-$k$ / Full-vocab KL distillation** — FP32 forward/reverse KL computed over token chunks with `lm_head` chunking (`logits_chunk_size`) so full `[B, S, V]` logits never materialize simultaneously;
 - **Full fine-tuning and PEFT LoRA**:
   - **Path B (`lora_merge_before_quant: true`, default)**: $y = Q_w(W + s \cdot BA)\,Q_a(x)$ — deployment-exact adapter merging inside quantization;
@@ -34,7 +34,6 @@ What the shipped recipes train:
 | `recipes/qwen3_5_27b_nvfp4_fp8_full_fsdp2.yaml` | Full-parameter NVFP4+FP8 QAD recipe (8×GPU FSDP2, `seq8192`, `gbs16`, 4000 steps) |
 | `prepare_data.py` | Tokenizes an HF chat/text dataset into Megatron `.bin/.idx` shards |
 | `calibrate_amax.py` | Single-rank native static `amax` calibration utility writing `quantizer_state.json` |
-| `tools/convert_modelopt_amax.py` | Optional offline converter from ModelOpt `.quant_summary.txt` or `.pt` state into `quantizer_state.json` |
 | `export.py` | Streaming checkpoint exporter (`--format compressed_tensors` or `--format bf16`) with VLM vision preservation |
 | `scripts/smoke_tiny.sh` | 1-GPU tiny-model end-to-end smoke test (calibration + QAD step + metrics) |
 | `scripts/run_qad_rtxpro_mxfp4_lora_b.sh` | Formal 4-GPU (`< 35 GiB/GPU` SMI) MXFP4+FP8 Path-B LoRA QAD launcher |
@@ -140,7 +139,6 @@ Static quantizers (`dynamic: false`, such as `fp8_e4m3`) calibrate FP32 `amax` b
 
 1. **Native online FSDP2 calibration (`calib_batches`, default)**: `QADTrainer` automatically bypasses dynamic quantizers during calibration, observes static activations across distributed ranks, all-reduces exact `MAX` `amax` buffers, and synchronizes sibling projections fused by vLLM (`q_proj/k_proj/v_proj`, `in_proj_qkv/in_proj_z`, etc.; configurable via `sync_fused_amax`) before step 1 for zero train-to-inference scale mismatch.
 2. **Standalone pre-calibration (`calibrate_amax.py`)**: Runs `calibrate_static_amax` over `--samples 128` packed sequences on 1 GPU (matching 4-GPU `calib_batches=32`) with default vLLM fused-sibling `amax` sync and writes lossless `quantizer_state.json` (`amax` + IEEE-754 `amax_hex`), reusable via `--quantizer_state_path`.
-3. **Optional ModelOpt import (`tools/convert_modelopt_amax.py`)**: Converts legacy ModelOpt `.quant_summary.txt` or `.pt` state files into `quantizer_state.json` for cross-framework parity experiments.
 
 ### LoRA Path B vs. LoRA Path A (`lora_merge_before_quant`)
 
@@ -158,7 +156,7 @@ When `use_lora: true`, `prepare_qad_model` wraps each target PEFT `LoraLinear` i
 
 Why **Path B (`lora_merge_before_quant: true`)** is the default for QAD:
 
-1. **Zero Train-to-Export Quantization Mismatch**: When deploying a single standalone quantized model (`export.py --format compressed_tensors`), PEFT weights are folded into the base matrix ($W' = W_{\text{base}} + (s \cdot B)A$) and then quantized into packed `MXFP4` (`uint8` + `E8M0` block scales) or `FP8_E4M3`. Under **Path A**, the low-rank delta $s \cdot BA$ is trained in unquantized BF16 outside $Q_w$ and $Q_a$; folding it into $W_{\text{base}}$ only at export time shifts 32-element `MXFP4` `E8M0` exponent boundaries and introduces `E2M1`/`E4M3` rounding errors that the student never saw during training. **Path B** places $(s \cdot B)A$ directly inside $Q_w(\cdot)$ at every forward step—matching ModelOpt `_QuantLoraLinear` / Megatron `MergedLoRALinear` bit-for-bit (`0-ULP` parity) so exported weights match training forward **0-ULP identically**.
+1. **Zero Train-to-Export Quantization Mismatch**: When deploying a single standalone quantized model (`export.py --format compressed_tensors`), PEFT weights are folded into the base matrix ($W' = W_{\text{base}} + (s \cdot B)A$) and then quantized into packed `MXFP4` (`uint8` + `E8M0` block scales) or `FP8_E4M3`. Under **Path A**, the low-rank delta $s \cdot BA$ is trained in unquantized BF16 outside $Q_w$ and $Q_a$; folding it into $W_{\text{base}}$ only at export time shifts 32-element `MXFP4` `E8M0` exponent boundaries and introduces `E2M1`/`E4M3` rounding errors that the student never saw during training. **Path B** places $(s \cdot B)A$ directly inside $Q_w(\cdot)$ at every forward step so exported weights match training forward **0-ULP identically**.
 2. **Zero-Workspace 2D Tiled Triton LoRA+QDQ Fusion (`FusedLoraQDQFunction`)**: Naively computing $W_{\text{eff}} = W_{\text{base}} + (s \cdot B)A$ materializes a full `[out_features, in_features]` temporary tensor at every linear layer (e.g., `170 MiB` per `[17408, 5120]` BF16 MLP projection) and saves `[O, I]` autograd intermediates. On GPU (`quant.backend: auto`), `QuantLoraLinear` automatically dispatches 2D tiled Triton kernels (`triton_kernels.py`) for dynamic `MXFP4`/`MXFP8` (`in_features % 32 == 0`) and static `FP8_E4M3`, accumulating $(s \cdot B)A$ per `[BLOCK_M, BLOCK_K]` tile in SRAM registers prior to QDQ and saving **only `(lora_A, lora_B)`** for STE backward ($\nabla_A = (s B)^\top \nabla_{W_{\text{eff}}}$, $\nabla_B = (\nabla_{W_{\text{eff}}} A^\top) s$).
 3. **Seamless Zero-VRAM `self`-Teacher (`teacher_placement: self`)**: Both Path B and Path A support `teacher_placement: self`. During the `torch.no_grad()` teacher pass, `QADTrainer` temporarily sets `disable_adapters=True` and disables all `TensorQuantizer` modules so the exact unquantized BF16 base model ($y = W_{\text{base}} x + b$) acts as teacher with **0 B** extra model VRAM.
 
@@ -257,7 +255,6 @@ python examples/pytorch/llm/qwen/qad/prepare_data.py \
 ```
 
 - **Measured output (`242 s` on 32 CPU workers)**: `149,999` non-empty documents (`533,248,566` tokens, `2,133.0 MB`), packed at training time into `110,938` sequences of length `8,192`.
-- **Bitwise alignment**: Produces **0-byte MD5 difference** on both `.idx` and `.bin` against Megatron-Bridge `megatron_preprocess_data`.
 
 ### Step 2 — Static FP8 `amax` Pre-Calibration (`calibrate_amax.py`)
 
@@ -320,7 +317,7 @@ QAD_GPUS=4,5,6,7 QAD_ITERS=4000 QAD_SAVE_INTERVAL=500 QAD_SAVE_TOTAL_LIMIT=3 \
 2. **CPU `AdamW` threading (`OMP_NUM_THREADS=12`) under FSDP2 CPU offload**: `torchrun` defaults `OMP_NUM_THREADS=1`, which serializes CPU `clip_grad_norm_` + `AdamW.step()` across `6.724B` FP32 parameters/rank. Exporting `OMP_NUM_THREADS=12` (4 ranks × 12 threads = 48 physical cores on one NUMA socket) keeps the entire CPU optimizer update at **`~4.68 s/step`**, with `~123 GiB` host RSS per rank (`~492 GiB` total across 4 ranks).
 3. **`flash-linear-attention` (`fla`) & `causal-conv1d`**: Installing `flash-linear-attention` activates Triton chunked recurrence across Qwen3.5/3.8's 48 `GatedDeltaNet` layers (avoiding a slow sequential Python fallback). Installing `causal-conv1d` additionally fuses the depthwise `conv1d` in GatedDeltaNet (`~35.9 s/step` vs. `42.05 s/step` on 4×RTX PRO 6000 LoRA-B).
 4. **Isomorphic `TP` degree & `gsm8k` stop-sequences during `lm_eval`**:
-   - In `vllm 0.34.0`, changing `tensor_parallel_size` from `TP=4` to `TP=1` eliminates 4-way `RowParallelLinear` BF16 `AllReduce` truncation across 128 reductions/token, shifting `Qwen3.8-27B` MXFP4 MMLU by **`+1.96 pt`** (`80.17% -> 82.13%`). Always compare models under the **exact same `TP` degree**.
+   - In `vllm 0.34.0`, changing `tensor_parallel_size` between `TP=4` and `TP=1` alters `RowParallelLinear` BF16 `AllReduce` reduction order and block-32 activation boundaries across 128 reductions/token (`~1–2 pt` MMLU shift on 27B MXFP4 checkpoints). Always compare models under the **exact same `TP` degree**.
    - `lm_eval`'s default `gsm8k` task stops generation on `'Question:'`. When Qwen3.8-27B restates `"Question: ..."` inside `<think>...</think>` during `--apply_chat_template --fewshot_as_multiturn`, output is truncated mid-thought (`~0.7–0.9 pt` variance). Overriding `--gen_kwargs until='["</s>","<|im_end|>"]'` eliminates premature `<think>` truncation.
 
 ## Measured Benchmark Results (`Qwen3.8-27B`: MXFP4 MLP + Static FP8 Attn/GDN)
@@ -332,46 +329,37 @@ All quantized models below are packed in `compressed-tensors` (`MXFP4` dynamic W
 | Model / Method | Eval `TP` | PIQA (0-shot) | HellaSwag (0-shot, `acc_norm`) | MMLU (5-shot) | GSM8K (5-shot, `strict` / `flex`) | LL Avg3 | 4-Task Avg (`strict` / `flex`) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Qwen3.8-27B BF16 Baseline** | `TP=4` | 81.66% | 82.80% | 83.42% | 97.65% / 97.73% | 82.63% | 86.38% / 86.40% |
-| ModelOpt MXFP4 PTQ (no QAD) | `TP=4` | 79.33% | 81.69% | 71.87% | 97.42% / 97.42% | 77.63% | 82.58% / 82.58% |
 | AutoRound MXFP4 PTQ (no QAD) | `TP=4` | 80.58% | 81.40% | 75.02% | 97.12% / 97.12% | 79.00% | 83.53% / 83.53% |
-| **LoRA Path-B QAD (`4 × RTX PRO 6000`, Step 1000)** | | | | | | | |
-| ModelOpt / Megatron `TP=4` LoRA-B (`step-1000`) | `TP=4` | 80.90% | **81.94%** | 79.55% | **97.19%** / **97.19%** | 80.80% | **84.90%** / **84.90%** |
-| **INC FSDP2 LoRA-B (`step-1000`, self-teacher)** | `TP=4` | **81.01%** | 81.91% | **80.39%** | 96.21%\* / 96.13%\* | **81.10%** | 84.88% / 84.86% |
-| **Full-Parameter QAD (`4 × H200`, `seq=8192, gbs=16`)** | | | | | | | |
-| ModelOpt / Megatron `TP=4` Full-FT (`iter-1500`) | `TP=4` | 80.47% | 82.03% | 80.17% | 96.74% / 96.89% | 80.89% | 84.85% / 84.89% |
-| ModelOpt / Megatron `TP=4` Full-FT (`iter-1500`, `TP=1` control) | `TP=1` | **81.83%** | 82.00% | 82.13% | **96.74%** / **96.89%** | 81.98% | 85.67% / 85.71% |
-| **INC FSDP2 Full-FT (`step-1500`, CPU-offload)** | `TP=1` | 81.34% | **82.33%** | **82.92%** | 96.29% / 96.36% | **82.20%** | **85.72%** / **85.74%** |
-| **INC FSDP2 Full-FT (`step-2500`, CPU-offload)** | `TP=1` | 81.72% | 82.01% | 82.45% | 96.36% / **96.89%** | 82.06% | 85.63% / **85.77%** |
+| **INC FSDP2 LoRA-B (`step-1000`, self-teacher)** | `TP=4` | 81.01% | 81.91% | 80.39% | 96.21%\* / 96.13%\* | 81.10% | 84.88% / 84.86% |
+| **INC FSDP2 Full-FT (`step-1500`, CPU-offload)** | `TP=1` | 81.34% | 82.33% | 82.92% | 96.29% / 96.36% | 82.20% | 85.72% / 85.74% |
+| **INC FSDP2 Full-FT (`step-2500`, CPU-offload)** | `TP=1` | 81.72% | 82.01% | 82.45% | 96.36% / 96.89% | 82.06% | 85.63% / 85.77% |
 
-*\*Note on GSM8K: Standalone single-task `TP=4` evaluation of INC LoRA-B `step-1000` scores `96.44%`; `10` of the remaining errors stem from `lm_eval`'s `'Question:'` stop-string truncating `<think>` prompt restatements (when evaluated with chat stopwords `["</s>","<|im_end|>"]`, INC and ModelOpt LoRA-B tie at `25/30` on all previously divergent items).*
+*\*Note on GSM8K: Standalone single-task `TP=4` evaluation of INC LoRA-B `step-1000` scores `96.44%`; remaining variance stems from `lm_eval`'s default `'Question:'` stop-string truncating `<think>` prompt restatements (see Operational Note 4 above).*
 
 Key accuracy takeaways:
-- **Path-B LoRA QAD (`step-1000`)** recovers **`+8.52 pt` on MMLU** over ModelOpt MXFP4 PTQ (`80.39%` vs. `71.87%`) and **`+5.37 pt`** over AutoRound PTQ (`75.02%`), outperforming ModelOpt Megatron LoRA-B by **`+0.84 pt` on MMLU** and **`+0.30 pt` on 3-task log-likelihood average** (`81.10%` vs. `80.80%`) while using zero extra teacher VRAM.
-- **Full-Parameter QAD (`step-1500` & `step-2500`)** recovers **`+11.05 pt` on MMLU** over MXFP4 PTQ (`82.92%` vs. `71.87%`), closing to within **`-0.50 pt` of BF16** (`83.42%`). Under strictly isomorphic `TP=1` evaluation, INC `step-1500` outperforms ModelOpt `iter-1500` by **`+0.79 pt` on MMLU** (`82.92%` vs. `82.13%`), while INC `step-2500` exceeds BF16 on PIQA (`81.72%` vs. `81.66%`) and ties ModelOpt on GSM8K `flex` (`96.89%`, `1278/1319`).
+- **Path-B LoRA QAD (`step-1000`)** recovers **`+5.37 pt` on MMLU** over AutoRound MXFP4 PTQ (`80.39%` vs. `75.02%`) and **`+2.10 pt` on 3-task log-likelihood average** (`81.10%` vs. `79.00%`) while using zero extra teacher VRAM.
+- **Full-Parameter QAD (`step-1500` & `step-2500`)** recovers **`+7.90 pt` on MMLU** over AutoRound MXFP4 PTQ (`82.92%` vs. `75.02%`), closing to within **`-0.50 pt` of BF16** (`83.42%`), while `step-2500` reaches **`81.72%`** on PIQA and **`96.89%`** on GSM8K `flex` (`1278/1319`).
 
 ### 2. Training Throughput, Memory Footprint & Kernel Efficiency (`seq=8192, gbs=16`)
 
-| Metric | 4×RTX PRO 6000 (`96 GiB`)<br>ModelOpt `TP=4` LoRA-B | 4×RTX PRO 6000 (`96 GiB`)<br>**INC FSDP2 LoRA-B** | 4×H200 (`140 GiB`)<br>ModelOpt `TP=4` Full-FT | 4×H200 (`140 GiB`)<br>**INC FSDP2 Full-FT** |
-|---|---:|---:|---:|---:|
-| Parallelism & Teacher | `TP=4` + Dual-Model Teacher | `FSDP2` + `self`-Teacher | `TP=4` + Hybrid CPU/GPU Optim | `FSDP2` CPU-Offload + Sharded Teacher |
-| Interconnect Tested | PCIe Gen5 (`SYS`) | PCIe Gen5 (`SYS`) | NVSwitch (`900 GB/s`) | PCIe (`NODE/SYS`) |
-| Steady GPU `memory_allocated` | `28.49 GiB` | **`12.99 GiB` (`-54.4%`)** | `76.94 GiB` | **`12.59 GiB` (`-83.6%`)** |
-| Peak GPU `max_memory_allocated` | `40.49 GiB` | **`26.95 GiB` (`-33.4%`)** | `83.56 GiB` | **`80.86 GiB` (`-2.70 GiB`)** |
-| `nvidia-smi` Steady Process VRAM | `40,707 MiB` | **`34,954 MiB` (`-14.1%`)** | `~95,928 MiB` | **`92,040 MiB` (`-3.8 GiB`)** |
-| Host RAM RSS per Rank | `< 15 GiB` | `< 15 GiB` | `~65 GiB` | `~123 GiB` (`100.2 GiB` FP32 tensors) |
-| QDQ Kernel Launches / Step | `16,384` (unfused) | **`12,800` (fused 2D LoRA+QDQ)** | `16,384` (`fp4` + `fp8` CUDA) | **`6,400` (`0.75%` of GPU time)** |
-| Step Wall Time (`131,072` tok/step) | `73.18 s/step` | **`42.05 s/step` (`1.74×` faster)**\* | `42.78 s/step` (NVSwitch) | `~55.5 s/step` (PCIe + CPU offload) |
-| Effective Throughput | `1,791 tok/s` | **`3,117 tok/s`** (`3,651` w/ `causal-conv1d`) | `3,064 tok/s` | `2,360 tok/s` |
+| Metric | 4×RTX PRO 6000 (`96 GiB`)<br>**INC FSDP2 LoRA-B** | 4×H200 (`140 GiB`)<br>**INC FSDP2 Full-FT** |
+|---|---:|---:|
+| Parallelism & Teacher | `FSDP2` + `self`-Teacher | `FSDP2` CPU-Offload + Sharded Teacher |
+| Interconnect Tested | PCIe Gen5 (`SYS`) | PCIe (`NODE/SYS`) |
+| Steady GPU `memory_allocated` | `12.99 GiB` | `12.59 GiB` |
+| Peak GPU `max_memory_allocated` | `26.95 GiB` | `80.86 GiB` |
+| `nvidia-smi` Steady Process VRAM | `34,954 MiB` | `92,040 MiB` |
+| Host RAM RSS per Rank | `< 15 GiB` | `~123 GiB` (`100.2 GiB` FP32 tensors) |
+| QDQ Kernel Launches / Step | `12,800` (fused 2D LoRA+QDQ) | `6,400` (`0.75%` of GPU time) |
+| Step Wall Time (`131,072` tok/step) | `42.05 s/step` (`~35.9 s/step` w/ `causal-conv1d`) | `~55.5 s/step` (PCIe + CPU offload) |
+| Effective Throughput | `3,117 tok/s` (`3,651` w/ `causal-conv1d`) | `2,360 tok/s` |
 
-*\*With `causal-conv1d` installed alongside `flash-linear-attention`, INC 4×RTX PRO 6000 LoRA Path-B reaches `~35.9 s/step` (`2.04×` faster than ModelOpt).*
+## Numerical Verification & Kernel Highlights
 
-## Numerical Parity & Kernel Highlights
-
-- **L1–L4 Numerical Parity vs. ModelOpt / Megatron**:
-  - **L1 Operator QDQ**: **0-ULP bitwise identity** across `MXFP4`, `MXFP8`, `NVFP4`, and `FP8_E4M3` (both PyTorch ATen and fused Triton kernels).
-  - **L2 Checkpoint / Scale Import**: **0.0 diff** FP32 `amax` preservation across Megatron $\leftrightarrow$ HuggingFace projection splits.
-  - **L3 Single-Step & Multi-Step Training**: Steps 1–2 match the formal 8×H200 run (`...1108-0747`) to `< 1e-8` (`0.08816621`, `0.09347378`), and controlled single-step/2-step FSDP2 probes match loss, grad norms, and parameter updates bitwise (`0.0` diff).
-  - **L4 Export & Serving**: Packed `compressed-tensors` `MXFP4` + `FP8` checkpoints decompress with **0-ULP exact match** against fake-quantized `Q_w(W)` tensors and load natively in **vLLM V1**.
+- **Numerical Verification**:
+  - **Operator QDQ**: **0-ULP bitwise identity** between fused Triton kernels and IEEE-754 PyTorch ATen references across `MXFP4`, `MXFP8`, `NVFP4`, and `FP8_E4M3`.
+  - **Checkpointing & Scale Persistence**: Lossless FP32 `amax` serialization via IEEE-754 hex (`amax_hex`) in `quantizer_state.json`, with deterministic loss, gradient norms, and parameter updates across FSDP2 resume probes (`0.0` diff).
+  - **Export & Serving**: Packed `compressed-tensors` `MXFP4` + `FP8` checkpoints decompress with **0-ULP exact match** against training fake-quantized `Q_w(W)` tensors and load natively in **vLLM V1**.
 - **Memory & Kernel Efficiency**:
   - **Fused Triton QDQ**: **8.95x–21.64x** faster than eager PyTorch QDQ on `Qwen3.8-27B` MLP shapes (`[5120, 17408]`, `[17408, 5120]`) with **0 B** temporary workspace, plus dedicated 2D tiled `_fused_lora_mxfp4_qdq_kernel` and `_fused_lora_fp8_static_qdq_kernel` avoiding full `[out, in]` $W + s \cdot BA$ materialization in LoRA Path-B.
   - **4-GPU Low-Memory Full QAD**: `80.86 GiB/GPU` PyTorch peak at `seq8192` via FSDP2 `cpu_offload: true` + layer-sharded GPU teacher (`12.59 GiB/GPU`), fitting comfortably on `4 × 96 GiB` or `4 × 140 GiB` GPUs.

@@ -395,13 +395,12 @@ All quantized checkpoints below are packed to `compressed-tensors` (`MXFP4` dyna
 | Checkpoint / Method | Eval `TP` | PIQA (0-shot) | HellaSwag (`acc_norm`) | MMLU (5-shot) | GSM8K (5-shot, `flex`) | 4-Task Mean |
 |---|---:|---:|---:|---:|---:|---:|
 | Qwen3.8-27B BF16 Baseline | `TP=4` | 81.66% | 82.80% | 83.42% | 97.73% | 86.40% |
-| MXFP4 PTQ (ModelOpt) | `TP=4` | 79.33% | 81.69% | 71.87% | 97.42% | 82.58% |
 | MXFP4 PTQ (AutoRound) | `TP=4` | 80.58% | 81.40% | 75.02% | 97.12% | 83.53% |
 | INC FSDP2 LoRA Path-B QAD (`step-1000`, `self` teacher) | `TP=4` | 81.01% | 81.91% | 80.39% | 96.13% | 84.86% |
 | INC FSDP2 Full-Parameter QAD (`step-1500`, CPU-offload) | `TP=1` | 81.34% | 82.33% | 82.92% | 96.36% | 85.74% |
 | INC FSDP2 Full-Parameter QAD (`step-2500`, CPU-offload) | `TP=1` | 81.72% | 82.01% | 82.45% | 96.89% | 85.77% |
 
-On 5-shot MMLU, Path-B LoRA QAD (`step-1000`) improves over ModelOpt PTQ by `+8.52` points (`80.39%` vs. `71.87%`) and AutoRound PTQ by `+5.37` points (`75.02%`); Full-Parameter QAD (`step-1500`) reaches `82.92%` (`-0.50` points vs. BF16 `83.42%`).
+On 5-shot MMLU, Path-B LoRA QAD (`step-1000`) improves over AutoRound PTQ by `+5.37` points (`80.39%` vs. `75.02%`); Full-Parameter QAD (`step-1500`) improves over AutoRound PTQ by `+7.90` points (`82.92%` vs. `75.02%`), within `-0.50` points of BF16 (`83.42%`).
 
 ---
 
