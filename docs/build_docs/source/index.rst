@@ -23,7 +23,7 @@ Welcome to the project.
    docs/source/PT_FP8Quant.md
    docs/source/PT_MXQuant.md
    docs/source/PT_NVFP4Quant.md
-   docs/source/PT_QAT.md
+   docs/source/PT_QAT_QAD.md
    docs/source/client_quant.md
    docs/source/autotune.md
 

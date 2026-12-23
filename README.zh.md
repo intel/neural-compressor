@@ -26,7 +26,7 @@ Intel® Neural Compressor 旨在提供主流的模型压缩技术：PyTorch 侧�
 * 经过广泛严格测试，全面支持各类 Intel 硬件，如 [Intel Gaudi AI 加速器](https://www.intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi.html)、[Intel Core Ultra 处理器](https://www.intel.com/content/www/us/en/products/details/processors/core-ultra.html)、[Intel Xeon 可扩展处理器](https://www.intel.com/content/www/us/en/products/details/processors/xeon/scalable.html)、[Intel Xeon CPU Max 系列](https://www.intel.com/content/www/us/en/products/details/processors/xeon/max-series.html) 以及 [Intel Arc B 系列显卡](https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc.html)；同时提供针对 AMD CPU、ARM CPU 以及 NVIDIA GPU 的基础测试支持。
 
 ## 最新动态
-* [2026/12] 实验性支持 [QAT / QAD](./docs/source/PT_QAT.md)
+* [2026/12] 实验性支持 [QAT / QAD](./docs/source/PT_QAT_QAD.md)
 * [2026/09] 实验性支持采用 E5M3 缩放的 NVFP4 量化
 * [2026/03] 支持针对 [Keras/JAX](./docs/source/JAX.md) 的 FP8 量化
 * [2026/03] 通过 [AutoRound](./docs/source/PT_AutoRound.md) 支持 FP8 KV 缓存/注意力静态量化
@@ -113,7 +113,7 @@ if __name__ == "__main__":  # required: model-free mode uses multiprocessing
     <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX 量化</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 量化</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">量化感知训练/蒸馏 (QAT/QAD)</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT_QAD.md">量化感知训练/蒸馏 (QAT/QAD)</a></td>
     </tr>
   </tbody>
   <thead>
