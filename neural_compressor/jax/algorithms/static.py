@@ -94,6 +94,7 @@ def static_quantize(
         layer.add_observers()
 
     calib_function(qmodel)
+    _record_calibration_counts(qmodel)
 
     operations = [
         lambda layer: layer.add_variables(),
@@ -103,3 +104,19 @@ def static_quantize(
     iterate_over_layers(qmodel, operations, filter_function=lambda c: c in static_quant_mapping.values())
 
     return qmodel
+
+
+def _record_calibration_counts(model):
+    """Store the calibration amount seen by the first observer as ``model._inc_calibration_counts``.
+
+    Every observed activation sees each calibration forward pass once, so the first calibrated observer is
+    representative. Used for the quantization recipe saved with the model.
+    """
+    counts = None
+    for layer in model._flatten_layers():
+        if hasattr(layer, "get_calibration_counts"):
+            c = layer.get_calibration_counts()
+            if c["num_batches"] > 0:
+                counts = c
+                break
+    object.__setattr__(model, "_inc_calibration_counts", counts)
