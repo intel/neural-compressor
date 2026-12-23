@@ -12,7 +12,7 @@ AutoRound[3] is an advanced model quantization algorithm integrated into Neural 
 
 - **NVFP4 Quantization** - NVFP4 is a specialized 4-bit floating-point format (FP4) developed by NVIDIA for deep learning workloads[2]. See [NVFP4 Quantization](./PT_NVFP4Quant.md).
 
-- **Quantization-Aware Training (QAT)** - Fine-tune models during quantization to achieve better accuracy. See [Quantization-Aware Training](./PT_QAT.md) for details.
+- **Quantization-Aware Training (QAT) and Distillation (QAD)** - Train or distill models with fake quantization to recover low-bit accuracy. See [Quantization-Aware Training and Distillation](./PT_QAT_QAD.md) for details.
 
 - **FP8 KV Cache and Attention Static Quantization (Experimental)** - The support for the FP8 data type enhances inference performance by quantizing key-value cache and attention computations to FP8 precision.
 

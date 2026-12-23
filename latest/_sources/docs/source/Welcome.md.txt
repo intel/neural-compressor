@@ -29,7 +29,7 @@ across diverse quantization techniques and low-precision data types through inte
 support AMD CPU, ARM CPU, and NVIDIA GPU with limited testing. 
 
 ## What's New
-* [2026/12] [QAT / QAD](./PT_QAT.md) experimental support
+* [2026/12] [QAT / QAD](./PT_QAT_QAD.md) experimental support
 * [2026/09] NVFP4 quantization with E5M3 scaling experimental support 
 * [2026/03] FP8 quantization support for [Keras/JAX](./JAX.md) 
 * [2026/03] FP8 KV cache / Attention static quantization with [AutoRound](./PT_AutoRound.md) 

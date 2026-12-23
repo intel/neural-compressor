@@ -1,0 +1,847 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyTorch Quantization-Aware Training (QAT) and Distillation (QAD) &mdash; Intel® Neural Compressor 3.11 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=68dfede1" />
+
+  
+<script type="text/javascript">
+  // Configure TMS settings
+  window.wapProfile = 'profile-microsite'; // This is mapped by WAP authorize value
+  window.wapLocalCode = 'us-en'; // Dynamically set per localized site, see mapping table for values
+  window.wapSection = "neural-compressor"; // WAP team will give you a unique section for your site
+  window.wapEnv = 'prod'; // environment to be use in Adobe Tags.
+  // Load TMS
+  (() => {
+        let url = 'https://www.intel.com/content/dam/www/global/wap/main/wap-microsite.js';
+        let po = document.createElement('script'); po.type = 'text/javascript'; po.async = true; po.src = url;
+        let s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(po, s);
+  }) ();
+</script>
+
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Quantization on Client" href="client_quant.html" />
+    <link rel="prev" title="NVFP4 Quantization" href="PT_NVFP4Quant.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            Intel® Neural Compressor
+          </a>
+            <div class="version">
+              <a href="../../../versions.html">latest▼</a>
+              <p>Click link above to switch version</p>
+            </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Welcome.html">Intel® Neural Compressor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation_guide.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="get_started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">PyTorch</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="PyTorch.html">PyTorch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_WeightOnlyQuant.html">PyTorch Weight Only Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_AutoRound.html">PyTorch AutoRound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_FP8Quant.html">FP8 Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_MXQuant.html">Microscaling Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PT_NVFP4Quant.html">NVFP4 Quantization</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch Quantization-Aware Training (QAT) and Distillation (QAD)</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#contents">Contents</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#quantization-formats-presets-and-execution-kernels">Quantization Formats, Presets, and Execution Kernels</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#registered-data-formats">Registered Data Formats</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fakequantconfig-presets"><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> Presets</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#triton-qdq-kernels-and-fused-projection-amax-synchronization">Triton QDQ Kernels and Fused-Projection <code class="docutils literal notranslate"><span class="pre">amax</span></code> Synchronization</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#quick-start">Quick Start</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#supervised-qat">Supervised QAT</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#knowledge-distillation">Knowledge Distillation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#quantization-aware-distillation">Quantization-Aware Distillation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#checkpoint-export-and-vllm-evaluation">Checkpoint Export and vLLM Evaluation</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#architecture-and-optimization-algorithms">Architecture and Optimization Algorithms</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#module-conversion-and-quantizer-mechanics">Module Conversion and Quantizer Mechanics</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#lora-quantization-order-path-b-vs-path-a">LoRA Quantization Order: Path B vs. Path A</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scale-clipping-initialization-and-rotation-algorithms">Scale, Clipping, Initialization, and Rotation Algorithms</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#d-fused-mixture-of-experts-quantfusedmoeexperts">3D Fused Mixture-of-Experts (<code class="docutils literal notranslate"><span class="pre">QuantFusedMoEExperts</span></code>)</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#native-mtp-multimodal-vlm-and-diffusion-dit-qad">Native MTP, Multimodal VLM, and Diffusion DiT QAD</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#native-multi-token-prediction-mtp-qad">Native Multi-Token Prediction (<code class="docutils literal notranslate"><span class="pre">mtp.*</span></code>) QAD</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multimodal-vlm-qad-vlmqadtrainer">Multimodal VLM QAD (<code class="docutils literal notranslate"><span class="pre">VLMQADTrainer</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#diffusion-transformer-qad-diffusionqadtrainer">Diffusion Transformer QAD (<code class="docutils literal notranslate"><span class="pre">DiffusionQADTrainer</span></code>)</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#distributed-fsdp2-configurations-and-benchmarks">Distributed FSDP2 Configurations and Benchmarks</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#hardware-mxfp4-fp8-benchmark-qwen3-8-27b-nvidia-blackwell-sm120-vllm">Hardware <code class="docutils literal notranslate"><span class="pre">MXFP4</span> <span class="pre">+</span> <span class="pre">FP8</span></code> Benchmark (<code class="docutils literal notranslate"><span class="pre">Qwen3.8-27B</span></code>, NVIDIA Blackwell <code class="docutils literal notranslate"><span class="pre">SM120</span></code>, vLLM)</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#operational-guidelines-and-legacy-api-migration">Operational Guidelines and Legacy API Migration</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#training-and-evaluation-guidelines">Training and Evaluation Guidelines</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#legacy-mapping-api-migration">Legacy <code class="docutils literal notranslate"><span class="pre">mapping</span></code> API Migration</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="client_quant.html">Quantization on Client</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autotune.html">AutoTune</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">JAX</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="JAX.html">JAX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quantization.html">Quantization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api-doc/apis.html">API</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="CONTRIBUTING.html">Contribution Guidelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coding_style.html">INC Coding Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CODE_OF_CONDUCT.html">Contributor Covenant Code of Conduct</a></li>
+<li class="toctree-l1"><a class="reference internal" href="publication_list.html">Full Publications/Events (91)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaudi_version_map.html">Version Mapping between Intel Neural Compressor and Gaudi Software Stack</a></li>
+<li class="toctree-l1"><a class="reference internal" href="legal_information.html">Legal Information</a></li>
+<li class="toctree-l1"><a class="reference internal" href="SECURITY.html">Security Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Links</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples">Examples</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/intel/neural-compressor">GitHub Repo</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Intel® Neural Compressor</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">PyTorch Quantization-Aware Training (QAT) and Distillation (QAD)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/docs/source/PT_QAT_QAD.md.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="pytorch-quantization-aware-training-qat-and-distillation-qad">
+<h1>PyTorch Quantization-Aware Training (QAT) and Distillation (QAD)<a class="headerlink" href="#pytorch-quantization-aware-training-qat-and-distillation-qad" title="Link to this heading"></a></h1>
+<p>This document specifies the <strong>Quantization-Aware Training (QAT)</strong>, <strong>Knowledge Distillation (KD)</strong>, and <strong>Quantization-Aware Distillation (QAD)</strong> stack in Intel Neural Compressor (INC) for <code class="docutils literal notranslate"><span class="pre">MXFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">NVFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">MXFP8</span></code>, and <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code> training and <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> deployment across Dense and Mixture-of-Experts (MoE) LLMs, Native Multi-Token Prediction (<code class="docutils literal notranslate"><span class="pre">mtp.*</span></code>) draft heads, Vision-Language Models (VLMs), and Diffusion Transformers (DiTs).</p>
+<hr class="docutils" />
+<section id="contents">
+<h2>Contents<a class="headerlink" href="#contents" title="Link to this heading"></a></h2>
+<ol class="arabic simple">
+<li><p><a class="reference internal" href="#overview">Overview</a></p></li>
+<li><p><a class="reference internal" href="#quantization-formats-presets-and-execution-kernels">Quantization Formats, Presets, and Execution Kernels</a></p></li>
+<li><p><a class="reference internal" href="#quick-start">Quick Start</a></p></li>
+<li><p><a class="reference internal" href="#architecture-and-optimization-algorithms">Architecture and Optimization Algorithms</a></p></li>
+<li><p><a class="reference internal" href="#native-mtp-multimodal-vlm-and-diffusion-dit-qad">Native MTP, Multimodal VLM, and Diffusion DiT QAD</a></p></li>
+<li><p><a class="reference internal" href="#distributed-fsdp2-configurations-and-benchmarks">Distributed FSDP2 Configurations and Benchmarks</a></p></li>
+<li><p><a class="reference internal" href="#operational-guidelines-and-legacy-api-migration">Operational Guidelines and Legacy API Migration</a></p></li>
+<li><p><a class="reference internal" href="#references">References</a></p></li>
+</ol>
+</section>
+<hr class="docutils" />
+<section id="overview">
+<h2>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h2>
+<p>QAT inserts Straight-Through Estimator (STE) fake-quantization operators (<code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code>) on linear and expert GEMM inputs and weights: the forward pass evaluates target quantize-dequantize (<code class="docutils literal notranslate"><span class="pre">x_qdq</span> <span class="pre">=</span> <span class="pre">QDQ(x)</span></code>), while the backward pass propagates floating-point gradients (<code class="docutils literal notranslate"><span class="pre">dL/dx</span> <span class="pre">=</span> <span class="pre">dL/dx_qdq</span></code> within clipping bounds) to model parameters and optional learnable scale/clipping parameters. QAD replaces or combines ground-truth cross-entropy with token-level logit KL divergence or feature-level alignment against a full-precision teacher, mitigating accuracy degradation under 4-bit weight-and-activation quantization (<code class="docutils literal notranslate"><span class="pre">W4A4</span></code>).</p>
+<p>The PyTorch implementation is organized into four packages built on Hugging Face <code class="docutils literal notranslate"><span class="pre">transformers</span></code>, <code class="docutils literal notranslate"><span class="pre">peft</span></code>, PyTorch FSDP2 (<code class="docutils literal notranslate"><span class="pre">DTensor</span></code>), and <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> export:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>Public Entrypoints</p></th>
+<th class="head"><p>Responsibility</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.quantization</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantSchemeRule</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantizerConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code>, <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantizationTrainingArguments</span></code>, <code class="docutils literal notranslate"><span class="pre">calibrate_static_amax</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantLoraLinear</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantFusedMoEExperts</span></code></p></td>
+<td><p>Regex/type quantization planning, Triton/ATen QDQ ops, distributed static <code class="docutils literal notranslate"><span class="pre">amax</span></code> calibration, PEFT LoRA and 3D MoE module wrappers, supervised QAT</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.distillation</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DistillationConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">DistillationTrainingArguments</span></code>, <code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code>, <code class="docutils literal notranslate"><span class="pre">TopKLogitsKLLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">LogitsKLLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">lk_lambda_topk_loss</span></code></p></td>
+<td><p>Token-chunked Top-<code class="docutils literal notranslate"><span class="pre">k</span></code> / full-vocab KL, Leviathan-Kalman acceptance loss, FSDP2 teacher sharding (<code class="docutils literal notranslate"><span class="pre">shard</span></code>), LoRA self-distillation (<code class="docutils literal notranslate"><span class="pre">self</span></code>), offline Top-<code class="docutils literal notranslate"><span class="pre">k</span></code> shards</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.qad</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code>, <code class="docutils literal notranslate"><span class="pre">QADTrainingArguments</span></code>, <code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code>, <code class="docutils literal notranslate"><span class="pre">MTPQADConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">VLMQADConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">VLMQADTrainer</span></code>, <code class="docutils literal notranslate"><span class="pre">DiffusionQADConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">DiffusionQADTrainer</span></code></p></td>
+<td><p>Cooperative <code class="docutils literal notranslate"><span class="pre">KDTrainer</span> <span class="pre">+</span> <span class="pre">QATTrainer</span></code> inheritance for LLMs, Native MTP (<code class="docutils literal notranslate"><span class="pre">online</span></code> and <code class="docutils literal notranslate"><span class="pre">offline_boost</span></code>), VLMs, and Diffusion DiTs</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.export</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">export_hf_checkpoint</span></code>, <code class="docutils literal notranslate"><span class="pre">pack_model_to_compressed_tensors</span></code></p></td>
+<td><p>Shard-streaming weight folding and bit-packing into <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> (<code class="docutils literal notranslate"><span class="pre">MXFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">MXFP8</span></code>, <code class="docutils literal notranslate"><span class="pre">NVFP4</span></code>, <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code>) or <code class="docutils literal notranslate"><span class="pre">bf16</span></code> checkpoints for vLLM</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<hr class="docutils" />
+<section id="quantization-formats-presets-and-execution-kernels">
+<h2>Quantization Formats, Presets, and Execution Kernels<a class="headerlink" href="#quantization-formats-presets-and-execution-kernels" title="Link to this heading"></a></h2>
+<section id="registered-data-formats">
+<h3>Registered Data Formats<a class="headerlink" href="#registered-data-formats" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> dispatches per-module weight, input-activation, and output-activation quantizers across five registered format specifications (<code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/fake_quant/formats.py</span></code>):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Format Key</p></th>
+<th class="head"><p>Element Type (Max)</p></th>
+<th class="head text-right"><p>Block Size</p></th>
+<th class="head"><p>Scale Representation</p></th>
+<th class="head"><p>Scaling Mode</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mxfp4</span></code></p></td>
+<td><p>4-bit <code class="docutils literal notranslate"><span class="pre">E2M1</span></code> (<code class="docutils literal notranslate"><span class="pre">6.0</span></code>)</p></td>
+<td class="text-right"><p>32</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">E8M0</span></code> shared exponent: <code class="docutils literal notranslate"><span class="pre">2^ceil(log2(block_amax</span> <span class="pre">/</span> <span class="pre">6.0))</span></code></p></td>
+<td><p>Dynamic</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mxfp8</span></code></p></td>
+<td><p>8-bit <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> (<code class="docutils literal notranslate"><span class="pre">448.0</span></code>)</p></td>
+<td class="text-right"><p>32</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">E8M0</span></code> shared exponent: <code class="docutils literal notranslate"><span class="pre">2^ceil(log2(block_amax</span> <span class="pre">/</span> <span class="pre">448.0))</span></code></p></td>
+<td><p>Dynamic</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nvfp4</span></code></p></td>
+<td><p>4-bit <code class="docutils literal notranslate"><span class="pre">E2M1</span></code> (<code class="docutils literal notranslate"><span class="pre">6.0</span></code>)</p></td>
+<td class="text-right"><p>16</p></td>
+<td><p>Two-level: FP8 <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> block scale + FP32 <code class="docutils literal notranslate"><span class="pre">global_scale</span> <span class="pre">=</span> <span class="pre">tensor_amax</span> <span class="pre">/</span> <span class="pre">(6.0</span> <span class="pre">*</span> <span class="pre">448.0)</span></code></p></td>
+<td><p>Dynamic</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code></p></td>
+<td><p>8-bit <code class="docutils literal notranslate"><span class="pre">E4M3</span></code> (<code class="docutils literal notranslate"><span class="pre">448.0</span></code>)</p></td>
+<td class="text-right"><p>Per-tensor</p></td>
+<td><p>FP32 <code class="docutils literal notranslate"><span class="pre">amax</span> <span class="pre">/</span> <span class="pre">448.0</span></code></p></td>
+<td><p>Static (<code class="docutils literal notranslate"><span class="pre">dynamic=False</span></code>) or Dynamic (<code class="docutils literal notranslate"><span class="pre">dynamic=True</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bf16</span></code></p></td>
+<td><p>16-bit <code class="docutils literal notranslate"><span class="pre">BF16</span></code></p></td>
+<td class="text-right"><p>—</p></td>
+<td><p>Identity passthrough</p></td>
+<td><p>Explicit layer exemption</p></td>
+</tr>
+</tbody>
+</table>
+<p>Unless overridden, <code class="docutils literal notranslate"><span class="pre">DEFAULT_IGNORE</span></code> excludes <code class="docutils literal notranslate"><span class="pre">lm_head</span></code>, token embeddings (<code class="docutils literal notranslate"><span class="pre">re:.*embed.*</span></code>), and MoE router gates (<code class="docutils literal notranslate"><span class="pre">re:.*mlp\.(gate|shared_expert_gate)$</span></code>).</p>
+</section>
+<section id="fakequantconfig-presets">
+<h3><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> Presets<a class="headerlink" href="#fakequantconfig-presets" title="Link to this heading"></a></h3>
+<p>Presets can be instantiated in Python or selected in YAML recipes via <code class="docutils literal notranslate"><span class="pre">quant:</span> <span class="pre">{preset:</span> <span class="pre">&lt;name&gt;}</span></code>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Python Constant / Factory</p></th>
+<th class="head"><p>YAML <code class="docutils literal notranslate"><span class="pre">preset</span></code></p></th>
+<th class="head"><p>Scheme Specification</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MXFP4_DEFAULT_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.mxfp4()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mxfp4</span></code></p></td>
+<td><p>Dynamic W4A4 <code class="docutils literal notranslate"><span class="pre">mxfp4</span></code> on all non-ignored linear and 3D MoE expert layers</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MXFP8_DEFAULT_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.mxfp8()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mxfp8</span></code></p></td>
+<td><p>Dynamic W8A8 <code class="docutils literal notranslate"><span class="pre">mxfp8</span></code> on all non-ignored linear and 3D MoE expert layers</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NVFP4_DEFAULT_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.nvfp4()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nvfp4</span></code></p></td>
+<td><p>Dynamic W4A4 <code class="docutils literal notranslate"><span class="pre">nvfp4</span></code> on all non-ignored linear and 3D MoE expert layers</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FP8_DEFAULT_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.fp8_static()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fp8_static</span></code></p></td>
+<td><p>Static W8A8 <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> (<code class="docutils literal notranslate"><span class="pre">dynamic=False</span></code>) on all non-ignored linear layers</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MXFP4_FP8_HYBRID_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.mxfp4_fp8_hybrid()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mxfp4_fp8_hybrid</span></code></p></td>
+<td><p>Dynamic <code class="docutils literal notranslate"><span class="pre">mxfp4</span></code> on MLP and 3D MoE experts; static <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> on Attention and <code class="docutils literal notranslate"><span class="pre">GatedDeltaNet</span></code> projections</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NVFP4_FP8_HYBRID_CFG</span></code> / <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.nvfp4_fp8_hybrid()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nvfp4_fp8_hybrid</span></code></p></td>
+<td><p>Dynamic <code class="docutils literal notranslate"><span class="pre">nvfp4</span></code> on MLP and 3D MoE experts; static <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> on Attention and <code class="docutils literal notranslate"><span class="pre">GatedDeltaNet</span></code> projections</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.vlm_mxfp4_fp8_hybrid(...)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">vlm_mxfp4_fp8_hybrid</span></code></p></td>
+<td><p>LLM <code class="docutils literal notranslate"><span class="pre">mxfp4_fp8_hybrid</span></code> + frozen BF16 ViT (<code class="docutils literal notranslate"><span class="pre">frozen_vit</span></code>) or static <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> ViT blocks with BF16 merger (<code class="docutils literal notranslate"><span class="pre">joint_vit_llm</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FakeQuantConfig.diffusion_mxfp4_fp8_hybrid(...)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">diffusion_mxfp4_fp8_hybrid</span></code></p></td>
+<td><p>DiT <code class="docutils literal notranslate"><span class="pre">mxfp4</span></code> FFN + static <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> self/cross-attention; BF16 patch/time/text embedders and <code class="docutils literal notranslate"><span class="pre">proj_out</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="triton-qdq-kernels-and-fused-projection-amax-synchronization">
+<h3>Triton QDQ Kernels and Fused-Projection <code class="docutils literal notranslate"><span class="pre">amax</span></code> Synchronization<a class="headerlink" href="#triton-qdq-kernels-and-fused-projection-amax-synchronization" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><strong>Single-Pass Triton QDQ (<code class="docutils literal notranslate"><span class="pre">backend=&quot;auto&quot;</span></code>)</strong>: On CUDA devices, <code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code> dispatches single-pass Triton kernels for <code class="docutils literal notranslate"><span class="pre">mxfp4</span></code>, <code class="docutils literal notranslate"><span class="pre">mxfp8</span></code>, <code class="docutils literal notranslate"><span class="pre">nvfp4</span></code>, and <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> with 0-ULP parity against the FP32 reference (<code class="docutils literal notranslate"><span class="pre">div.rn.f32</span></code> reciprocal semantics) and zero temporary global-memory allocation (<code class="docutils literal notranslate"><span class="pre">8.9x–21.6x</span></code> speedup over eager ATen QDQ on 27B MLP shapes). CPU execution and non-aligned shapes fall back to chunked PyTorch ATen ops.</p></li>
+<li><p><strong>vLLM Fused-Projection <code class="docutils literal notranslate"><span class="pre">amax</span></code> Sync (<code class="docutils literal notranslate"><span class="pre">sync_fused_amax=True</span></code>)</strong>: Serving runtimes such as vLLM fuse sibling projections (<code class="docutils literal notranslate"><span class="pre">q_proj/k_proj/v_proj</span></code> into <code class="docutils literal notranslate"><span class="pre">QKVParallelLinear</span></code>; <code class="docutils literal notranslate"><span class="pre">in_proj_qkv/in_proj_z</span></code>, <code class="docutils literal notranslate"><span class="pre">gate_proj/up_proj</span></code>, or <code class="docutils literal notranslate"><span class="pre">w1/w3</span></code> into <code class="docutils literal notranslate"><span class="pre">MergedColumnParallelLinear</span></code>) under a single shared per-tensor scale. After <code class="docutils literal notranslate"><span class="pre">dist.all_reduce(...,</span> <span class="pre">ReduceOp.MAX)</span></code> calibration, <code class="docutils literal notranslate"><span class="pre">calibrate_static_amax</span></code> and <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code> / <code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code> assign the groupwise maximum <code class="docutils literal notranslate"><span class="pre">amax</span></code> across each sibling set (<code class="docutils literal notranslate"><span class="pre">sync_fused_amax=True</span></code> by default) so training QDQ scales match fused inference kernels.</p></li>
+</ul>
+</section>
+</section>
+<hr class="docutils" />
+<section id="quick-start">
+<h2>Quick Start<a class="headerlink" href="#quick-start" title="Link to this heading"></a></h2>
+<section id="supervised-qat">
+<h3>Supervised QAT<a class="headerlink" href="#supervised-qat" title="Link to this heading"></a></h3>
+<p>Use <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> and <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code> for cross-entropy fine-tuning with automatic distributed static <code class="docutils literal notranslate"><span class="pre">amax</span></code> calibration (<code class="docutils literal notranslate"><span class="pre">calib_batches</span></code>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">FakeQuantConfig</span><span class="p">,</span>
+    <span class="n">QATTrainer</span><span class="p">,</span>
+    <span class="n">QuantizationTrainingArguments</span><span class="p">,</span>
+    <span class="n">QuantSchemeRule</span><span class="p">,</span>
+    <span class="n">prepare_qat</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">FakeQuantConfig</span><span class="p">(</span>
+    <span class="n">backend</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
+    <span class="n">config_groups</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">QuantSchemeRule</span><span class="p">(</span>
+            <span class="n">targets</span><span class="o">=</span><span class="p">[</span><span class="sa">r</span><span class="s2">"re:.*\.mlp\.(gate_proj|up_proj|down_proj)$"</span><span class="p">],</span>
+            <span class="n">weights</span><span class="o">=</span><span class="s2">"mxfp4"</span><span class="p">,</span>
+            <span class="n">input_activations</span><span class="o">=</span><span class="s2">"mxfp4"</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">QuantSchemeRule</span><span class="p">(</span>
+            <span class="n">targets</span><span class="o">=</span><span class="p">[</span><span class="sa">r</span><span class="s2">"re:.*\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"</span><span class="p">],</span>
+            <span class="n">weights</span><span class="o">=</span><span class="p">{</span><span class="s2">"format"</span><span class="p">:</span> <span class="s2">"fp8_e4m3"</span><span class="p">,</span> <span class="s2">"dynamic"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span>
+            <span class="n">input_activations</span><span class="o">=</span><span class="p">{</span><span class="s2">"format"</span><span class="p">:</span> <span class="s2">"fp8_e4m3"</span><span class="p">,</span> <span class="s2">"dynamic"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span>
+        <span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">prepare_qat</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">quant_cfg</span><span class="p">)</span>
+<span class="n">trainer</span> <span class="o">=</span> <span class="n">QATTrainer</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+    <span class="n">args</span><span class="o">=</span><span class="n">QuantizationTrainingArguments</span><span class="p">(</span>
+        <span class="n">output_dir</span><span class="o">=</span><span class="s2">"runs/qat"</span><span class="p">,</span>
+        <span class="n">calib_batches</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
+        <span class="n">sync_fused_amax</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">train_dataset</span><span class="o">=</span><span class="n">train_dataset</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">trainer</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Checkpoints saved by <code class="docutils literal notranslate"><span class="pre">QATTrainer</span></code> or <code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code> emit <code class="docutils literal notranslate"><span class="pre">quantizer_state.json</span></code> (storing exact IEEE-754 hex strings <code class="docutils literal notranslate"><span class="pre">amax_hex</span></code> and <code class="docutils literal notranslate"><span class="pre">lwc_alpha_hex</span></code>) and <code class="docutils literal notranslate"><span class="pre">quant_config.json</span></code> alongside model weights or PEFT adapters.</p>
+</section>
+<section id="knowledge-distillation">
+<h3>Knowledge Distillation<a class="headerlink" href="#knowledge-distillation" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">KDTrainer</span></code> can run without quantization. It evaluates <code class="docutils literal notranslate"><span class="pre">lm_head</span></code> and FP32 KL divergence (<code class="docutils literal notranslate"><span class="pre">kd_loss_type=&quot;topk_kl&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;kl&quot;</span></code>) or Leviathan-Kalman loss (<code class="docutils literal notranslate"><span class="pre">&quot;lk_lambda&quot;</span></code>) in sequence chunks of <code class="docutils literal notranslate"><span class="pre">logits_chunk_size</span></code> tokens so full <code class="docutils literal notranslate"><span class="pre">[batch,</span> <span class="pre">seq,</span> <span class="pre">vocab]</span></code> logit tensors are never allocated at once. Supported teacher modes:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">teacher_placement=&quot;shard&quot;</span></code>: wraps an external frozen teacher with layer-wise FSDP2 sharding across ranks (including untied embeddings);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">teacher_model=&quot;self&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">teacher_placement=&quot;self&quot;</span></code>): disables student quantizers and LoRA adapters during the <code class="docutils literal notranslate"><span class="pre">torch.no_grad()</span></code> teacher pass, adding 0 B of extra teacher VRAM;</p></li>
+<li><p>Offline precomputed Top-<code class="docutils literal notranslate"><span class="pre">k</span></code> teacher shards via <code class="docutils literal notranslate"><span class="pre">PrecomputedTopKDataset</span></code> and <code class="docutils literal notranslate"><span class="pre">PrecomputedTopKCollator</span></code>.</p></li>
+</ul>
+</section>
+<section id="quantization-aware-distillation">
+<h3>Quantization-Aware Distillation<a class="headerlink" href="#quantization-aware-distillation" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code> and <code class="docutils literal notranslate"><span class="pre">QADTrainer</span></code> compose fake quantization, optional PEFT LoRA (<code class="docutils literal notranslate"><span class="pre">QuantLoraLinear</span></code> + 3D MoE <code class="docutils literal notranslate"><span class="pre">QuantFusedMoEExperts</span></code>), and chunked distillation:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="n">QADTrainer</span><span class="p">,</span> <span class="n">QADTrainingArguments</span><span class="p">,</span> <span class="n">prepare_qad_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeQuantConfig</span>
+
+<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">FakeQuantConfig</span><span class="o">.</span><span class="n">mxfp4_fp8_hybrid</span><span class="p">()</span>
+
+<span class="n">student</span> <span class="o">=</span> <span class="n">prepare_qad_model</span><span class="p">(</span>
+    <span class="n">student</span><span class="p">,</span>
+    <span class="n">quant_cfg</span><span class="p">,</span>
+    <span class="n">lora_config</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"r"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
+        <span class="s2">"lora_alpha"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
+        <span class="s2">"target_modules"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"q_proj"</span><span class="p">,</span> <span class="s2">"k_proj"</span><span class="p">,</span> <span class="s2">"v_proj"</span><span class="p">,</span> <span class="s2">"o_proj"</span><span class="p">,</span> <span class="s2">"gate_proj"</span><span class="p">,</span> <span class="s2">"up_proj"</span><span class="p">,</span> <span class="s2">"down_proj"</span><span class="p">],</span>
+    <span class="p">},</span>
+    <span class="n">lora_merge_before_quant</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># Path B: y = Q_w(W_base + s * B @ A) @ Q_a(x)</span>
+<span class="p">)</span>
+
+<span class="n">trainer</span> <span class="o">=</span> <span class="n">QADTrainer</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">student</span><span class="p">,</span>
+    <span class="n">teacher_model</span><span class="o">=</span><span class="s2">"self"</span><span class="p">,</span>
+    <span class="n">args</span><span class="o">=</span><span class="n">QADTrainingArguments</span><span class="p">(</span>
+        <span class="n">output_dir</span><span class="o">=</span><span class="s2">"runs/qad_lora"</span><span class="p">,</span>
+        <span class="n">calib_batches</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
+        <span class="n">kd_loss_type</span><span class="o">=</span><span class="s2">"topk_kl"</span><span class="p">,</span>
+        <span class="n">kd_top_k</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span>
+        <span class="n">kd_loss_weight</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+        <span class="n">ce_loss_weight</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+        <span class="n">logits_chunk_size</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span>
+        <span class="n">bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">train_dataset</span><span class="o">=</span><span class="n">train_dataset</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">trainer</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+<section id="checkpoint-export-and-vllm-evaluation">
+<h3>Checkpoint Export and vLLM Evaluation<a class="headerlink" href="#checkpoint-export-and-vllm-evaluation" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">export_hf_checkpoint</span></code> streams safetensors shards in bounded host memory (~1 shard resident), folds optional 2D PEFT LoRA and 3D MoE expert LoRA deltas into base weights, packs <code class="docutils literal notranslate"><span class="pre">MXFP4</span></code> (<code class="docutils literal notranslate"><span class="pre">uint8</span></code> FP4 nibbles + <code class="docutils literal notranslate"><span class="pre">E8M0</span></code> scales), <code class="docutils literal notranslate"><span class="pre">MXFP8</span></code>, <code class="docutils literal notranslate"><span class="pre">NVFP4</span></code>, or <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code> tensors, writes a <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> <code class="docutils literal notranslate"><span class="pre">quantization_config</span></code> block to <code class="docutils literal notranslate"><span class="pre">config.json</span></code>, and copies non-text VLM vision weights when <code class="docutils literal notranslate"><span class="pre">keep_vision=True</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.export</span><span class="w"> </span><span class="kn">import</span> <span class="n">export_hf_checkpoint</span>
+
+<span class="n">export_hf_checkpoint</span><span class="p">(</span>
+    <span class="s2">"runs/qad_lora/checkpoint-1000"</span><span class="p">,</span>
+    <span class="s2">"runs/export-mxfp4-fp8"</span><span class="p">,</span>
+    <span class="n">export_format</span><span class="o">=</span><span class="s2">"compressed_tensors"</span><span class="p">,</span>
+    <span class="n">base_model_path</span><span class="o">=</span><span class="s2">"/path/to/Qwen3.8-27B"</span><span class="p">,</span>
+    <span class="n">keep_vision</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Evaluate the exported directory with vLLM and <code class="docutils literal notranslate"><span class="pre">lm_eval</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>lm_eval<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--model<span class="w"> </span>vllm<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--model_args<span class="w"> </span><span class="nv">pretrained</span><span class="o">=</span>runs/export-mxfp4-fp8,tensor_parallel_size<span class="o">=</span><span class="m">1</span>,dtype<span class="o">=</span>bfloat16,max_model_len<span class="o">=</span><span class="m">8192</span>,gpu_memory_utilization<span class="o">=</span><span class="m">0</span>.85<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tasks<span class="w"> </span>piqa,hellaswag,mmlu<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--batch_size<span class="w"> </span><span class="m">256</span>
+</pre></div>
+</div>
+</section>
+</section>
+<hr class="docutils" />
+<section id="architecture-and-optimization-algorithms">
+<h2>Architecture and Optimization Algorithms<a class="headerlink" href="#architecture-and-optimization-algorithms" title="Link to this heading"></a></h2>
+<section id="module-conversion-and-quantizer-mechanics">
+<h3>Module Conversion and Quantizer Mechanics<a class="headerlink" href="#module-conversion-and-quantizer-mechanics" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">prepare_qat(model,</span> <span class="pre">quant_config)</span></code> compiles a regex/module-type plan (<code class="docutils literal notranslate"><span class="pre">neural_compressor/torch/algorithms/fake_quant/conversion.py</span></code>) and replaces matched <code class="docutils literal notranslate"><span class="pre">nn.Linear</span></code> and fused 3D MoE expert modules in place while sharing existing parameter objects for FSDP2 <code class="docutils literal notranslate"><span class="pre">DTensor</span></code> sharding.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">QuantLinear</span></code> subclasses <code class="docutils literal notranslate"><span class="pre">nn.Linear</span></code> and attaches <code class="docutils literal notranslate"><span class="pre">weight_quantizer</span></code>, <code class="docutils literal notranslate"><span class="pre">input_quantizer</span></code>, and <code class="docutils literal notranslate"><span class="pre">output_quantizer</span></code> (<code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code>) slots configured by <code class="docutils literal notranslate"><span class="pre">ModuleQuantConfig</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code> executes dynamic block-scaled (<code class="docutils literal notranslate"><span class="pre">mxfp4</span></code>, <code class="docutils literal notranslate"><span class="pre">mxfp8</span></code>, <code class="docutils literal notranslate"><span class="pre">nvfp4</span></code>) or static/dynamic per-tensor (<code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code>) QDQ in forward and propagates STE gradients (plus analytic scale/clipping gradients when enabled) in backward.</p></li>
+</ul>
+</section>
+<section id="lora-quantization-order-path-b-vs-path-a">
+<h3>LoRA Quantization Order: Path B vs. Path A<a class="headerlink" href="#lora-quantization-order-path-b-vs-path-a" title="Link to this heading"></a></h3>
+<p>When <code class="docutils literal notranslate"><span class="pre">lora_config</span></code> is supplied, <code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code> converts PEFT linear layers to <code class="docutils literal notranslate"><span class="pre">QuantLoraLinear</span></code>, supporting two execution orders controlled by <code class="docutils literal notranslate"><span class="pre">lora_merge_before_quant</span></code>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Property</p></th>
+<th class="head"><p>Path B (<code class="docutils literal notranslate"><span class="pre">lora_merge_before_quant=True</span></code>, Default)</p></th>
+<th class="head"><p>Path A (<code class="docutils literal notranslate"><span class="pre">lora_merge_before_quant=False</span></code>)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Forward Equation</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">=</span> <span class="pre">Q_o(Q_w(W_base</span> <span class="pre">+</span> <span class="pre">(s</span> <span class="pre">*</span> <span class="pre">B)</span> <span class="pre">&#64;</span> <span class="pre">A)</span> <span class="pre">&#64;</span> <span class="pre">Q_a(x)</span> <span class="pre">+</span> <span class="pre">b)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">=</span> <span class="pre">Q_o(Q_w(W_base)</span> <span class="pre">&#64;</span> <span class="pre">Q_a(x)</span> <span class="pre">+</span> <span class="pre">b)</span> <span class="pre">+</span> <span class="pre">s</span> <span class="pre">*</span> <span class="pre">B(A(dropout(x)))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Q_w</span></code> Input Tensor</p></td>
+<td><p>Merged effective weight <code class="docutils literal notranslate"><span class="pre">W_base</span> <span class="pre">+</span> <span class="pre">(s</span> <span class="pre">*</span> <span class="pre">B)</span> <span class="pre">&#64;</span> <span class="pre">A</span></code></p></td>
+<td><p>Frozen <code class="docutils literal notranslate"><span class="pre">W_base</span></code> (low-rank branch remains BF16)</p></td>
+</tr>
+<tr class="row-even"><td><p>CUDA Execution Path</p></td>
+<td><p>2D tiled <code class="docutils literal notranslate"><span class="pre">FusedLoraQDQFunction</span></code> (<code class="docutils literal notranslate"><span class="pre">_fused_lora_mxfp4_qdq_kernel</span></code> / <code class="docutils literal notranslate"><span class="pre">_fused_lora_fp8_static_qdq_kernel</span></code>)</p></td>
+<td><p>Triton QDQ on <code class="docutils literal notranslate"><span class="pre">W_base</span></code> + separate low-rank GEMMs</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lora_dropout</span></code> Constraint</p></td>
+<td><p>Must be <code class="docutils literal notranslate"><span class="pre">0.0</span></code> (merge occurs in weight space)</p></td>
+<td><p>Supports <code class="docutils literal notranslate"><span class="pre">&gt;=</span> <span class="pre">0.0</span></code> and multi-adapter batches</p></td>
+</tr>
+<tr class="row-even"><td><p>Deployment Target</p></td>
+<td><p>Single merged quantized checkpoint (<code class="docutils literal notranslate"><span class="pre">export_hf_checkpoint</span></code>)</p></td>
+<td><p>Shared quantized base model + unquantized BF16 LoRA adapters (e.g., vLLM <code class="docutils literal notranslate"><span class="pre">--enable-lora</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p><strong>Export Consistency (Path B)</strong>: Folding <code class="docutils literal notranslate"><span class="pre">s</span> <span class="pre">*</span> <span class="pre">B</span> <span class="pre">&#64;</span> <span class="pre">A</span></code> into <code class="docutils literal notranslate"><span class="pre">W_base</span></code> only after training shifts 32-element <code class="docutils literal notranslate"><span class="pre">MXFP4</span></code> <code class="docutils literal notranslate"><span class="pre">E8M0</span></code> shared exponents. Path B quantizes <code class="docutils literal notranslate"><span class="pre">W_base</span> <span class="pre">+</span> <span class="pre">(s</span> <span class="pre">*</span> <span class="pre">B)</span> <span class="pre">&#64;</span> <span class="pre">A</span></code> during every forward pass so packed <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> weights match training QDQ with 0-ULP discrepancy.</p></li>
+<li><p><strong>2D Tiled LoRA+QDQ Kernel Fusion</strong>: When <code class="docutils literal notranslate"><span class="pre">fused_lora_qdq=True</span></code>, <code class="docutils literal notranslate"><span class="pre">format</span> <span class="pre">in</span> <span class="pre">(&quot;mxfp4&quot;,</span> <span class="pre">&quot;mxfp8&quot;,</span> <span class="pre">&quot;fp8_e4m3&quot;)</span></code>, and <code class="docutils literal notranslate"><span class="pre">lwc</span></code>, <code class="docutils literal notranslate"><span class="pre">learnable_amax</span></code>, and <code class="docutils literal notranslate"><span class="pre">hadamard_block_size</span></code> are disabled, <code class="docutils literal notranslate"><span class="pre">FusedLoraQDQFunction</span></code> accumulates <code class="docutils literal notranslate"><span class="pre">(s</span> <span class="pre">*</span> <span class="pre">B)</span> <span class="pre">&#64;</span> <span class="pre">A</span></code> per <code class="docutils literal notranslate"><span class="pre">[BLOCK_M,</span> <span class="pre">BLOCK_K]</span></code> tile in SRAM registers before QDQ. This avoids allocating a full <code class="docutils literal notranslate"><span class="pre">[out_features,</span> <span class="pre">in_features]</span></code> merged weight tensor and saves only <code class="docutils literal notranslate"><span class="pre">(lora_A,</span> <span class="pre">lora_B)</span></code> for backward. Other format/modifier combinations materialize <code class="docutils literal notranslate"><span class="pre">W_base</span> <span class="pre">+</span> <span class="pre">(s</span> <span class="pre">*</span> <span class="pre">B)</span> <span class="pre">&#64;</span> <span class="pre">A</span></code> explicitly and pass it through <code class="docutils literal notranslate"><span class="pre">TensorQuantizer</span></code>.</p></li>
+</ul>
+</section>
+<section id="scale-clipping-initialization-and-rotation-algorithms">
+<h3>Scale, Clipping, Initialization, and Rotation Algorithms<a class="headerlink" href="#scale-clipping-initialization-and-rotation-algorithms" title="Link to this heading"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Mechanism</p></th>
+<th class="head"><p>Configuration</p></th>
+<th class="head"><p>Numerical and Export Semantics</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>LoftQ SVD Initialization</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">use_loftq=True</span></code>, <code class="docutils literal notranslate"><span class="pre">loftq_mode=&quot;auto&quot;</span></code></p></td>
+<td><p>Initializes 2D linear and batched 3D MoE LoRA adapters from the rank-<code class="docutils literal notranslate"><span class="pre">r</span></code> SVD of <code class="docutils literal notranslate"><span class="pre">W_base</span> <span class="pre">-</span> <span class="pre">QDQ(W_base)</span></code>. When <code class="docutils literal notranslate"><span class="pre">self_teacher=True</span></code> or Path B is enabled, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;self_teacher_safe&quot;</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code> so <code class="docutils literal notranslate"><span class="pre">W_base</span></code> is not mutated in place (preserving unquantized base weights for <code class="docutils literal notranslate"><span class="pre">teacher_model=&quot;self&quot;</span></code>); <code class="docutils literal notranslate"><span class="pre">&quot;residual&quot;</span></code> overwrites <code class="docutils literal notranslate"><span class="pre">W_base</span></code> and applies only with an external teacher.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Learnable Weight Clipping (LWC)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lwc=True</span></code>, <code class="docutils literal notranslate"><span class="pre">lwc_init=4.0</span></code></p></td>
+<td><p>Registers a scalar FP32 parameter <code class="docutils literal notranslate"><span class="pre">lwc_alpha</span></code> (<code class="docutils literal notranslate"><span class="pre">shape=[1]</span></code>) per dynamic weight quantizer. Clips each block (or tensor) to <code class="docutils literal notranslate"><span class="pre">[-sigmoid(lwc_alpha)</span> <span class="pre">*</span> <span class="pre">amax,</span> <span class="pre">+sigmoid(lwc_alpha)</span> <span class="pre">*</span> <span class="pre">amax]</span></code> before scale computation; persisted in <code class="docutils literal notranslate"><span class="pre">quantizer_state.json</span></code> and applied via <code class="docutils literal notranslate"><span class="pre">preprocess_weight_for_export</span></code> prior to <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> bit-packing.</p></td>
+</tr>
+<tr class="row-even"><td><p>Learnable Static <code class="docutils literal notranslate"><span class="pre">amax</span></code> (LSQ+)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">learnable_amax=True</span></code></p></td>
+<td><p>Promotes calibrated static per-tensor <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> (<code class="docutils literal notranslate"><span class="pre">dynamic=False</span></code>) <code class="docutils literal notranslate"><span class="pre">amax</span></code> buffers to trainable FP32 <code class="docutils literal notranslate"><span class="pre">nn.Parameter([1])</span></code> tensors updated via analytic STE scale gradients (<code class="docutils literal notranslate"><span class="pre">ste_learnable_amax_fake_quant</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p>Block Hadamard Rotation (RHT)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hadamard_block_size=32</span></code></p></td>
+<td><p>Applies matched power-of-two randomized Hadamard transforms <code class="docutils literal notranslate"><span class="pre">x'</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">R</span></code>, <code class="docutils literal notranslate"><span class="pre">W'</span> <span class="pre">=</span> <span class="pre">W</span> <span class="pre">R</span></code> (<code class="docutils literal notranslate"><span class="pre">(x</span> <span class="pre">R)(W</span> <span class="pre">R)^T</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">W^T</span></code>) prior to block quantization to disperse channel outliers. Because <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> does not encode runtime activation Hadamard ops, <code class="docutils literal notranslate"><span class="pre">hadamard_block_size</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> supports <code class="docutils literal notranslate"><span class="pre">export_format=&quot;bf16&quot;</span></code> (QDQ evaluation) only and raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> on <code class="docutils literal notranslate"><span class="pre">export_format=&quot;compressed_tensors&quot;</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="n">prepare_qad_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeQuantConfig</span>
+
+<span class="c1"># Compatible with export_format="compressed_tensors" (set hadamard_block_size=32 only for bf16 QDQ workflows)</span>
+<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">FakeQuantConfig</span><span class="o">.</span><span class="n">mxfp4_fp8_hybrid</span><span class="p">(</span>
+    <span class="n">lwc</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">learnable_amax</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">student</span> <span class="o">=</span> <span class="n">prepare_qad_model</span><span class="p">(</span>
+    <span class="n">student</span><span class="p">,</span>
+    <span class="n">quant_cfg</span><span class="p">,</span>
+    <span class="n">lora_config</span><span class="o">=</span><span class="p">{</span><span class="s2">"r"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span> <span class="s2">"lora_alpha"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span> <span class="s2">"target_modules"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"q_proj"</span><span class="p">,</span> <span class="s2">"k_proj"</span><span class="p">,</span> <span class="s2">"v_proj"</span><span class="p">,</span> <span class="s2">"o_proj"</span><span class="p">]},</span>
+    <span class="n">use_loftq</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="d-fused-mixture-of-experts-quantfusedmoeexperts">
+<h3>3D Fused Mixture-of-Experts (<code class="docutils literal notranslate"><span class="pre">QuantFusedMoEExperts</span></code>)<a class="headerlink" href="#d-fused-mixture-of-experts-quantfusedmoeexperts" title="Link to this heading"></a></h3>
+<p>MoE models in <code class="docutils literal notranslate"><span class="pre">transformers</span> <span class="pre">&gt;=</span> <span class="pre">5.0</span></code> (including <code class="docutils literal notranslate"><span class="pre">Qwen3-30B-A3B</span></code> and <code class="docutils literal notranslate"><span class="pre">Qwen3.5/3.6-35B-A3B</span></code> with up to 256 routed experts) represent expert weights as fused 3D <code class="docutils literal notranslate"><span class="pre">nn.Parameter</span></code> tensors (<code class="docutils literal notranslate"><span class="pre">gate_up_proj</span> <span class="pre">[E,</span> <span class="pre">2*I,</span> <span class="pre">H]</span></code>, <code class="docutils literal notranslate"><span class="pre">down_proj</span> <span class="pre">[E,</span> <span class="pre">H,</span> <span class="pre">I]</span></code>, or transposed layouts) rather than <code class="docutils literal notranslate"><span class="pre">nn.ModuleList</span></code> linear layers.</p>
+<ul class="simple">
+<li><p><strong>Grouped GEMM Dispatch</strong>: <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> swaps fused expert modules with <code class="docutils literal notranslate"><span class="pre">QuantFusedMoEExperts</span></code>, fake-quantizing active experts and executing token-grouped GEMMs via <code class="docutils literal notranslate"><span class="pre">F.grouped_mm</span></code> without per-expert Python loops or host-device synchronization.</p></li>
+<li><p><strong>3D Expert LoRA (<code class="docutils literal notranslate"><span class="pre">lora_moe_experts=True</span></code>)</strong>: <code class="docutils literal notranslate"><span class="pre">prepare_qad_model</span></code> attaches grouped 3D adapters (<code class="docutils literal notranslate"><span class="pre">lora_gate_up_A/B</span></code>, <code class="docutils literal notranslate"><span class="pre">lora_down_A/B</span></code>) supporting Path B and Path A, batched 3D LoftQ initialization, FSDP2 state gathering (<code class="docutils literal notranslate"><span class="pre">moe_expert_lora.safetensors</span></code>), and streaming per-expert unpacking into <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> keys (<code class="docutils literal notranslate"><span class="pre">experts.{e}.{gate,up,down}_proj</span></code>) during <code class="docutils literal notranslate"><span class="pre">export_hf_checkpoint</span></code>.</p></li>
+</ul>
+</section>
+</section>
+<hr class="docutils" />
+<section id="native-mtp-multimodal-vlm-and-diffusion-dit-qad">
+<h2>Native MTP, Multimodal VLM, and Diffusion DiT QAD<a class="headerlink" href="#native-mtp-multimodal-vlm-and-diffusion-dit-qad" title="Link to this heading"></a></h2>
+<section id="native-multi-token-prediction-mtp-qad">
+<h3>Native Multi-Token Prediction (<code class="docutils literal notranslate"><span class="pre">mtp.*</span></code>) QAD<a class="headerlink" href="#native-multi-token-prediction-mtp-qad" title="Link to this heading"></a></h3>
+<p>Speculative decoding runtimes (such as vLLM EAGLE / Native MTP) execute native <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> draft heads (<code class="docutils literal notranslate"><span class="pre">Qwen3.5</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.6</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.8</span></code> Dense and MoE). Quantizing the language trunk shifts hidden-state distributions entering <code class="docutils literal notranslate"><span class="pre">mtp.fc</span></code>, reducing draft token acceptance rates unless <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> adapts to quantized trunk representations.</p>
+<p><code class="docutils literal notranslate"><span class="pre">MTPQADConfig</span></code> (<code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.qad</span></code>) provides two training modes:</p>
+<ol class="arabic simple">
+<li><p><strong>Online Co-Distillation (<code class="docutils literal notranslate"><span class="pre">mode=&quot;online&quot;</span></code>)</strong>: Jointly optimizes the quantized LLM trunk and <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> head (<code class="docutils literal notranslate"><span class="pre">mtp.layers.*</span></code> quantized; <code class="docutils literal notranslate"><span class="pre">mtp.fc</span></code> kept in BF16) using hidden states captured from the primary forward pass.</p></li>
+<li><p><strong>Offline Multi-Step TTT Boost (<code class="docutils literal notranslate"><span class="pre">mode=&quot;offline_boost&quot;</span></code>)</strong>: Freezes the quantized LLM trunk and trains <code class="docutils literal notranslate"><span class="pre">mtp.*</span></code> over <code class="docutils literal notranslate"><span class="pre">mtp_ttt_steps</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code> autoregressive draft steps with Leviathan-Kalman acceptance loss (<code class="docutils literal notranslate"><span class="pre">mtp_loss_type=&quot;lk_lambda&quot;</span></code>), directly minimizing <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">sum_v</span> <span class="pre">min(p_teacher(v),</span> <span class="pre">p_student(v))</span></code> blended with Top-<code class="docutils literal notranslate"><span class="pre">k</span></code> KL (<code class="docutils literal notranslate"><span class="pre">mtp_lk_lambda</span></code>).</p></li>
+</ol>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="n">MTPQADConfig</span><span class="p">,</span> <span class="n">QADTrainer</span><span class="p">,</span> <span class="n">QADTrainingArguments</span><span class="p">,</span> <span class="n">prepare_qad_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeQuantConfig</span>
+
+<span class="n">mtp_cfg</span> <span class="o">=</span> <span class="n">MTPQADConfig</span><span class="p">(</span>
+    <span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">mode</span><span class="o">=</span><span class="s2">"offline_boost"</span><span class="p">,</span>  <span class="c1"># or "online" for joint trunk + MTP co-distillation</span>
+    <span class="n">mtp_loss_type</span><span class="o">=</span><span class="s2">"lk_lambda"</span><span class="p">,</span>
+    <span class="n">mtp_lk_lambda</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+    <span class="n">mtp_ttt_steps</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+    <span class="n">mtp_decay_factor</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span>
+    <span class="n">quantize_mtp_layers</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">FakeQuantConfig</span><span class="o">.</span><span class="n">mxfp4_fp8_hybrid</span><span class="p">(</span><span class="n">quantize_mtp</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">student</span> <span class="o">=</span> <span class="n">prepare_qad_model</span><span class="p">(</span>
+    <span class="n">student</span><span class="p">,</span>
+    <span class="n">quant_cfg</span><span class="p">,</span>
+    <span class="n">mtp_config</span><span class="o">=</span><span class="n">mtp_cfg</span><span class="p">,</span>
+    <span class="n">checkpoint_path</span><span class="o">=</span><span class="s2">"/path/to/Qwen3.8-27B"</span><span class="p">,</span>  <span class="c1"># Streams mtp.* weights from local directory or HF Hub repo ID</span>
+<span class="p">)</span>
+
+<span class="n">trainer</span> <span class="o">=</span> <span class="n">QADTrainer</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">student</span><span class="p">,</span>
+    <span class="n">teacher_model</span><span class="o">=</span><span class="n">teacher</span><span class="p">,</span>
+    <span class="n">mtp_config</span><span class="o">=</span><span class="n">mtp_cfg</span><span class="p">,</span>
+    <span class="n">args</span><span class="o">=</span><span class="n">QADTrainingArguments</span><span class="p">(</span><span class="n">output_dir</span><span class="o">=</span><span class="s2">"runs/mtp_boost"</span><span class="p">,</span> <span class="n">bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">train_dataset</span><span class="o">=</span><span class="n">train_dataset</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">trainer</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+<section id="multimodal-vlm-qad-vlmqadtrainer">
+<h3>Multimodal VLM QAD (<code class="docutils literal notranslate"><span class="pre">VLMQADTrainer</span></code>)<a class="headerlink" href="#multimodal-vlm-qad-vlmqadtrainer" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">VLMQADConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">prepare_vlm_qad_model</span></code>, <code class="docutils literal notranslate"><span class="pre">VLMQADCollator</span></code>, and <code class="docutils literal notranslate"><span class="pre">VLMQADTrainer</span></code> support Dense and 3D MoE VLMs, masking visual placeholder token positions out of text logit KL:</p>
+<ul class="simple">
+<li><p><strong>Mode A (<code class="docutils literal notranslate"><span class="pre">mode=&quot;frozen_vit&quot;</span></code>)</strong>: Freezes <code class="docutils literal notranslate"><span class="pre">visual.*</span></code> and <code class="docutils literal notranslate"><span class="pre">visual.merger</span></code> in BF16 while applying <code class="docutils literal notranslate"><span class="pre">MXFP4</span> <span class="pre">+</span> <span class="pre">FP8</span></code> QAD to the language model.</p></li>
+<li><p><strong>Mode B (<code class="docutils literal notranslate"><span class="pre">mode=&quot;joint_vit_llm&quot;</span></code>)</strong>: Quantizes <code class="docutils literal notranslate"><span class="pre">visual.blocks.*</span></code> to static <code class="docutils literal notranslate"><span class="pre">fp8_e4m3</span></code> (retaining <code class="docutils literal notranslate"><span class="pre">patch_embed</span></code>, <code class="docutils literal notranslate"><span class="pre">pos_embed</span></code>, and <code class="docutils literal notranslate"><span class="pre">visual.merger</span></code> in BF16) and adds a LayerNorm-normalized cosine + MSE alignment loss (<code class="docutils literal notranslate"><span class="pre">vision_align_loss_type=&quot;cosine_mse&quot;</span></code>) on post-merger visual tokens.</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">QADTrainingArguments</span><span class="p">,</span>
+    <span class="n">VLMQADCollator</span><span class="p">,</span>
+    <span class="n">VLMQADConfig</span><span class="p">,</span>
+    <span class="n">VLMQADTrainer</span><span class="p">,</span>
+    <span class="n">prepare_vlm_qad_model</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">vlm_cfg</span> <span class="o">=</span> <span class="n">VLMQADConfig</span><span class="p">(</span>
+    <span class="n">mode</span><span class="o">=</span><span class="s2">"joint_vit_llm"</span><span class="p">,</span>
+    <span class="n">keep_merger_bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">train_merger</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">vision_align_weight</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+    <span class="n">vision_align_loss_type</span><span class="o">=</span><span class="s2">"cosine_mse"</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">student</span> <span class="o">=</span> <span class="n">prepare_vlm_qad_model</span><span class="p">(</span>
+    <span class="n">student</span><span class="p">,</span>
+    <span class="n">vlm_config</span><span class="o">=</span><span class="n">vlm_cfg</span><span class="p">,</span>
+    <span class="n">lora_config</span><span class="o">=</span><span class="p">{</span><span class="s2">"r"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"lora_alpha"</span><span class="p">:</span> <span class="mi">32</span><span class="p">},</span>
+    <span class="n">lwc</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">learnable_amax</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">trainer</span> <span class="o">=</span> <span class="n">VLMQADTrainer</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">student</span><span class="p">,</span>
+    <span class="n">vlm_config</span><span class="o">=</span><span class="n">vlm_cfg</span><span class="p">,</span>
+    <span class="n">teacher_model</span><span class="o">=</span><span class="s2">"self"</span><span class="p">,</span>
+    <span class="n">args</span><span class="o">=</span><span class="n">QADTrainingArguments</span><span class="p">(</span><span class="n">output_dir</span><span class="o">=</span><span class="s2">"runs/vlm_mode_b"</span><span class="p">,</span> <span class="n">calib_batches</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">train_dataset</span><span class="o">=</span><span class="n">vlm_dataset</span><span class="p">,</span>
+    <span class="n">data_collator</span><span class="o">=</span><span class="n">VLMQADCollator</span><span class="p">(</span><span class="n">processor</span><span class="o">=</span><span class="n">processor</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="n">trainer</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>See <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/vlm/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/vlm/qad</span></code></a> for the 4-GPU FSDP2 entrypoint.</p>
+</section>
+<section id="diffusion-transformer-qad-diffusionqadtrainer">
+<h3>Diffusion Transformer QAD (<code class="docutils literal notranslate"><span class="pre">DiffusionQADTrainer</span></code>)<a class="headerlink" href="#diffusion-transformer-qad-diffusionqadtrainer" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">DiffusionQADConfig</span></code>, <code class="docutils literal notranslate"><span class="pre">prepare_diffusion_qad_model</span></code>, and <code class="docutils literal notranslate"><span class="pre">DiffusionQADTrainer</span></code> support video and image Diffusion / Flow-Matching Transformers (such as <code class="docutils literal notranslate"><span class="pre">Wan2.1</span></code> / <code class="docutils literal notranslate"><span class="pre">Wan2.2-TI2V-5B-Diffusers</span></code>, Flux, and SD3), distilling continuous velocity or noise predictions (<code class="docutils literal notranslate"><span class="pre">mse</span></code>, <code class="docutils literal notranslate"><span class="pre">huber</span></code>, or <code class="docutils literal notranslate"><span class="pre">cosine_mse</span></code>) and optional intermediate block activations under <code class="docutils literal notranslate"><span class="pre">logit_normal</span></code> (with <code class="docutils literal notranslate"><span class="pre">flow_shift</span></code>) or <code class="docutils literal notranslate"><span class="pre">uniform</span></code> timestep sampling:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.qad</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DiffusionQADTrainer</span><span class="p">,</span>
+    <span class="n">DiffusionQADTrainingArguments</span><span class="p">,</span>
+    <span class="n">prepare_diffusion_qad_model</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeQuantConfig</span>
+
+<span class="n">quant_cfg</span> <span class="o">=</span> <span class="n">FakeQuantConfig</span><span class="o">.</span><span class="n">diffusion_mxfp4_fp8_hybrid</span><span class="p">()</span>
+<span class="n">dit_student</span> <span class="o">=</span> <span class="n">prepare_diffusion_qad_model</span><span class="p">(</span>
+    <span class="n">dit_student</span><span class="p">,</span>
+    <span class="n">quant_cfg</span><span class="p">,</span>
+    <span class="n">lora_config</span><span class="o">=</span><span class="p">{</span><span class="s2">"r"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span> <span class="s2">"lora_alpha"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span> <span class="s2">"target_modules"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"to_q"</span><span class="p">,</span> <span class="s2">"to_k"</span><span class="p">,</span> <span class="s2">"to_v"</span><span class="p">,</span> <span class="s2">"to_out.0"</span><span class="p">]},</span>
+    <span class="n">lora_merge_before_quant</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">trainer</span> <span class="o">=</span> <span class="n">DiffusionQADTrainer</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">dit_student</span><span class="p">,</span>
+    <span class="n">teacher_model</span><span class="o">=</span><span class="s2">"self"</span><span class="p">,</span>
+    <span class="n">args</span><span class="o">=</span><span class="n">DiffusionQADTrainingArguments</span><span class="p">(</span>
+        <span class="n">output_dir</span><span class="o">=</span><span class="s2">"runs/wan22_qad"</span><span class="p">,</span>
+        <span class="n">calib_batches</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
+        <span class="n">prediction_type</span><span class="o">=</span><span class="s2">"flow_matching"</span><span class="p">,</span>
+        <span class="n">diffusion_loss_type</span><span class="o">=</span><span class="s2">"mse"</span><span class="p">,</span>
+        <span class="n">flow_shift</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span>
+        <span class="n">bf16</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">train_dataset</span><span class="o">=</span><span class="n">latent_dataset</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">trainer</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>See <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/diffusion/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/diffusion/qad</span></code></a> for the <code class="docutils literal notranslate"><span class="pre">Wan2.2-TI2V-5B</span></code> configuration and training script.</p>
+</section>
+</section>
+<hr class="docutils" />
+<section id="distributed-fsdp2-configurations-and-benchmarks">
+<h2>Distributed FSDP2 Configurations and Benchmarks<a class="headerlink" href="#distributed-fsdp2-configurations-and-benchmarks" title="Link to this heading"></a></h2>
+<p>YAML configurations, Megatron <code class="docutils literal notranslate"><span class="pre">.bin/.idx</span></code> tokenization (<code class="docutils literal notranslate"><span class="pre">prepare_data.py</span></code>), single-rank static FP8 calibration (<code class="docutils literal notranslate"><span class="pre">calibrate_amax.py</span></code>), and <code class="docutils literal notranslate"><span class="pre">accelerate</span></code> / <code class="docutils literal notranslate"><span class="pre">torchrun</span></code> launch scripts for Dense (<code class="docutils literal notranslate"><span class="pre">Qwen3.8-27B</span></code>) and 3D MoE (<code class="docutils literal notranslate"><span class="pre">Qwen3-30B-A3B</span></code>, <code class="docutils literal notranslate"><span class="pre">Qwen3.5/3.6-35B-A3B</span></code>) models are located in <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/qwen/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/qwen/qad</span></code></a>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Training Configuration (<code class="docutils literal notranslate"><span class="pre">Qwen3.8-27B</span></code>, <code class="docutils literal notranslate"><span class="pre">seq=8192,</span> <span class="pre">gbs=16</span></code>)</p></th>
+<th class="head"><p>Hardware</p></th>
+<th class="head"><p>Sharding and Teacher Placement</p></th>
+<th class="head text-right"><p>PyTorch Peak VRAM / Rank</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Mode A: Path-B LoRA QAD (<code class="docutils literal notranslate"><span class="pre">r=32</span></code>, <code class="docutils literal notranslate"><span class="pre">0.59%</span></code> trainable params)</p></td>
+<td><p>4 × 96 GiB / H200</p></td>
+<td><p>FSDP2 + <code class="docutils literal notranslate"><span class="pre">self</span></code> teacher (<code class="docutils literal notranslate"><span class="pre">0</span> <span class="pre">B</span></code> extra teacher VRAM)</p></td>
+<td class="text-right"><p>26.95 GiB</p></td>
+</tr>
+<tr class="row-odd"><td><p>Mode B: Full-Parameter QAD (<code class="docutils literal notranslate"><span class="pre">100%</span></code> text tower)</p></td>
+<td><p>4 × 96 GiB / H200</p></td>
+<td><p>FSDP2 <code class="docutils literal notranslate"><span class="pre">cpu_offload:</span> <span class="pre">true</span></code> + <code class="docutils literal notranslate"><span class="pre">shard</span></code> teacher</p></td>
+<td class="text-right"><p>80.86 GiB</p></td>
+</tr>
+<tr class="row-even"><td><p>Mode C: Full-Parameter QAD (<code class="docutils literal notranslate"><span class="pre">100%</span></code> text tower)</p></td>
+<td><p>8 × H200 (140 GiB)</p></td>
+<td><p>FSDP2 on-GPU + <code class="docutils literal notranslate"><span class="pre">shard</span></code> teacher</p></td>
+<td class="text-right"><p>~64 GiB</p></td>
+</tr>
+</tbody>
+</table>
+<section id="hardware-mxfp4-fp8-benchmark-qwen3-8-27b-nvidia-blackwell-sm120-vllm">
+<h3>Hardware <code class="docutils literal notranslate"><span class="pre">MXFP4</span> <span class="pre">+</span> <span class="pre">FP8</span></code> Benchmark (<code class="docutils literal notranslate"><span class="pre">Qwen3.8-27B</span></code>, NVIDIA Blackwell <code class="docutils literal notranslate"><span class="pre">SM120</span></code>, vLLM)<a class="headerlink" href="#hardware-mxfp4-fp8-benchmark-qwen3-8-27b-nvidia-blackwell-sm120-vllm" title="Link to this heading"></a></h3>
+<p>All quantized checkpoints below are packed to <code class="docutils literal notranslate"><span class="pre">compressed-tensors</span></code> (<code class="docutils literal notranslate"><span class="pre">MXFP4</span></code> dynamic W4A4 on 192 MLP projections + static <code class="docutils literal notranslate"><span class="pre">FP8_E4M3</span></code> W8A8 on 208 Attention/<code class="docutils literal notranslate"><span class="pre">GatedDeltaNet</span></code> projections) and evaluated with vLLM hardware FP4/FP8 Tensor Core kernels (<code class="docutils literal notranslate"><span class="pre">FlashInferMxFp4LinearKernel</span></code> + <code class="docutils literal notranslate"><span class="pre">FlashInferFP8ScaledMMLinearKernel</span></code>):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Checkpoint / Method</p></th>
+<th class="head text-right"><p>Eval <code class="docutils literal notranslate"><span class="pre">TP</span></code></p></th>
+<th class="head text-right"><p>PIQA (0-shot)</p></th>
+<th class="head text-right"><p>HellaSwag (<code class="docutils literal notranslate"><span class="pre">acc_norm</span></code>)</p></th>
+<th class="head text-right"><p>MMLU (5-shot)</p></th>
+<th class="head text-right"><p>GSM8K (5-shot, <code class="docutils literal notranslate"><span class="pre">flex</span></code>)</p></th>
+<th class="head text-right"><p>4-Task Mean</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Qwen3.8-27B BF16 Baseline</p></td>
+<td class="text-right"><p><code class="docutils literal notranslate"><span class="pre">TP=4</span></code></p></td>
+<td class="text-right"><p>81.66%</p></td>
+<td class="text-right"><p>82.80%</p></td>
+<td class="text-right"><p>83.42%</p></td>
+<td class="text-right"><p>97.73%</p></td>
+<td class="text-right"><p>86.40%</p></td>
+</tr>
+<tr class="row-odd"><td><p>MXFP4 PTQ (AutoRound)</p></td>
+<td class="text-right"><p><code class="docutils literal notranslate"><span class="pre">TP=4</span></code></p></td>
+<td class="text-right"><p>80.58%</p></td>
+<td class="text-right"><p>81.40%</p></td>
+<td class="text-right"><p>75.02%</p></td>
+<td class="text-right"><p>97.12%</p></td>
+<td class="text-right"><p>83.53%</p></td>
+</tr>
+<tr class="row-even"><td><p>INC FSDP2 LoRA Path-B QAD (<code class="docutils literal notranslate"><span class="pre">step-1000</span></code>, <code class="docutils literal notranslate"><span class="pre">self</span></code> teacher)</p></td>
+<td class="text-right"><p><code class="docutils literal notranslate"><span class="pre">TP=4</span></code></p></td>
+<td class="text-right"><p>81.01%</p></td>
+<td class="text-right"><p>81.91%</p></td>
+<td class="text-right"><p>80.39%</p></td>
+<td class="text-right"><p>96.13%</p></td>
+<td class="text-right"><p>84.86%</p></td>
+</tr>
+<tr class="row-odd"><td><p>INC FSDP2 Full-Parameter QAD (<code class="docutils literal notranslate"><span class="pre">step-1500</span></code>, CPU-offload)</p></td>
+<td class="text-right"><p><code class="docutils literal notranslate"><span class="pre">TP=1</span></code></p></td>
+<td class="text-right"><p>81.34%</p></td>
+<td class="text-right"><p>82.33%</p></td>
+<td class="text-right"><p>82.92%</p></td>
+<td class="text-right"><p>96.36%</p></td>
+<td class="text-right"><p>85.74%</p></td>
+</tr>
+<tr class="row-even"><td><p>INC FSDP2 Full-Parameter QAD (<code class="docutils literal notranslate"><span class="pre">step-2500</span></code>, CPU-offload)</p></td>
+<td class="text-right"><p><code class="docutils literal notranslate"><span class="pre">TP=1</span></code></p></td>
+<td class="text-right"><p>81.72%</p></td>
+<td class="text-right"><p>82.01%</p></td>
+<td class="text-right"><p>82.45%</p></td>
+<td class="text-right"><p>96.89%</p></td>
+<td class="text-right"><p>85.77%</p></td>
+</tr>
+</tbody>
+</table>
+<p>On 5-shot MMLU, Path-B LoRA QAD (<code class="docutils literal notranslate"><span class="pre">step-1000</span></code>) improves over AutoRound PTQ by <code class="docutils literal notranslate"><span class="pre">+5.37</span></code> points (<code class="docutils literal notranslate"><span class="pre">80.39%</span></code> vs. <code class="docutils literal notranslate"><span class="pre">75.02%</span></code>); Full-Parameter QAD (<code class="docutils literal notranslate"><span class="pre">step-1500</span></code>) improves over AutoRound PTQ by <code class="docutils literal notranslate"><span class="pre">+7.90</span></code> points (<code class="docutils literal notranslate"><span class="pre">82.92%</span></code> vs. <code class="docutils literal notranslate"><span class="pre">75.02%</span></code>), within <code class="docutils literal notranslate"><span class="pre">-0.50</span></code> points of BF16 (<code class="docutils literal notranslate"><span class="pre">83.42%</span></code>).</p>
+</section>
+</section>
+<hr class="docutils" />
+<section id="operational-guidelines-and-legacy-api-migration">
+<h2>Operational Guidelines and Legacy API Migration<a class="headerlink" href="#operational-guidelines-and-legacy-api-migration" title="Link to this heading"></a></h2>
+<section id="training-and-evaluation-guidelines">
+<h3>Training and Evaluation Guidelines<a class="headerlink" href="#training-and-evaluation-guidelines" title="Link to this heading"></a></h3>
+<ol class="arabic simple">
+<li><p><strong>Optimizer and Distillation Hyperparameters</strong>:</p>
+<ul class="simple">
+<li><p>Path-B LoRA QAD (<code class="docutils literal notranslate"><span class="pre">r=32</span></code> or <code class="docutils literal notranslate"><span class="pre">r=64</span></code>): cosine schedule with peak LR <code class="docutils literal notranslate"><span class="pre">1e-4</span></code>–<code class="docutils literal notranslate"><span class="pre">2e-4</span></code>, <code class="docutils literal notranslate"><span class="pre">warmup_steps=50</span></code>, <code class="docutils literal notranslate"><span class="pre">weight_decay=0.1</span></code>.</p></li>
+<li><p>Full-Parameter QAD: peak LR <code class="docutils literal notranslate"><span class="pre">2e-6</span></code>–<code class="docutils literal notranslate"><span class="pre">1e-5</span></code> to bound weight updates under 4-bit STE gradient noise.</p></li>
+<li><p>Distillation objective: forward Top-<code class="docutils literal notranslate"><span class="pre">k</span></code> KL (<code class="docutils literal notranslate"><span class="pre">kd_loss_type=&quot;topk_kl&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">kd_top_k=4096</span></code>, <code class="docutils literal notranslate"><span class="pre">ce_loss_weight=0.0</span></code>) avoids tail-logit noise and ground-truth distribution mismatch on instruction/chat mixtures.</p></li>
+</ul>
+</li>
+<li><p><strong>FSDP2 CPU-Offload Checkpointing and OpenMP Threading</strong>:</p>
+<ul class="simple">
+<li><p>Under 4-GPU FSDP2 <code class="docutils literal notranslate"><span class="pre">cpu_offload:</span> <span class="pre">true</span></code>, set <code class="docutils literal notranslate"><span class="pre">save_only_model:</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">fsdp_config.state_dict_type:</span> <span class="pre">FULL_STATE_DICT</span></code> to write a consolidated BF16 <code class="docutils literal notranslate"><span class="pre">model.safetensors</span></code> (~51 GiB for 27B) rather than ~400 GiB of sharded FP32 optimizer states.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">torchrun</span></code> defaults <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS=1</span></code>; set <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> to <code class="docutils literal notranslate"><span class="pre">physical_cores_per_socket</span> <span class="pre">//</span> <span class="pre">nproc_per_node</span></code> (e.g., <code class="docutils literal notranslate"><span class="pre">12</span></code>) so host-side <code class="docutils literal notranslate"><span class="pre">clip_grad_norm_</span></code> and CPU <code class="docutils literal notranslate"><span class="pre">AdamW.step()</span></code> parallelize across CPU cores.</p></li>
+</ul>
+</li>
+<li><p><strong>Hybrid Linear-Attention Kernels (<code class="docutils literal notranslate"><span class="pre">Qwen3.5</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.8</span></code>)</strong>:</p>
+<ul class="simple">
+<li><p>Install <code class="docutils literal notranslate"><span class="pre">flash-linear-attention</span></code> and <code class="docutils literal notranslate"><span class="pre">causal-conv1d</span></code> so <code class="docutils literal notranslate"><span class="pre">GatedDeltaNet</span></code> layers dispatch fused Triton recurrence and depthwise convolution kernels instead of PyTorch fallback loops (~2x step throughput).</p></li>
+</ul>
+</li>
+<li><p><strong>Hardware W4A4 vs. W4A16 Inference Parity</strong>:</p>
+<ul class="simple">
+<li><p>Evaluate <code class="docutils literal notranslate"><span class="pre">MXFP4</span> <span class="pre">+</span> <span class="pre">FP8</span></code> checkpoints on architectures with native FP4 Tensor Cores (e.g., NVIDIA Blackwell <code class="docutils literal notranslate"><span class="pre">SM100</span></code> / <code class="docutils literal notranslate"><span class="pre">SM120</span></code> in vLLM) to exercise true W4A4 dynamic activation + weight quantization. On Hopper (<code class="docutils literal notranslate"><span class="pre">SM90</span></code>), vLLM dispatches Marlin W4A16 weight-only dequantization, leaving activations in BF16. Keep <code class="docutils literal notranslate"><span class="pre">tensor_parallel_size</span></code> fixed across compared runs, as TP column/row partitioning changes block-32 activation reduction boundaries.</p></li>
+</ul>
+</li>
+</ol>
+</section>
+<section id="legacy-mapping-api-migration">
+<h3>Legacy <code class="docutils literal notranslate"><span class="pre">mapping</span></code> API Migration<a class="headerlink" href="#legacy-mapping-api-migration" title="Link to this heading"></a></h3>
+<p>Earlier INC versions configured QAT via <code class="docutils literal notranslate"><span class="pre">prepare_qat(model,</span> <span class="pre">{torch.nn.Linear:</span> <span class="pre">&quot;MXFP4&quot;})</span></code> (as in <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/others/qat"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/others/qat</span></code></a>) and <code class="docutils literal notranslate"><span class="pre">neural_compressor.torch.algorithms.qat</span></code> (now removed). Passing a <code class="docutils literal notranslate"><span class="pre">mapping</span></code> dict to <code class="docutils literal notranslate"><span class="pre">prepare_qat</span></code> emits a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code> and translates to <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code>; pass <code class="docutils literal notranslate"><span class="pre">FakeQuantConfig</span></code> directly in new code:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">neural_compressor.torch.quantization</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeQuantConfig</span><span class="p">,</span> <span class="n">prepare_qat</span>
+
+<span class="c1"># Replaces deprecated: prepare_qat(model, {torch.nn.Linear: "MXFP4"})</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">prepare_qat</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">FakeQuantConfig</span><span class="o">.</span><span class="n">mxfp4</span><span class="p">())</span>
+</pre></div>
+</div>
+</section>
+</section>
+<hr class="docutils" />
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Intel Neural Compressor: <a class="reference external" href="https://github.com/intel/neural-compressor">intel/neural-compressor</a></p></li>
+<li><p>Dense/MoE LLM and Native MTP QAD (<code class="docutils literal notranslate"><span class="pre">Qwen3</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.5</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.6</span></code> / <code class="docutils literal notranslate"><span class="pre">Qwen3.8</span></code>): <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/qwen/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/qwen/qad</span></code></a></p></li>
+<li><p>Multimodal VLM QAD (<code class="docutils literal notranslate"><span class="pre">frozen_vit</span></code> and <code class="docutils literal notranslate"><span class="pre">joint_vit_llm</span></code>): <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/vlm/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/vlm/qad</span></code></a></p></li>
+<li><p>Diffusion Transformer QAD (<code class="docutils literal notranslate"><span class="pre">Wan2.2-TI2V-5B</span></code>): <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/diffusion/qad"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/diffusion/qad</span></code></a></p></li>
+<li><p>Legacy Llama QAT Example: <a class="reference external" href="https://github.com/intel/neural-compressor/tree/main/examples/pytorch/llm/others/qat"><code class="docutils literal notranslate"><span class="pre">examples/pytorch/llm/others/qat</span></code></a></p></li>
+<li><p>AutoRound: <a class="reference external" href="https://github.com/intel/auto-round">intel/auto-round</a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="PT_NVFP4Quant.html" class="btn btn-neutral float-left" title="NVFP4 Quantization" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="client_quant.html" class="btn btn-neutral float-right" title="Quantization on Client" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2022-2026, Intel® Neural Compressor, Intel.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   <jinja2.runtime.BlockReference object at 0x7f3f3aceba10> 
+  <p></p><div><a href='https://www.intel.com/content/www/us/en/privacy/intel-cookie-notice.html' data-cookie-notice='true'>Cookies</a> <a href='https://www.intel.com/content/www/us/en/privacy/intel-privacy-notice.html'>| Privacy</a></div>
+
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
