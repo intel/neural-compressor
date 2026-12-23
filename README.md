@@ -29,7 +29,7 @@ across diverse quantization techniques and low-precision data types through inte
 support AMD CPU, ARM CPU, and NVIDIA GPU with limited testing. 
 
 ## What's New
-* [2026/12] [QAT / QAD](./docs/source/PT_QAT.md) experimental support
+* [2026/12] [QAT / QAD](./docs/source/PT_QAT_QAD.md) experimental support
 * [2026/09] NVFP4 quantization with E5M3 scaling experimental support 
 * [2026/03] FP8 quantization support for [Keras/JAX](./docs/source/JAX.md) 
 * [2026/03] FP8 KV cache / Attention static quantization with [AutoRound](./docs/source/PT_AutoRound.md) 
@@ -116,7 +116,7 @@ For better accuracy, load the model and use AutoRound tuning (`iters>0`) instead
     <tr>
         <td colspan="3" align="center"><a href="./docs/source/PT_MXQuant.md">MX Quantization</a></td>
         <td colspan="3" align="center"><a href="./docs/source/PT_NVFP4Quant.md">NVFP4 Quantization</a></td>
-        <td colspan="2" align="center"><a href="./docs/source/PT_QAT.md">Quantization-Aware Training / Distillation</a></td>
+        <td colspan="2" align="center"><a href="./docs/source/PT_QAT_QAD.md">Quantization-Aware Training / Distillation</a></td>
     </tr>
   </tbody>
   <thead>
