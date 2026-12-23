@@ -151,3 +151,44 @@ def test_load_weight_file_raises_runtime_error_for_non_type_error(monkeypatch):
         loader._load_weight_file("broken.pt")
 
     assert "qconfig.json" in str(exc_info.value)
+
+
+def test_load_default_gptq_act_order_preserves_g_idx(tmp_path):
+    from neural_compressor.torch.algorithms.weight_only.modules import INCWeightOnlyLinear
+    from neural_compressor.torch.quantization import GPTQConfig, save
+
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc = torch.nn.Linear(64, 32)
+
+        def forward(self, x):
+            return self.fc(x)
+
+    torch.manual_seed(0)
+    in_features, out_features, bits, group_size = 64, 32, 4, 16
+    n_groups = in_features // group_size
+    model = Model()
+    int_weight = torch.randint(0, 2**bits, (out_features, in_features), dtype=torch.int32)
+    scales = torch.rand(out_features, n_groups, dtype=torch.float32) * 0.1 + 0.01
+    # Simulate GPTQ act_order: groups are quantized in reverse order and restored through g_idx.
+    gptq_perm = torch.cat([torch.arange(group_size) + g * group_size for g in reversed(range(n_groups))])
+    quantized_fc = INCWeightOnlyLinear(
+        in_features, out_features, bits=bits, group_size=group_size, g_idx=True, device="cpu"
+    )
+    quantized_fc.pack(int_weight, scales, None, model.fc.bias, g_idx=gptq_perm)
+    model.fc = quantized_fc
+    model.qconfig = {("fc", "Linear"): GPTQConfig(bits=bits, group_size=group_size, act_order=True)}
+    save(model, tmp_path)
+
+    inputs = torch.randn(4, in_features)
+    with torch.no_grad():
+        expected = model(inputs)
+
+    loaded = load(str(tmp_path), original_model=Model(), device="cpu")
+    loaded_g_idx = loaded.fc.g_idx
+    with torch.no_grad():
+        actual = loaded(inputs)
+    assert loaded_g_idx is not None, "act_order GPTQ checkpoint loaded without its saved g_idx"
+    assert torch.equal(loaded_g_idx, quantized_fc.g_idx)
+    assert torch.equal(actual, expected), "loading an act_order GPTQ checkpoint must preserve its output"
