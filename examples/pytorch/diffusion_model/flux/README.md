@@ -13,6 +13,7 @@ pip install neural-compressor-pt
 # Use `pip install git+https://github.com/intel/auto-round.git@main` for the latest updates
 pip install auto-round
 ```
+The quantization workflow was previously validated with `transformers==5.10.1`.
 
 ## 2. Prepare Model
 
