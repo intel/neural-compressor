@@ -84,7 +84,8 @@ model = prepare(model=fp32_model, quant_config=quant_config)
 model = convert(model)
 
 # loading, `model.name_or_path` is the folder under `output_dir` where the model was saved
-model = AutoModelForCausalLM.from_pretrained(model.name_or_path, torch_dtype="auto", device_map="auto")
+# NVFP4 weights are decompressed to bfloat16, so load the rest of the model in bfloat16 too
+model = AutoModelForCausalLM.from_pretrained(model.name_or_path, torch_dtype="bfloat16", device_map="auto")
 
 # inference
 text = "There is a girl who likes adventure,"
