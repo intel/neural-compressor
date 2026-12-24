@@ -183,8 +183,12 @@ class HQQTensorHandle:
             W_r = Packer.get_unpack_fn(meta["nbits"])(W_q)
             if hqq_global_option.use_half:
                 W_r = W_r.half()
-            if (meta["group_size"] is not None) and (meta["nbits"] == 3):
-                W_r = W_r[: meta["group_size"]] if (meta["axis"] == 0) else W_r[:, : meta["group_size"]]
+            # 2/3/4-bit rows are packed in fixed-size blocks, so the last block may be zero-padded.
+            # Restore the row count that was packed: the group size for grouped weights, or the
+            # original axis extent for per-channel weights (group_size == -1).
+            if meta["nbits"] in (2, 3, 4):
+                limit = meta["group_size"] if meta["group_size"] is not None else meta["shape"][meta["axis"]]
+                W_r = W_r[:limit] if (meta["axis"] == 0) else W_r[:, :limit]
         else:
             if hqq_global_option.use_half:
                 W_r = W_q.half()
