@@ -73,4 +73,7 @@ jobs:
           python -m pip check
       - name: Test installed CPU quantization
         working-directory: ${{ runner.temp }}
-        run: python -W default::DeprecationWarning "$GITHUB_WORKSPACE/.github/scripts/cpu_compat_smoke.py"
+        run: |
+          # Hosted runners have different CPUs; record it to diagnose native crashes.
+          python -c 'import cpuinfo, torch; i = cpuinfo.get_cpu_info(); print(i.get("brand_raw"), torch.backends.cpu.get_cpu_capability(), sorted(f for f in i.get("flags", []) if f.startswith(("avx", "amx"))))'
+          python -X faulthandler -W default::DeprecationWarning "$GITHUB_WORKSPACE/.github/scripts/cpu_compat_smoke.py"
