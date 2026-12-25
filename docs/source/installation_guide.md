@@ -99,6 +99,10 @@ INC_JAX_ONLY=1 pip install .
 * OS version: Ubuntu 24.04, MacOS Ventura 13.5, Windows 11
 * Python version: 3.11, 3.12, 3.13
 
+The CPU compatibility workflow checks wheel installation and basic PyTorch CPU AutoRound quantization on
+Linux x64, Windows x64, and macOS ARM64 with Python 3.11–3.15, plus Linux ARM64 with Python 3.12.
+These smoke checks do not replace the validated environment above or cover accelerator backends.
+
 <table class="docutils">
 <thead>
   <tr style="vertical-align: middle; text-align: center;">
