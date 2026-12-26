@@ -105,7 +105,7 @@ class TestTEQWeightOnlyQuant(unittest.TestCase):
 
         weight_config = {
             # 'op_name': (bit, group_size, scheme)
-            "transformer.h.0.mlp.fc_in": {"bits": 4, "group_size": -1, "scheme": "sym"},
+            "transformer.h.0.mlp.fc_in": {"bits": 8, "group_size": -1, "scheme": "sym"},
             "transformer.h.0.mlp.fc_out": {"bits": 4, "group_size": 32, "scheme": "asym"},
         }
         # absorb_dict = {"transformer.h.0.mlp.fc_in": ["transformer.h.0.mlp.fc_out"]}
