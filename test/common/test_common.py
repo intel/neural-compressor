@@ -331,6 +331,24 @@ class TestBaseConfig(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown config name 'no_such_config'"):
             ComposableConfig.from_dict(config_dict, config_registry=registry)
 
+    def test_composable_config_from_json_file(self):
+        import json
+        import os
+        import tempfile
+
+        config_dict = {
+            FAKE_CONFIG_NAME: {"weight_bits": 2},
+            FAKE_CONFIG_NAME_1: {"weight_bits": 6},
+        }
+        registry = config_registry.get_cls_configs()[FAKE_FRAMEWORK_NAME]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            json_file = os.path.join(tmp_dir, "config.json")
+            with open(json_file, "w", encoding="utf-8") as file:
+                json.dump(config_dict, file)
+            mixed_config = ComposableConfig.from_json_file(json_file, config_registry=registry)
+        self.assertIsInstance(mixed_config, ComposableConfig)
+        self.assertEqual([config.weight_bits for config in mixed_config.config_list], [2, 6])
+
     def test_set_local_op_name(self):
         quant_config = FakeAlgoConfig(weight_bits=4)
         # set `OP1_NAME`

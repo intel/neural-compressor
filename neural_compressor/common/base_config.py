@@ -383,18 +383,21 @@ class BaseConfig(ABC):
         return {}
 
     @classmethod
-    def from_json_file(cls, filename):
+    def from_json_file(cls, filename, **kwargs):
         """Load config from a JSON file.
 
         Args:
             filename (str): The path to the JSON file.
+            kwargs: Forwarded to ``from_dict``. ``ComposableConfig`` requires
+                ``config_registry`` here, since a config file does not carry
+                the framework whose registry resolves its entry names.
 
         Returns:
             The loaded config.
         """
         with open(filename, "r", encoding="utf-8") as file:
             config_dict = json.load(file)
-        return cls.from_dict(config_dict)
+        return cls.from_dict(config_dict, **kwargs)
 
     def to_json_file(self, filename):
         """Save the config to a JSON file.
