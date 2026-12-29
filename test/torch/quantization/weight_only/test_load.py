@@ -7,10 +7,39 @@ import torch
 import transformers
 
 from neural_compressor.torch.algorithms.weight_only.save_load import WOQModelLoader
-from neural_compressor.torch.quantization import load
+from neural_compressor.torch.quantization import RTNConfig, load, quantize
 from neural_compressor.torch.utils import SaveLoadFormat, accelerator, is_hpu_available
 
 device = accelerator.current_device_name()
+
+
+def test_load_rtn_preserves_config_for_similar_module_names(tmp_path):
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc1 = torch.nn.Linear(4, 1, bias=False)
+            self.fc10 = torch.nn.Linear(4, 1, bias=False)
+            self.fc1.weight.data.copy_(torch.tensor([[0.0, -0.25, 0.75, 1.75]]))
+            self.fc10.weight.data.copy_(torch.tensor([[-0.0625, 0.0, 0.0625, 7.9375]]))
+
+        def forward(self, x):
+            return torch.cat((self.fc1(x), self.fc10(x)), dim=-1)
+
+    model = Model()
+    original_model = copy.deepcopy(model)
+    quant_config = RTNConfig(bits=8, group_size=-1, use_layer_wise=False)
+    quant_config.set_local("fc1$", RTNConfig(bits=4, group_size=-1, use_layer_wise=False))
+    q_model = quantize(model, quant_config=quant_config)
+    assert [q_model.fc1.bits, q_model.fc10.bits] == [4, 8]
+    inputs = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+    output = q_model(inputs)
+    assert torch.equal(output, torch.tensor([[0.0, -0.0625]]))
+
+    q_model.save(tmp_path)
+    loaded_model = load(tmp_path, original_model=original_model)
+
+    assert [loaded_model.fc1.bits, loaded_model.fc10.bits] == [4, 8]
+    assert torch.equal(loaded_model(inputs), output)
 
 
 class TestHFModelLoad:
