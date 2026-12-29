@@ -42,6 +42,8 @@ def main():
             seqlen=32,
             nsamples=1,
             device_map="cpu",
+            # Some hosted Windows runners report bf16 support but crash with an illegal instruction in bf16 tuning.
+            amp=False,
             export_format="auto_round",
             output_dir=output_dir,
             reloading=False,  # INC only logs reload errors, so reload explicitly below.
