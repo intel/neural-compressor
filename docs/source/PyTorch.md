@@ -170,7 +170,7 @@ def load(model_name_or_path, original_model=None, format="default", device="cpu"
     <td class="tg-9wq8"><a href="PT_WeightOnlyQuant.md#teq">link</a></td>
   </tr>
   <tr>
-    <td class="tg-9wq8"><a href=https://mobiusml.github.io/hqq_blog>HQQ</a></td>
+    <td class="tg-9wq8"><a href=https://arxiv.org/abs/2309.09704>HQQ</a></td>
     <td class="tg-9wq8">PyTorch eager mode</td>
     <td class="tg-9wq8">&#10004</td>
     <td class="tg-9wq8"><a href="PT_WeightOnlyQuant.md#hqq">link</a></td>
