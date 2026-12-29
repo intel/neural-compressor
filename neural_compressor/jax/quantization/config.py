@@ -437,7 +437,7 @@ class StaticQuantConfig(JaxBaseConfig):
     """
 
     name = STATIC_QUANT
-    params_list = JaxBaseConfig.params_list + ["smooth_quant", "smooth_quant_alpha"]
+    params_list = JaxBaseConfig.params_list + ["smooth_quant", "smooth_quant_alpha", "symmetric_attention_value"]
 
     def __init__(
         self,
@@ -451,6 +451,7 @@ class StaticQuantConfig(JaxBaseConfig):
         exclude_list: Optional[List[str]] = None,
         smooth_quant: bool = False,
         smooth_quant_alpha: float = 0.5,
+        symmetric_attention_value: bool = False,
     ):
         """Init static quantization config.
 
@@ -470,11 +471,16 @@ class StaticQuantConfig(JaxBaseConfig):
             exclude_list (Optional[List[str]]): Layers to skip, see :class:`JaxBaseConfig`.
             smooth_quant (bool): Apply SmoothQuant (folded into the weights) before calibration. Default False.
             smooth_quant_alpha (float): SmoothQuant migration strength in [0, 1]. Default 0.5.
+            symmetric_attention_value (bool): Quantize the value tensor of int8 ``MultiHeadAttention`` symmetrically
+                (no zero point). The int8 attention-probabilities x value matmul then has no zero point on its
+                second operand, which lets oneDNN keep it on the AMX kernel when the sequence length is not a
+                multiple of 4 (e.g. ViT, 197 tokens). Has no effect on fp8. Default False (asymmetric value).
         """
         if not isinstance(smooth_quant_alpha, list) and not 0.0 <= smooth_quant_alpha <= 1.0:
             raise ValueError(f"smooth_quant_alpha must be in [0, 1], got {smooth_quant_alpha}")
         self.smooth_quant = smooth_quant
         self.smooth_quant_alpha = smooth_quant_alpha
+        self.symmetric_attention_value = symmetric_attention_value
         super().__init__(
             weight_dtype=weight_dtype,
             activation_dtype=activation_dtype,

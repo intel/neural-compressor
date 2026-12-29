@@ -97,3 +97,32 @@ def test_dot_product_attention_enable(monkeypatch, dynamic, dot_product_attentio
         assert calls["count"] > 0, "Expected the fused dot_product_attention path to be used"
     else:
         assert calls["count"] == 0, "Expected the einsum fallback path (no dot_product_attention)"
+
+
+@pytest.mark.parametrize("symmetric_attention_value", [False, True], ids=["sym_v=False", "sym_v=True"])
+def test_symmetric_attention_value(symmetric_attention_value):
+    """``symmetric_attention_value`` makes the int8 MHA value QDQ symmetric, and is applied again on load.
+
+    Only the value tensor changes: query and key QDQs stay asymmetric for int8. The load path is checked through
+    the JSON config round trip and ``prepare_deserialized_quantized_model``, which ``load_model`` calls.
+    """
+    from neural_compressor.jax import JaxBaseConfig
+    from neural_compressor.jax.quantization.saving import prepare_deserialized_quantized_model
+
+    sample = jnp.ones((1, 4, 8), dtype=jnp.float32)
+    config = StaticQuantConfig(
+        weight_dtype="int8", activation_dtype="int8", symmetric_attention_value=symmetric_attention_value
+    )
+    q_model = quantize_model(_build_mha_model(), config, lambda m: m(sample))
+
+    def _mha(m):
+        return next(layer for layer in m._flatten_layers() if layer.name == "mha")
+
+    mha = _mha(q_model)
+    assert mha.v_qdq._is_asymmetric is (not symmetric_attention_value)
+    assert mha.q_qdq._is_asymmetric and mha.k_qdq._is_asymmetric
+
+    restored_config = JaxBaseConfig.from_dict(config.to_dict())
+    assert restored_config.symmetric_attention_value is symmetric_attention_value
+    loaded = prepare_deserialized_quantized_model(_build_mha_model(), restored_config)
+    assert _mha(loaded).v_qdq._is_asymmetric is (not symmetric_attention_value)

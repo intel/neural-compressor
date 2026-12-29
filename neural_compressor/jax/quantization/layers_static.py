@@ -547,6 +547,7 @@ class QStaticDenseMixin(SaveableLayerMixin):
         const_weight,
         w_quant_granularity,
         dot_product_attention_enable,
+        symmetric_attention_value=False,
     ):
         """Convert a dense-like layer instance for static quantization.
 
@@ -558,6 +559,7 @@ class QStaticDenseMixin(SaveableLayerMixin):
             const_weight (bool): Whether to use constant weight.
             w_quant_granularity (str): Whether to use per_channel or per_tensor quantization for weights
             dot_product_attention_enable (bool): ignored, included for API consistency.
+            symmetric_attention_value (bool): ignored, included for API consistency.
 
         Returns:
             keras.layers.Layer: The updated layer instance.
@@ -907,6 +909,7 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAttent
         const_weight,
         w_quant_granularity,
         dot_product_attention_enable,
+        symmetric_attention_value=False,
     ):
         """Convert a MultiHeadAttention instance for static quantization.
 
@@ -919,6 +922,7 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAttent
             w_quant_granularity (str): ignored, included for API consistency.
             dot_product_attention_enable (bool): Whether attention may route through the fused
                 dot-product-attention op; when False the fallback einsum path is always used.
+            symmetric_attention_value (bool): Quantize the int8 value tensor symmetrically (no zero point).
 
         Returns:
             keras.layers.MultiHeadAttention: Updated layer instance.
@@ -934,7 +938,9 @@ class QStaticMultiHeadAttention(SaveableLayerMixin, keras.layers.MultiHeadAttent
         orig.a_qdq = StaticQDQLayer(
             "a_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale, fixed_range=(0.0, 1.0)
         )
-        orig.v_qdq = StaticQDQLayer("v_qdq", activation_dtype, orig.dtype_policy, orig._is_int8, const_scale)
+        # A symmetric value tensor keeps the zero point off the second operand of the probabilities x value matmul.
+        value_asymmetric = orig._is_int8 and not symmetric_attention_value
+        orig.v_qdq = StaticQDQLayer("v_qdq", activation_dtype, orig.dtype_policy, value_asymmetric, const_scale)
         orig._is_quantized = None
         orig._tracker.lock()
         return orig
@@ -1196,6 +1202,7 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
         const_weight,
         w_quant_granularity,
         dot_product_attention_enable,
+        symmetric_attention_value=False,
     ):
         """Convert a CachedGemma3Attention instance for static quantization.
 
@@ -1208,6 +1215,7 @@ class QStaticCachedGemma3Attention(SaveableLayerMixin, CachedGemma3Attention):
             w_quant_granularity (str): ignored, included for API consistency.
             dot_product_attention_enable (bool): Whether attention may route through the fused
                 dot-product-attention op; when False the fallback einsum path is always used.
+            symmetric_attention_value (bool): ignored, included for API consistency.
 
         Returns:
             CachedGemma3Attention: Updated layer instance.
@@ -1515,6 +1523,7 @@ class QStaticGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
         const_weight,
         w_quant_granularity,
         dot_product_attention_enable,
+        symmetric_attention_value=False,
     ):
         """Convert a Gemma3VisionAttention instance for static quantization.
 
@@ -1526,6 +1535,7 @@ class QStaticGemma3VisionAttention(SaveableLayerMixin, Gemma3VisionAttention):
             const_weight (bool): ignored, included for API consistency.
             w_quant_granularity (str): ignored, included for API consistency.
             dot_product_attention_enable (bool): ignored, included for API consistency.
+            symmetric_attention_value (bool): ignored, included for API consistency.
 
         Returns:
             Gemma3VisionAttention: Updated layer instance.
@@ -1669,6 +1679,7 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
         const_weight,
         w_quant_granularity,
         dot_product_attention_enable,
+        symmetric_attention_value=False,
     ):
         """Convert a ReversibleEmbedding instance for static quantization.
 
@@ -1680,6 +1691,7 @@ class QStaticReversibleEmbedding(SaveableLayerMixin, keras.layers.ReversibleEmbe
             const_weight (bool): Whether to use constant weight.
             w_quant_granularity (str): Whether to use per_channel or per_tensor quantization for weights
             dot_product_attention_enable (bool): ignored, included for API consistency.
+            symmetric_attention_value (bool): ignored, included for API consistency.
 
         Returns:
             keras.layers.ReversibleEmbedding: Updated layer instance.

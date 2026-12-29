@@ -90,6 +90,7 @@ def static_quantize(
             config.const_weight,
             config.weight_scale_granularity,
             config.dot_product_attention_enable,
+            symmetric_attention_value=getattr(config, "symmetric_attention_value", False),
         )
         layer.add_observers()
 
