@@ -21,7 +21,7 @@ from typing import Optional, Union
 import keras
 import keras.src.utils.dtype_utils as dtype_utils
 from jax import numpy as jnp
-from keras_hub.models import Gemma3CausalLM, Gemma3Tokenizer, ViTImageClassifier
+from keras_hub.models import Gemma3CausalLM, Gemma3Tokenizer, Gemma4CausalLM, ViTImageClassifier
 from keras_hub.src.models.backbone import Backbone
 from keras_hub.src.utils.preset_utils import get_preset_saver
 
@@ -178,7 +178,9 @@ class SaveableLayerMixin:
                     setattr(self, name, jnp.asarray(value_to_load))
                 else:
                     raise ValueError(f"Constant variable '{name}' not found in the saved model for {self._path}.")
-        delattr(self, "model_is_during_load")
+
+        if hasattr(self, "model_is_during_load"):
+            delattr(self, "model_is_during_load")
 
 
 @keras.saving.register_keras_serializable(package="INC", name=None)
@@ -464,6 +466,21 @@ WRAPPER_MAPPING.update(
         Gemma3Tokenizer: KerasQuantizedTokenizerWrapper,
     }
 )
+
+
+@keras.saving.register_keras_serializable(package="INC", name=None)
+class KerasQuantizedGemma4Wrapper(KerasQuantizedModelWrapperMixin, Gemma4CausalLM):
+    """Quantized wrapper for Gemma4CausalLM models.
+
+    ``backbone_cls`` must point at the backbone wrapper so that
+    ``Gemma4CausalLM.from_preset`` can resolve this class via ``find_subclass``
+    when ``config.json`` contains a ``KerasQuantizedModelBackboneWrapper``.
+    """
+
+    backbone_cls = KerasQuantizedModelBackboneWrapper
+
+
+WRAPPER_MAPPING[Gemma4CausalLM] = KerasQuantizedGemma4Wrapper
 
 
 def prepare_deserialized_quantized_model(

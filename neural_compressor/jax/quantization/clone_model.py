@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import collections
+
 import jax.numpy as jnp
 import keras
 
@@ -43,23 +45,6 @@ def clone_model(model):
     creating randomly generated values that will get replaced later.
     Then manually copies protos of original model since they are not stored in config.
     """
-    original_model = model
-    new_model = _build_new_model(original_model)
-    _restore_protobufs(original_model, new_model)
-
-    # Models built by subclassing keras.Model do not store their weights in config.
-    # Additional loop over original model is required to build each layer and assign proper values to cloned model.
-    if len(new_model.variables) != len(original_model.variables) or not new_model.built:
-        _build_all_layers(original_model, new_model)
-    return new_model
-
-
-def _build_new_model(original_model):
-    """Replaces original add_weight() (used internally by from_config())
-    with faster version, which creates copies of original weights.
-
-    Then calls from_config(), and restores original add_weight()
-    """
 
     def _fast_add_weight(self, name=None, shape=None, initializer=None, **kwargs):
         """Replacement for add_weight() that uses WeightCopyInitializer."""
@@ -75,15 +60,25 @@ def _build_new_model(original_model):
             )
         return original_add_weight(self, name=name, shape=shape, initializer=initializer, **kwargs)
 
-    original_var_map = _build_var_map(original_model)
+    original_var_map, ambiguous_paths = _build_var_map(model)
     original_add_weight = keras.layers.Layer.add_weight
 
     keras.layers.Layer.add_weight = _fast_add_weight
     try:
-        model = original_model.__class__.from_config(original_model.get_config())
+        new_model = model.__class__.from_config(model.get_config())
     finally:
         keras.layers.Layer.add_weight = original_add_weight
-    return model
+
+    _restore_protobufs(model, new_model)
+
+    # Models built by subclassing keras.Model do not store their weights in config.
+    # Additional loop over original model is required to build each layer and assign proper values to cloned model.
+    if len(new_model.variables) != len(model.variables) or not new_model.built:
+        _build_all_layers(model, new_model)
+
+    if len(ambiguous_paths) > 0:
+        _copy_ambiguous_variables(model, new_model, ambiguous_paths)
+    return new_model
 
 
 def _build_all_layers(original_model, model):
@@ -104,6 +99,11 @@ def _build_all_layers(original_model, model):
         target_var.assign(jnp.array(source_var.value))
 
 
+def _var_key(model, variable):
+    """Returns variable path with the top-level model name stripped."""
+    return variable.path.removeprefix(model.name + "/")
+
+
 def _build_var_map(model):
     """Builds a path->value map for name-based copy in add_weight.
 
@@ -111,13 +111,34 @@ def _build_var_map(model):
     rebuilds layers under a different parent.
     (e.g. Sequential: original path is "sequential/dense/kernel", but during
     from_config self.path is just "dense", giving a lookup key "dense/kernel").
+
+    Returns:
+        tuple: (dict mapping unique paths to values, set of paths shared by several variables).
     """
 
-    model_name_prefix = model.name + "/"
+    counts = collections.Counter(_var_key(model, v) for v in model.variables)
+    ambiguous_paths = {path for path, count in counts.items() if count > 1}
     original_var_map = {}
     for v in model.variables:
-        original_var_map[v.path.removeprefix(model_name_prefix)] = v.value
-    return original_var_map
+        key = _var_key(model, v)
+        if key not in ambiguous_paths:
+            original_var_map[key] = v.value
+    return original_var_map, ambiguous_paths
+
+
+def _copy_ambiguous_variables(original_model, model, ambiguous_paths):
+    """Copies values of variables with non-unique paths, matching variables by position."""
+    for target_var, source_var in zip(model.variables, original_model.variables):
+        source_key = _var_key(original_model, source_var)
+        if source_key not in ambiguous_paths:
+            continue
+        target_key = _var_key(model, target_var)
+        if target_key != source_key or tuple(target_var.shape) != tuple(source_var.shape):
+            raise RuntimeError(
+                f"Cannot clone model: variable order differs (original '{source_key}' {tuple(source_var.shape)}, "
+                f"clone '{target_key}' {tuple(target_var.shape)})."
+            )
+        target_var.assign(jnp.array(source_var.value))
 
 
 def _restore_protobufs(orig_obj, new_obj, visited=None):
