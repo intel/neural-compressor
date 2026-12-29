@@ -497,7 +497,9 @@ class WOQModelLoader:
         module_kwargs["group_size"] = module_quantization_config.get("group_size", 32)
 
         # specific initialization kwargs
-        module_kwargs["g_idx"] = module_quantization_config.get("desc_act", False)
+        # Load ``g_idx`` whenever the checkpoint contains it: default-format GPTQ records the flag as
+        # ``act_order`` while HuggingFace configs use ``desc_act``, and static_groups checkpoints omit it.
+        module_kwargs["g_idx"] = name + ".g_idx" in self.loaded_state_dict_keys
         module_kwargs["zp"] = True if name + ".qzeros" in self.loaded_state_dict_keys else False
         module_kwargs["use_optimum_format"] = True
         module_kwargs["bias"] = linear_module.bias is not None
