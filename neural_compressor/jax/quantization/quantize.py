@@ -13,7 +13,7 @@
 # limitations under the License.
 """Intel Neural Compressor JAX quantization base API."""
 
-from typing import Callable, Dict, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import keras
 from keras_hub.models import CausalLM, Gemma3CausalLM
@@ -21,6 +21,7 @@ from keras_hub.models import CausalLM, Gemma3CausalLM
 from neural_compressor.common import logger
 from neural_compressor.common.utils import STATIC_QUANT, Mode, log_process
 from neural_compressor.jax.quantization.config import JaxBaseConfig
+from neural_compressor.jax.quantization.recipe import build_recipe
 from neural_compressor.jax.quantization.saving import (
     WRAPPER_MAPPING,
     KerasQuantizedModelBackboneWrapper,
@@ -53,7 +54,8 @@ def quantize_model(
     model: keras.Model,
     quant_config: JaxBaseConfig,
     calib_function: Callable = None,
-    inplace: bool = True
+    inplace: bool = True,
+    recipe_metadata: Optional[Dict[str, Any]] = None,
 ):
     """Return a quantized Keras model according to the given configuration.
 
@@ -63,6 +65,9 @@ def quantize_model(
             or a JaxComposableConfig (created via config1 + config2).
         calib_function (Callable, optional): Function used for model calibration, required for static quantization.
         inplace (bool): When True, the original model is modified in-place and should not be used afterward. False creates a copy of original model
+        recipe_metadata (Optional[Dict[str, Any]]): JSON-serializable information saved with the model's quantization
+            recipe, e.g. ``{"dataset": "ImageNet val", "calibration_batch_size": 256}``. The recipe also records the INC
+            version and commit, the quantization config, the observed calibration batches / samples and a timestamp.
 
     Returns:
         keras.Model: The quantized model.
@@ -97,10 +102,14 @@ def quantize_model(
     if isinstance(model, Gemma3CausalLM):
         causal_lm_make_replace_build_cache(model)
 
+    recipe = build_recipe(
+        quant_config, calibration=getattr(model, "_inc_calibration_counts", None), metadata=recipe_metadata
+    )
+
     if hasattr(model, "backbone"):
         model._tracker.unlock()
-        model.backbone = KerasQuantizedModelBackboneWrapper(model.backbone, quant_config)
+        model.backbone = KerasQuantizedModelBackboneWrapper(model.backbone, quant_config, recipe=recipe)
         model._tracker.lock()
 
     wrapper_cls = WRAPPER_MAPPING[model.__class__]
-    return wrapper_cls(model, quant_config)
+    return wrapper_cls(model, quant_config, recipe=recipe)

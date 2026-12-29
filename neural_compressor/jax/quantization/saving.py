@@ -31,6 +31,7 @@ from neural_compressor.jax.quantization.config import (
     JaxBaseConfig,
     JaxComposableConfig,
 )
+from neural_compressor.jax.quantization.recipe import RECIPE_KEY
 from neural_compressor.jax.utils.utility import (
     causal_lm_make_replace_build_cache,
     check_backend,
@@ -185,12 +186,13 @@ class SaveableLayerMixin:
 class KerasQuantizedModelBackboneWrapper(Backbone):
     """Wrapper that preserves quantization config when saving Keras backbones."""
 
-    def __init__(self, model, quant_config: Optional[JaxBaseConfig] = None):
+    def __init__(self, model, quant_config: Optional[JaxBaseConfig] = None, recipe: Optional[dict] = None):
         """Initialize the wrapper around a backbone model.
 
         Args:
             model (keras.Model): Backbone model to wrap.
             quant_config (Optional[JaxBaseConfig]): Quantization configuration.
+            recipe (Optional[dict]): Quantization recipe saved with the model (see ``recipe.build_recipe``).
 
         Returns:
             None: Initializes the wrapper.
@@ -207,12 +209,14 @@ class KerasQuantizedModelBackboneWrapper(Backbone):
                 "get_config",
                 "save_to_preset",
                 "_quant_config",
+                RECIPE_KEY,
             },
         )
         # self.__class__ = model.__class__
         if quant_config is None:
             raise ValueError(f"quant_config must be provided for {self.__class__.__name__}.")
         object.__setattr__(self, "_quant_config", quant_config)
+        object.__setattr__(self, RECIPE_KEY, recipe)
 
     def __getattribute__(self, name):
         """Delegate attribute access to the wrapped model.
@@ -249,6 +253,8 @@ class KerasQuantizedModelBackboneWrapper(Backbone):
         """
         config = super().get_config()
         config["_quant_config"] = self._quant_config.to_dict()
+        if self._recipe is not None:
+            config[RECIPE_KEY] = self._recipe
         config["_wrapped_model"] = keras.saving.serialize_keras_object(self._wrapped_model)
         return config
 
@@ -280,7 +286,8 @@ class KerasQuantizedModelBackboneWrapper(Backbone):
         build_config = config["_wrapped_model"].get("build_config")
         if not model.built and build_config:
             model.build_from_config(build_config)
-        qmodel = prepare_deserialized_quantized_model(model, quant_config)
+        # Models saved before the recipe existed have no "_recipe"; that is fine.
+        qmodel = prepare_deserialized_quantized_model(model, quant_config, recipe=config.get(RECIPE_KEY))
         return qmodel
 
     def save_to_preset(self, preset_dir, max_shard_size=10):
@@ -305,12 +312,13 @@ class KerasQuantizedModelWrapperMixin:
 
     backbone_cls = KerasQuantizedModelBackboneWrapper
 
-    def __init__(self, model, quant_config: Optional[JaxBaseConfig] = None):
+    def __init__(self, model, quant_config: Optional[JaxBaseConfig] = None, recipe: Optional[dict] = None):
         """Initialize the wrapper around a task model.
 
         Args:
             model (keras.Model): Task model to wrap.
             quant_config (Optional[JaxBaseConfig]): Quantization configuration.
+            recipe (Optional[dict]): Quantization recipe saved with the model (see ``recipe.build_recipe``).
 
         Returns:
             None: Initializes the wrapper.
@@ -326,12 +334,14 @@ class KerasQuantizedModelWrapperMixin:
                 "__setattr__",
                 "get_config",
                 "_quant_config",
+                RECIPE_KEY,
                 "save_to_preset",
             },
         )
         if quant_config is None:
             raise ValueError(f"quant_config must be provided for {self.__class__.__name__}.")
         object.__setattr__(self, "_quant_config", quant_config)
+        object.__setattr__(self, RECIPE_KEY, recipe)
 
     def __getattribute__(self, name):
         """Delegate attribute access to the wrapped model.
@@ -369,6 +379,8 @@ class KerasQuantizedModelWrapperMixin:
         config = super().get_config()
         VersionManager.add_versions(config)
         config["_quant_config"] = self._quant_config.to_dict()
+        if self._recipe is not None:
+            config[RECIPE_KEY] = self._recipe
         # Save backbone without wrapper for load/save_model <-> preset api compatibility
         backbone_wrapper = None
         if hasattr(self, "backbone"):
@@ -409,7 +421,8 @@ class KerasQuantizedModelWrapperMixin:
         build_config = config["_wrapped_model"].get("build_config")
         if not model.built and build_config:
             model.build_from_config(build_config)
-        qmodel = prepare_deserialized_quantized_model(model, quant_config)
+        # Models saved before the recipe existed have no "_recipe"; that is fine.
+        qmodel = prepare_deserialized_quantized_model(model, quant_config, recipe=config.get(RECIPE_KEY))
         return qmodel
 
     def save_to_preset(self, preset_dir, max_shard_size=10):
@@ -469,6 +482,7 @@ WRAPPER_MAPPING.update(
 def prepare_deserialized_quantized_model(
     model: keras.Model,
     quant_config: JaxBaseConfig,
+    recipe: Optional[dict] = None,
 ) -> Union[KerasQuantizedModelWrapperMixin, KerasQuantizedModelBackboneWrapper]:
     """Transform a loaded quantized model.
 
@@ -476,6 +490,7 @@ def prepare_deserialized_quantized_model(
     Args:
         model (keras.Model): Loaded base keras model.
         quant_config (JaxBaseConfig): Quantization configuration.
+        recipe (Optional[dict]): Saved quantization recipe, kept on the wrappers so it is saved again.
     Returns:
         Union[KerasQuantizedModelWrapperMixin, KerasQuantizedModelBackboneWrapper]: The transformed quantized model/backbone wrapper.
     """
@@ -535,13 +550,13 @@ def prepare_deserialized_quantized_model(
         layer.post_quantization_cleanup()
 
     if isinstance(qmodel, Backbone):
-        qmodel = KerasQuantizedModelBackboneWrapper(qmodel, quant_config)
+        qmodel = KerasQuantizedModelBackboneWrapper(qmodel, quant_config, recipe=recipe)
     else:
         wrapper_cls = WRAPPER_MAPPING[qmodel.__class__]
-        qmodel = wrapper_cls(qmodel, quant_config)
+        qmodel = wrapper_cls(qmodel, quant_config, recipe=recipe)
         if hasattr(qmodel, "backbone"):
             qmodel._tracker.unlock()
-            qmodel.backbone = KerasQuantizedModelBackboneWrapper(qmodel.backbone, quant_config)
+            qmodel.backbone = KerasQuantizedModelBackboneWrapper(qmodel.backbone, quant_config, recipe=recipe)
             qmodel._tracker.lock()
 
     # Helper calibration states are restored after preparation; select dtypes at allocation.
