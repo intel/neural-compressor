@@ -1,0 +1,12 @@
+{
+  "source_url": "https://recipes.vllm.ai/org/example",
+  "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model": "org/example",
+  "variant": "MXFP4",
+  "reference_hardware": {"gpu_model": "B300", "gpu_count": 1},
+  "prerequisites": {"vllm_channel": "nightly", "vllm_commit": "0123456789abcdef0123456789abcdef01234567"},
+  "serve_args": {"tensor_parallel_size": 1, "max_model_len": 8192, "kv_cache_dtype": "auto"},
+  "environment": {"vllm_channel": "nightly", "vllm_commit": "0123456789abcdef0123456789abcdef01234567"},
+  "generation": {"temperature": 0.0},
+  "notes": ["contract fixture"]
+}

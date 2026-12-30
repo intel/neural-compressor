@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "checkpoint": "/work/sweep/experts-mxfp4-attn-mxfp8/quantized",
+  "payload_bytes": 1048576,
+  "disk_bytes": 1049600,
+  "shards": 1,
+  "tensor_count": 16,
+  "issues": []
+}

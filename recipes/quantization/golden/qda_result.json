@@ -1,0 +1,18 @@
+{
+  "status": "measured",
+  "kl_nats": 0.0123,
+  "domains_kl_nats": {
+    "code": 0.01,
+    "general": 0.014
+  },
+  "flip_rate": 0.02,
+  "tokens": 512,
+  "score_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reference_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "tokenizer_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "kernels": {
+    "dense": "test-kernel"
+  },
+  "elapsed_s": 1.5,
+  "reason": null
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "patch_verification.schema.json",
+  "title": "Isolated patch verification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "proposal_id", "patch_sha256", "worktree", "patch_diff_sha256", "checks", "error"],
+  "properties": {
+    "status": {"type": "string", "enum": ["applied", "failed", "rejected"]},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "patch_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+    "worktree": {"type": ["string", "null"]},
+    "patch_diff_sha256": {"anyOf": [{"$ref": "common.schema.json#/$defs/sha256"}, {"type": "null"}]},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "returncode", "stdout", "stderr"],
+        "properties": {
+          "command": {"type": "array", "items": {"type": "string"}},
+          "returncode": {"type": "integer"},
+          "stdout": {"type": "string"},
+          "stderr": {"type": "string"}
+        }
+      }
+    },
+    "error": {"type": ["string", "null"]}
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qda_cost.schema.json",
+  "title": "QDA and formal evaluation cost report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "reference_elapsed_s", "scoring_elapsed_s", "formal_eval_elapsed_s", "reference_tokens", "scored_tokens", "scored_candidates", "formally_evaluated_candidates", "notes"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "reference_elapsed_s": {"type": "number", "minimum": 0},
+    "scoring_elapsed_s": {"type": "number", "minimum": 0},
+    "formal_eval_elapsed_s": {"type": "number", "minimum": 0},
+    "reference_tokens": {"type": "integer", "minimum": 0},
+    "scored_tokens": {"type": "integer", "minimum": 0},
+    "scored_candidates": {"type": "integer", "minimum": 0},
+    "formally_evaluated_candidates": {"type": "integer", "minimum": 0},
+    "notes": {"type": "array", "items": {"type": "string"}}
+  }
+}

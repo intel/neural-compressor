@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "templates": [
+    {
+      "id": "native-mxfp4-hmt-awq-rtn",
+      "origin": {
+        "repo": "intel/auto-round",
+        "revision": "v0.17.0",
+        "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "producer": "auto-round",
+        "producer_version": "0.17.0",
+        "source_url": "https://github.com/intel/auto-round",
+        "card_sha256": null,
+        "notes": ["contract fixture; native AutoRound recipe composition"]
+      },
+      "producer": "auto-round",
+      "equivalence": "native_replay",
+      "scheme_policy": {
+        "name": "mxfp4",
+        "scheme": "MXFP4",
+        "protect_families": ["router", "embedding", "lm_head", "vision", "mtp", "ple", "hyper_connection", "indexer"],
+        "description": "MXFP4 weights with sensitive families kept in full precision."
+      },
+      "algorithm_policy": {
+        "name": "hmt-awq-rtn",
+        "alg_configs": ["hadamard", "awq", "rtn"],
+        "calibration": {"nsamples": 128, "seqlen": 2048, "batch_size": 8},
+        "description": "Hadamard rotation, AWQ smoothing, plain RTN."
+      },
+      "runtime_policy": {
+        "device_map": "auto",
+        "model_free": false,
+        "reloading": false,
+        "export_format": "llm_compressor"
+      },
+      "required_families": [],
+      "required_capabilities": ["scheme:MXFP4", "algorithm:hadamard,awq,rtn"],
+      "description": "Native AutoRound recipe fixture."
+    },
+    {
+      "id": "public-mxfp8-attn-mxfp4-experts",
+      "origin": {
+        "repo": "example/public-recipe",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "producer": "auto-round",
+        "producer_version": "0.17.0",
+        "source_url": "https://example.invalid/public-recipe",
+        "card_sha256": null,
+        "notes": ["synthetic semantic-port fixture; not a real external recipe"]
+      },
+      "producer": "auto-round",
+      "equivalence": "semantic_port",
+      "scheme_policy": {
+        "name": "mixed-mxfp4-experts",
+        "scheme": "MXFP8",
+        "layer_schemes": {"routed_experts": {"bits": 4, "data_type": "mx_fp"}},
+        "protect_families": ["router", "embedding", "lm_head", "vision", "mtp", "ple", "hyper_connection", "indexer"],
+        "description": "MXFP8 body with MXFP4 routed experts."
+      },
+      "algorithm_policy": {
+        "name": "rtn",
+        "recipe": "rtn",
+        "calibration": {"nsamples": 1},
+        "description": "Plain RTN."
+      },
+      "runtime_policy": {
+        "device_map": "auto",
+        "model_free": false,
+        "reloading": false,
+        "export_format": "llm_compressor"
+      },
+      "required_families": ["routed_experts"],
+      "required_capabilities": ["scheme:MXFP8", "recipe:rtn"],
+      "description": "Semantic port fixture; must never be reported as native replay."
+    },
+    {
+      "id": "reference-modelopt-nvfp4",
+      "origin": {
+        "repo": "nvidia/modelopt-recipe",
+        "revision": "main",
+        "config_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "producer": "modelopt",
+        "producer_version": "0.0.0",
+        "source_url": "https://example.invalid/modelopt-recipe",
+        "card_sha256": null,
+        "notes": ["reference-only fixture; not executable by AutoRound"]
+      },
+      "producer": "modelopt",
+      "equivalence": "reference_only",
+      "scheme_policy": {
+        "name": "nvfp4",
+        "scheme": "NVFP4",
+        "protect_families": ["router", "embedding", "lm_head", "vision", "mtp", "ple", "hyper_connection", "indexer"]
+      },
+      "algorithm_policy": {
+        "name": "modelopt-qad",
+        "alg_configs": ["qad"]
+      },
+      "runtime_policy": {},
+      "required_families": [],
+      "required_capabilities": [],
+      "description": "Reference-only fixture."
+    }
+  ]
+}

@@ -84,6 +84,22 @@ class INCNvfp4UE5M3MoEMethod(FusedMoEMethodBase):
         layer.register_parameter("w2_weight_scale", w2_scale)
         set_weight_attrs(w2_scale, scale_attrs)
 
+        if self.moe.has_bias:
+            bias_attrs = dict(extra_weight_attrs)
+            bias_attrs.pop("quant_method", None)
+            w13_bias = torch.nn.Parameter(
+                torch.empty(num_experts, w13_size, dtype=params_dtype),
+                requires_grad=False,
+            )
+            layer.register_parameter("w13_bias", w13_bias)
+            set_weight_attrs(w13_bias, bias_attrs)
+            w2_bias = torch.nn.Parameter(
+                torch.empty(num_experts, hidden_size, dtype=params_dtype),
+                requires_grad=False,
+            )
+            layer.register_parameter("w2_bias", w2_bias)
+            set_weight_attrs(w2_bias, bias_attrs)
+
         if self.with_global_scale:
             num_shards = self.moe.w13_num_shards
             tensor_attrs = {**extra_weight_attrs, "quant_method": FusedMoeWeightScaleSupported.TENSOR.value}
@@ -209,6 +225,28 @@ class INCNvfp4UE5M3MoEMethod(FusedMoEMethodBase):
         layer.w13_weight_scale_2 = torch.nn.Parameter(w13_weight_scale_2, requires_grad=False)
         layer.w2_weight_scale_2 = torch.nn.Parameter(w2_weight_scale_2, requires_grad=False)
 
+        if self.moe.has_bias and getattr(layer, "w13_bias", None) is not None:
+            from vllm.model_executor.layers.quantization.utils.marlin_utils import marlin_permute_bias
+            from vllm.utils.math_utils import round_up
+
+            E = layer.num_experts
+            N = layer.intermediate_size_per_partition
+            K = layer.hidden_size
+            num_shards = 2 if self.moe.is_act_and_mul else 1
+            padded_N = round_up(N, 64) if K % 128 == 0 else round_up(N, 128)
+            w13_bias = layer.w13_bias.detach().to(layer.params_dtype)
+            if padded_N != N:
+                w13_bias = w13_bias.view(E, num_shards, N)
+                w13_bias = torch.nn.functional.pad(w13_bias, (0, padded_N - N))
+                w13_bias = w13_bias.reshape(E, num_shards * padded_N)
+            w13_bias = torch.stack([marlin_permute_bias(w13_bias[i]) for i in range(E)], dim=0).contiguous()
+            w2_bias = layer.w2_bias.detach().to(layer.params_dtype)
+            w2_bias = torch.stack([marlin_permute_bias(w2_bias[i]) for i in range(E)], dim=0).contiguous()
+            g2 = w2_weight_scale_2.reshape(-1, 1).to(w2_bias.dtype)
+            w2_bias = (w2_bias / g2).contiguous()
+            layer.w13_bias = torch.nn.Parameter(w13_bias, requires_grad=False)
+            layer.w2_bias = torch.nn.Parameter(w2_bias, requires_grad=False)
+
     def get_fused_moe_quant_config(self, layer: RoutedExperts) -> FusedMoEQuantConfig | None:
         del layer
         return None
@@ -296,8 +334,8 @@ class INCNvfp4UE5M3MoEMethod(FusedMoEMethodBase):
             hidden_states=quantized_x,
             w1=layer.w13_weight,
             w2=layer.w2_weight,
-            bias1=None,
-            bias2=None,
+            bias1=getattr(layer, "w13_bias", None),
+            bias2=getattr(layer, "w2_bias", None),
             w1_scale=layer.w13_weight_scale,
             w2_scale=layer.w2_weight_scale,
             topk_weights=moe_topk_weights,

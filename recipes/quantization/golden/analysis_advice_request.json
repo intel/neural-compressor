@@ -1,0 +1,55 @@
+{
+  "constraints": {
+    "allowed_schemes": [
+      "MXFP4",
+      "MXFP8"
+    ],
+    "evaluation": {
+      "evaluation_id": "qwen3-4b-wikitext-ppl-v1"
+    },
+    "permissions": {
+      "allow_code_patch": false,
+      "allow_machine_migration": false,
+      "allow_network": false,
+      "allow_package_install": false
+    },
+    "protected_layers": [
+      "lm_head"
+    ]
+  },
+  "evidence_paths": [
+    "evidence/model/config.json"
+  ],
+  "inspection": {
+    "capabilities": {
+      "structure.moe": "unsupported",
+      "structure.text_config": "supported",
+      "structure.vision": "unsupported"
+    },
+    "module_families": [
+      {
+        "dtypes": [
+          "BF16"
+        ],
+        "example_shapes": [
+          [
+            16,
+            16
+          ]
+        ],
+        "name": "attention",
+        "parameter_count": 4096,
+        "tensor_count": 4
+      }
+    ],
+    "revision": "main",
+    "source_fingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+    "status": "needs_review",
+    "unknowns": [
+      "unclassified:model.layers.N.custom_block.weight"
+    ]
+  },
+  "purpose": "candidate_generation",
+  "request_sha256": "65658efde5d7ac2a639c2bd609ca57148c8fb4be6b6ed9f767a29cc93fe8fc83",
+  "schema_version": 1
+}

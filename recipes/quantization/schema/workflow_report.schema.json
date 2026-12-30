@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow_report.schema.json",
+  "title": "Unified QuantWorkflowEngine execution report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "exit_code",
+    "plan_id",
+    "execution_id",
+    "best_candidate",
+    "best_checkpoint_path",
+    "sweep_report_path",
+    "best_recipe_path",
+    "pending_approval_path",
+    "qda_bypassed_reason",
+    "reclaimed_bytes",
+    "unresolved"
+  ],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "status": {"type": "string", "enum": ["completed", "paused_approval", "blocked", "failed"]},
+    "exit_code": {"type": "integer", "enum": [0, 2, 20]},
+    "plan_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "execution_id": {"$ref": "common.schema.json#/$defs/sha256"},
+    "best_candidate": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/candidateId"},
+        {"type": "null"}
+      ]
+    },
+    "best_checkpoint_path": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/path"},
+        {"type": "null"}
+      ]
+    },
+    "sweep_report_path": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/path"},
+        {"type": "null"}
+      ]
+    },
+    "best_recipe_path": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/path"},
+        {"type": "null"}
+      ]
+    },
+    "pending_approval_path": {
+      "anyOf": [
+        {"$ref": "common.schema.json#/$defs/path"},
+        {"type": "null"}
+      ]
+    },
+    "qda_bypassed_reason": {"type": ["string", "null"]},
+    "reclaimed_bytes": {"type": "integer", "minimum": 0},
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signature", "category", "reason", "blocking"],
+        "properties": {
+          "signature": {"type": "string", "minLength": 1},
+          "category": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1},
+          "blocking": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

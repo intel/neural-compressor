@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recipe_catalog.schema.json",
+  "title": "Frozen AutoRound recipe catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "templates"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "templates": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/template"}
+    }
+  },
+  "$defs": {
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "revision", "config_sha256", "producer"],
+      "properties": {
+        "repo": {"type": "string", "minLength": 1},
+        "revision": {"type": "string", "minLength": 1},
+        "config_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "producer": {"type": "string", "minLength": 1},
+        "producer_version": {"type": "string"},
+        "source_url": {"type": "string"},
+        "card_sha256": {"anyOf": [{"$ref": "common.schema.json#/$defs/sha256"}, {"type": "null"}]},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "schemePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scheme"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "scheme": {"type": "string", "minLength": 1},
+        "layer_schemes": {
+          "type": "object",
+          "additionalProperties": {"type": "object"}
+        },
+        "protect_families": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "required_families": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "auto_scheme": {"type": "object"},
+        "quant_lm_head": {"type": "boolean"},
+        "eval_args": {"type": "object"},
+        "description": {"type": "string"}
+      }
+    },
+    "algorithmPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "recipe": {"type": ["string", "object"]},
+        "alg_configs": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "iters": {"type": "integer", "minimum": 0},
+        "calibration": {"type": "object"},
+        "eval_args": {"type": "object"},
+        "description": {"type": "string"}
+      },
+      "anyOf": [{"required": ["recipe"]}, {"required": ["alg_configs"]}]
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "origin", "producer", "equivalence", "scheme_policy", "algorithm_policy", "runtime_policy"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+        "origin": {"$ref": "#/$defs/origin"},
+        "producer": {"type": "string", "minLength": 1},
+        "equivalence": {"type": "string", "enum": ["native_replay", "semantic_port", "reference_only", "unsupported"]},
+        "scheme_policy": {"$ref": "#/$defs/schemePolicy"},
+        "algorithm_policy": {"$ref": "#/$defs/algorithmPolicy"},
+        "runtime_policy": {"type": "object"},
+        "required_families": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "required_capabilities": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "description": {"type": "string"}
+      }
+    }
+  }
+}

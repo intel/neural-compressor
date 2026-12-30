@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "proposal_id": "patch-1",
+  "patch_path": "patches/fix.patch",
+  "patch_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "base_revision": "0123456789abcdef0123456789abcdef01234567",
+  "files": ["quantization/example.py"],
+  "rationale": "bounded runtime fix",
+  "evidence": {"log": "logs/failure.log"},
+  "action_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

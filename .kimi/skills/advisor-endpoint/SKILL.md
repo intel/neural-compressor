@@ -1,0 +1,1 @@
+../../../recipes/quantization/skills/advisor-endpoint/SKILL.md

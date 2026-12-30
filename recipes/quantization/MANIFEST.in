@@ -1,0 +1,10 @@
+include README.md
+include capability_matrix.json
+include artifact_manifest.json
+recursive-include schema *.json
+recursive-include golden *.json
+recursive-include tests *.py
+recursive-include skills *.md
+recursive-include docs *.md
+recursive-include examples *.py *.md
+recursive-include scripts *.py

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "coverage": "shortlisted",
+  "fallback": null,
+  "reference_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "policy_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "decisions": [
+    {
+      "candidate_id": "candidate-a--0123456789ab",
+      "shortlisted": true,
+      "decision": "shortlisted",
+      "rules": ["global_top_k", "domain_top:general"],
+      "kl_nats": 0.01,
+      "domains_kl_nats": {"code": 0.02, "general": 0.01},
+      "tie_margin_nats": -0.02,
+      "full_eval_required": true,
+      "reason": "selected by QDA shortlist"
+    },
+    {
+      "candidate_id": "candidate-b--abcdef012345",
+      "shortlisted": false,
+      "decision": "deferred",
+      "rules": [],
+      "kl_nats": 0.2,
+      "domains_kl_nats": {"code": 0.2, "general": 0.2},
+      "tie_margin_nats": 0.17,
+      "full_eval_required": false,
+      "reason": "not selected by QDA shortlist"
+    }
+  ]
+}

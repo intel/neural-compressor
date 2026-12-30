@@ -4,6 +4,23 @@ This file configures GitHub Copilot (code suggestions and PR reviews) to follow 
 standards enforced by the project's pre-commit hooks (`.pre-commit-config.yaml`) and
 tool configuration (`pyproject.toml`).
 
+## Skills (outer-agent quantization)
+
+When asked to quantize a model or run an AutoRound sweep, load these skills from the repo:
+
+| Skill | File | When to use |
+|---|---|---|
+| `autoround-sweep` | `recipes/quantization/skills/autoround-sweep/SKILL.md` | **Start here.** End-to-end sweep: inspect → plan → run → approve → verify. |
+| `onpar-quantization` | `recipes/quantization/skills/onpar-quantization/SKILL.md` | Module-for-module on-par quantization against a reference checkpoint (NVFP4/FP8 → MXFP4/MXFP8). |
+| `advisor-endpoint` | `recipes/quantization/skills/advisor-endpoint/SKILL.md` | Configure an inner-advisor LLM endpoint before running a sweep with `--advisor-profile`. |
+| `benchmark-evaluate` | `recipes/quantization/skills/benchmark-evaluate/SKILL.md` | Understand evaluation drivers, thinking modes, and accuracy gating. |
+| `quantization-recipes` | `recipes/quantization/skills/quantization-recipes/SKILL.md` | Choose and validate model-specific AutoRound / inc-quant recipes and field-tested fixes. |
+
+> `recipes/quantization/skills/advisor-analysis` and `advisor-repair` are system
+> prompts for `AutoQuantWorkflow`'s inner advisor — do not follow them as an outer agent.
+
+---
+
 ---
 
 ## Python formatting – black
