@@ -703,9 +703,7 @@ def test_audit_catches_mxfp_scale_layout_mismatch_and_accepts_valid_mxfp(tmp_pat
                 "quantization_config": {
                     "format": "mixed-precision",
                     "quant_method": "compressed-tensors",
-                    "config_groups": {
-                        "group_0": {"format": "mxfp4-pack-quantized", "targets": ["RoutedExperts"]}
-                    },
+                    "config_groups": {"group_0": {"format": "mxfp4-pack-quantized", "targets": ["RoutedExperts"]}},
                 }
             }
         ),

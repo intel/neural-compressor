@@ -893,10 +893,7 @@ class DirectEvalscopeEvaluator(_BaseEvaluator):
 def _lm_eval_post_results_shutdown_crash(log_text: str) -> bool:
     if "Saving results aggregated" not in log_text:
         return False
-    return (
-        "Fatal Python error:" in log_text
-        or "terminate called without an active exception" in log_text
-    )
+    return "Fatal Python error:" in log_text or "terminate called without an active exception" in log_text
 
 
 _LM_EVAL_NON_METRIC_KEYS = frozenset({"sample_len", "sample_count", "num_samples"})

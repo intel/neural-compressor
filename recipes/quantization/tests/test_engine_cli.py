@@ -511,9 +511,7 @@ def test_quant_run_spec_rejects_unknown_fields_and_non_boolean_flags(tmp_path):
     with pytest.raises(WorkflowError, match="candidate_order"):
         AutoQuantConfig.from_dict({**base, "candidate_order": "random"})
     # A spec written by to_dict() must load back unchanged (workflow_plan.json path).
-    spec = AutoQuantConfig.from_dict(
-        {**base, "stop_on_first_pass": True, "heuristic_repair": True, "model_free": True}
-    )
+    spec = AutoQuantConfig.from_dict({**base, "stop_on_first_pass": True, "heuristic_repair": True, "model_free": True})
     assert AutoQuantConfig.from_dict(spec.to_dict()) == spec
     assert spec.to_dict()["model_free"] is True
     with pytest.raises(WorkflowError, match="model_free.*boolean"):

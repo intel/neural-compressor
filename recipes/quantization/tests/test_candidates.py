@@ -265,9 +265,7 @@ def test_candidate_identity_is_config_bound():
 def test_builtin_candidates_protect_engram_and_compressor_families():
     candidate = next(
         candidate
-        for candidate in build_scheme_candidates(
-            analysis(families=FAMILIES + ("engram", "compressor")), probe=probe()
-        )
+        for candidate in build_scheme_candidates(analysis(families=FAMILIES + ("engram", "compressor")), probe=probe())
         if candidate.name == "conservative"
     )
     assert "engram" in candidate.config["ignore_layers"]

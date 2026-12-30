@@ -525,9 +525,7 @@ def repair_exported_checkpoint(
         except (OSError, ValueError):
             standalone_qc = None
         if isinstance(standalone_qc, dict) and _retarget_lm_head_for_vllm(standalone_qc):
-            standalone_qc_path.write_text(
-                json.dumps(standalone_qc, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-            )
+            standalone_qc_path.write_text(json.dumps(standalone_qc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             actions.append({"kind": "retarget_lm_head_for_vllm", "file": "quantization_config.json"})
 
     index_path = root / "model.safetensors.index.json"

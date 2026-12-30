@@ -528,9 +528,7 @@ def _families(
     return tuple(result)
 
 
-def _unknowns(
-    tensors: Sequence[TensorInfo], *, mtp_layer_ids: Sequence[int] | frozenset[int] = ()
-) -> tuple[str, ...]:
+def _unknowns(tensors: Sequence[TensorInfo], *, mtp_layer_ids: Sequence[int] | frozenset[int] = ()) -> tuple[str, ...]:
     other = sorted(
         {
             _normalize(tensor.name)
