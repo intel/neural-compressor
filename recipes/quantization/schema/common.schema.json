@@ -136,11 +136,14 @@
             "iters": {"type": "integer", "minimum": 0},
             "layer_config": {"type": ["object", "null"]},
             "ignore_layers": {"type": ["string", "null"]},
+            "quant_lm_head": {"type": "boolean"},
+            "quant_nontext_module": {"type": "boolean"},
             "export_format": {"type": "string"},
             "device_map": {"type": ["string", "integer", "object"]},
             "reloading": {"type": "boolean"},
             "recipe": {"type": ["string", "object"]},
-            "alg_configs": {}
+            "alg_configs": {},
+            "extra_args": {"type": ["array", "null"]}
           }
         },
         "rationale": {"type": "string", "default": ""},

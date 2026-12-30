@@ -179,6 +179,40 @@ def test_classify_tensor_paths():
     assert classify_tensor("model.layers.0.ple.weight") == "ple"
     assert classify_tensor("model.visual.patch_embed.weight") == "vision"
     assert classify_tensor("model.layers.0.self_attn.q_proj.weight") == "attention"
+    assert classify_tensor("model.layers.1.engram.embed.weight") == "engram"
+    assert classify_tensor("model.layers.1.engram.wkv.weight") == "engram"
+    assert classify_tensor("model.layers.2.attn.compressor.wgate.weight") == "compressor"
+    assert classify_tensor("model.dfly_layers.0.mlp.gate_proj.weight") == "mtp"
+    assert classify_tensor("model.dfly_layers.hidden_correction.gate_proj.weight") == "mtp"
+    assert classify_tensor("model.vit.blocks.0.attn.qkv.weight") == "vision"
+    assert classify_tensor("model.layers.45.mlp.experts.0.up_proj.weight", mtp_layer_ids=(45,)) == "mtp"
+
+
+def test_inspection_detects_engram_compressor_and_layer_number_mtp(tmp_path):
+    model = tmp_path / "glm_like"
+    make_model(
+        model,
+        [
+            tensor("model.layers.0.self_attn.q_proj.weight", (8, 8)),
+            tensor("model.layers.0.mlp.experts.0.up_proj.weight", (8, 8)),
+            tensor("model.layers.0.attn.compressor.wgate.weight", (8, 8)),
+            tensor("model.layers.0.engram.embed.weight", (8, 8)),
+            tensor("model.layers.1.mlp.experts.0.up_proj.weight", (8, 8)),
+            tensor("model.layers.1.eh_proj.weight", (8, 8)),
+        ],
+        config={
+            "architectures": ["GlmMoeDsaForCausalLM"],
+            "num_hidden_layers": 1,
+            "num_nextn_predict_layers": 1,
+        },
+    )
+    inspection = inspect_autoround_model(str(model))
+    assert inspection.status == "resolved"
+    by_name = {family.name: family for family in inspection.module_families}
+    assert {"engram", "compressor", "mtp", "attention", "routed_experts"} <= set(by_name)
+    # layer 1 is the MTP/nextn tail: both its expert and eh_proj tensors belong to "mtp"
+    assert by_name["mtp"].tensor_count == 2
+    assert by_name["routed_experts"].tensor_count == 1
 
 
 def test_checkpoint_audit_passes_and_hashes_payload(tmp_path):
@@ -434,3 +468,61 @@ def test_remote_missing_single_file_requires_review(monkeypatch):
         server.shutdown()
         thread.join(timeout=5)
         server.server_close()
+
+
+def test_alignment_risks_skip_engram_compressor_and_label_mtp_tail():
+    from inc_auto_quant.inspection import TensorInfo, detect_alignment_risks
+
+    tensors = [
+        TensorInfo("model.layers.0.self_attn.q_proj.weight", "BF16", (64, 64)),
+        TensorInfo("model.layers.0.engram.embed.weight", "BF16", (64, 64)),
+        TensorInfo("model.layers.0.attn.compressor.wgate.weight", "BF16", (64, 64)),
+        TensorInfo("model.layers.1.mlp.experts.0.up_proj.weight", "BF16", (64, 64)),
+    ]
+    risks = detect_alignment_risks(tensors, mtp_layer_ids=(1,))
+    by_template = {risk["template"]: risk for risk in risks}
+    assert set(by_template) == {
+        "model.layers.N.self_attn.q_proj.weight",
+        "model.layers.N.mlp.experts.N.up_proj.weight",
+    }
+    assert by_template["model.layers.N.self_attn.q_proj.weight"]["family"] == "attention"
+    assert by_template["model.layers.N.mlp.experts.N.up_proj.weight"]["family"] == "mtp"
+
+
+def test_inspection_reads_mtp_tail_layers_from_nested_text_config(tmp_path):
+    model = tmp_path / "nested_mtp"
+    make_model(
+        model,
+        [
+            tensor("model.layers.0.mlp.experts.0.up_proj.weight", (8, 8)),
+            tensor("model.layers.1.mlp.experts.0.up_proj.weight", (8, 8)),
+        ],
+        config={
+            "architectures": ["GlmMoeDsaForCausalLM"],
+            "text_config": {"num_hidden_layers": 1, "num_nextn_predict_layers": 1},
+        },
+    )
+    inspection = inspect_autoround_model(str(model))
+    assert inspection.status == "resolved"
+    by_name = {family.name: family for family in inspection.module_families}
+    assert by_name["routed_experts"].tensor_count == 1
+    assert by_name["mtp"].tensor_count == 1
+
+
+def test_inspect_default_remote_header_budget(monkeypatch):
+    from inc_auto_quant.inspection import TensorInfo
+
+    captured = {}
+
+    def fake_load_remote(model, revision, token, read_headers, max_headers):
+        captured["max_headers"] = max_headers
+        return (
+            {"architectures": ["LlamaForCausalLM"]},
+            [TensorInfo("model.layers.0.self_attn.q_proj.weight", "BF16", (4, 4))],
+            {"files": [], "header_coverage": "complete"},
+        )
+
+    monkeypatch.setattr("inc_auto_quant.inspection._load_remote", fake_load_remote)
+    inspection = inspect_autoround_model("org/tiny")
+    assert captured["max_headers"] == 512
+    assert inspection.status == "resolved"

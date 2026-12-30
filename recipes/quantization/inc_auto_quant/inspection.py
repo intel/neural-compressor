@@ -51,11 +51,19 @@ _FAMILY_ORDER = (
     "ple",
     "hyper_connection",
     "indexer",
+    "engram",
+    "compressor",
     "norms",
     "other",
 )
 _MOE_KEYS = ("num_experts_per_tok", "n_routed_experts", "num_local_experts", "num_experts", "moe_num_experts")
 _NUMERIC = re.compile(r"\.\d+\.")
+_LAYER_INDEX = re.compile(r"(?:^|\.)layers\.(\d+)\.")
+#: Default number of remote safetensors headers to read via HTTP Range. Large
+#: checkpoints (DeepSeek/GLM/Hy4) commonly have 48-245 shards; header-only
+#: inspection is cheap per shard, while stopping early leaves the inspection
+#: ``needs_review`` (``remote_header_coverage_partial``).
+DEFAULT_MAX_REMOTE_HEADERS = 512
 
 
 class InspectionError(RuntimeError):
@@ -423,8 +431,42 @@ def _normalize(name: str) -> str:
     return _NUMERIC.sub(".N.", name)
 
 
-def classify_tensor(name: str) -> str:
+def _config_field(config: Mapping[str, Any] | None, name: str) -> int | None:
+    if not isinstance(config, Mapping):
+        return None
+    sources = [config]
+    text_config = config.get("text_config")
+    if isinstance(text_config, Mapping):
+        sources.append(text_config)
+    for source in sources:
+        value = source.get(name)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def _mtp_layer_ids_from_config(config: Mapping[str, Any] | None) -> frozenset[int]:
+    """Layer ids that belong to the MTP/nextn tail.
+
+    Architectures such as GLM-5.3-Flash / GLM-5.3 keep MTP layers at
+    ``layers.<num_hidden_layers>...`` instead of naming them ``mtp.*``. The
+    tail layer ids are ``num_hidden_layers`` .. ``num_hidden_layers +
+    num_nextn_predict_layers - 1`` (read from the top level or ``text_config``).
+    """
+
+    num_layers = _config_field(config, "num_hidden_layers")
+    nextn = _config_field(config, "num_nextn_predict_layers") or 0
+    if num_layers is None or nextn <= 0:
+        return frozenset()
+    return frozenset(range(num_layers, num_layers + nextn))
+
+
+def classify_tensor(name: str, *, mtp_layer_ids: Sequence[int] | frozenset[int] = ()) -> str:
     low = name.lower()
+    if mtp_layer_ids:
+        match = _LAYER_INDEX.search(low)
+        if match and int(match.group(1)) in mtp_layer_ids:
+            return "mtp"
     if "lm_head" in low:
         return "lm_head"
     if any(key in low for key in ("embed_tokens", "word_embeddings", "wte", "wpe")):
@@ -435,9 +477,9 @@ def classify_tensor(name: str) -> str:
         return "routed_experts"
     if ".mlp.gate." in low or ".router." in low or low.rsplit(".", 1)[-1] == "gate" and "gate_proj" not in low:
         return "router"
-    if any(key in low for key in ("vision", "visual", "multi_modal", "mm_projector", ".vit.", "vit_")):
+    if any(key in low for key in ("vision", "visual", "multi_modal", "mm_projector", ".vit.", "vit_", "vit.")):
         return "vision"
-    if any(key in low for key in ("mtp", "nextn", "eh_proj")):
+    if any(key in low for key in ("mtp", "nextn", "eh_proj", "dfly", "hidden_correction")):
         return "mtp"
     if any(key in low for key in ("per_layer_embed", "ple_embedding", "ngram_embedding")) or re.search(
         r"(^|[._])ple([._]|$)", low
@@ -447,6 +489,10 @@ def classify_tensor(name: str) -> str:
         return "hyper_connection"
     if "indexer" in low:
         return "indexer"
+    if "engram" in low:
+        return "engram"
+    if "compressor" in low:
+        return "compressor"
     if any(key in low for key in ("self_attn", ".attn.", "linear_attn", ".mixer.", "mamba.")):
         return "attention"
     if any(key in low for key in ("norm", "layernorm", ".ln_")):
@@ -458,10 +504,12 @@ def classify_tensor(name: str) -> str:
     return "other"
 
 
-def _families(tensors: Sequence[TensorInfo]) -> tuple[ModuleFamily, ...]:
+def _families(
+    tensors: Sequence[TensorInfo], *, mtp_layer_ids: Sequence[int] | frozenset[int] = ()
+) -> tuple[ModuleFamily, ...]:
     groups: dict[str, list[TensorInfo]] = {}
     for tensor in tensors:
-        groups.setdefault(classify_tensor(tensor.name), []).append(tensor)
+        groups.setdefault(classify_tensor(tensor.name, mtp_layer_ids=mtp_layer_ids), []).append(tensor)
     result = []
     for family in _FAMILY_ORDER:
         items = groups.get(family)
@@ -480,8 +528,16 @@ def _families(tensors: Sequence[TensorInfo]) -> tuple[ModuleFamily, ...]:
     return tuple(result)
 
 
-def _unknowns(tensors: Sequence[TensorInfo]) -> tuple[str, ...]:
-    other = sorted({_normalize(tensor.name) for tensor in tensors if classify_tensor(tensor.name) == "other"})
+def _unknowns(
+    tensors: Sequence[TensorInfo], *, mtp_layer_ids: Sequence[int] | frozenset[int] = ()
+) -> tuple[str, ...]:
+    other = sorted(
+        {
+            _normalize(tensor.name)
+            for tensor in tensors
+            if classify_tensor(tensor.name, mtp_layer_ids=mtp_layer_ids) == "other"
+        }
+    )
     if not other:
         return () if tensors else ("tensor_metadata_unavailable",)
     shown = other[:50]
@@ -511,8 +567,8 @@ class GenericAnalysisProvider:
             "structure.vision": "supported" if has_vision else "unsupported",
             "structure.text_config": "supported" if text_config else "unsupported",
         }
-        families = _families(context.tensors)
-        unknowns = _unknowns(context.tensors)
+        families = _families(context.tensors, mtp_layer_ids=_mtp_layer_ids_from_config(config))
+        unknowns = _unknowns(context.tensors, mtp_layer_ids=_mtp_layer_ids_from_config(config))
         return AnalysisContribution(
             module_families=families,
             capabilities=capabilities,
@@ -549,7 +605,7 @@ def inspect_autoround_model(
     read_headers: bool = True,
     token: str | None = None,
     local_only: bool = False,
-    max_remote_headers: int = 16,
+    max_remote_headers: int = DEFAULT_MAX_REMOTE_HEADERS,
     providers: Sequence[AnalysisProvider] | None = None,
     advisor=None,
     constraints=None,
@@ -659,14 +715,15 @@ def detect_alignment_risks(
     tensors: Sequence[TensorInfo],
     *,
     min_block_dim: int = 128,
+    mtp_layer_ids: Sequence[int] | frozenset[int] = (),
 ) -> list[dict[str, Any]]:
     """Detect 2D+ weight projections with dimensions unsafe for block-scaled kernels."""
-    skip_families = {"embedding", "lm_head", "norms", "router", "ple", "vision"}
+    skip_families = {"embedding", "lm_head", "norms", "router", "ple", "vision", "engram", "compressor"}
     grouped: dict[str, dict[str, Any]] = {}
     for tensor in tensors:
         if len(tensor.shape) < 2 or not tensor.name.endswith(".weight"):
             continue
-        family = classify_tensor(tensor.name)
+        family = classify_tensor(tensor.name, mtp_layer_ids=mtp_layer_ids)
         if family in skip_families:
             continue
         rows, cols = tensor.shape[-2], tensor.shape[-1]
@@ -701,7 +758,7 @@ def inspect_model_details(
     revision: str = "main",
     local_only: bool = False,
     token: str | None = None,
-    max_remote_headers: int = 16,
+    max_remote_headers: int = DEFAULT_MAX_REMOTE_HEADERS,
 ) -> dict[str, Any]:
     """Return rich structural diagnostics (templates, alignment risks, TP/thinking hints)."""
     path = Path(model).expanduser()
@@ -733,6 +790,7 @@ def inspect_model_details(
     else:
         arch_list = []
 
+    layer_mtp_ids = _mtp_layer_ids_from_config(config)
     templates: dict[str, dict[str, Any]] = {}
     total_params = 0
     for tensor in tensors:
@@ -743,7 +801,7 @@ def inspect_model_details(
                 templates[norm] = {
                     "shape": list(tensor.shape),
                     "dtype": tensor.dtype,
-                    "family": classify_tensor(tensor.name),
+                    "family": classify_tensor(tensor.name, mtp_layer_ids=layer_mtp_ids),
                     "count": 0,
                 }
             templates[norm]["count"] += 1
@@ -765,7 +823,7 @@ def inspect_model_details(
         "parameter_count": total_params,
         "recommended_tp_size": rec_tp,
         "module_templates": {key: templates[key] for key in sorted(templates)},
-        "alignment_risks": detect_alignment_risks(tensors),
+        "alignment_risks": detect_alignment_risks(tensors, mtp_layer_ids=layer_mtp_ids),
         "tensor_names": [tensor.name for tensor in tensors],
     }
 

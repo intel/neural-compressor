@@ -24,6 +24,7 @@
       "items": {"type": "string"}
     },
     "export_format": {"type": "string", "minLength": 1, "default": "auto_round"},
+    "model_free": {"type": "boolean", "default": false},
     "benchmark": {
       "anyOf": [
         {"$ref": "common.schema.json#/$defs/benchmarkEvalConfig"},

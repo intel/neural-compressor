@@ -106,6 +106,34 @@ def test_resolve_without_recipe_is_explicit():
     assert plan.recipe_sha256 is None
 
 
+def test_resolve_recipe_accepts_onpar_serving_args():
+    onpar_recipe = recipe(
+        serve_args={
+            "kv_cache_dtype": "fp8",
+            "block_size": 128,
+            "safetensors_load_strategy": "prefetch",
+            "disable_custom_all_reduce": True,
+            "attention_config": {"backend": "FLASHINFER_MLA_SPARSE_DSV41", "indexer_kv_dtype": "mxfp4"},
+            "engram_config": {"cpu_offload": True},
+            "kernel_config": {"linear_backend_per_quant": {"mxfp4_w4a16": "humming"}},
+        }
+    )
+    plan = resolve_recipe(
+        onpar_recipe,
+        config(),
+        model="org/model",
+        runtime={"vllm_commit": "b" * 40},
+    )
+    assert plan.recipe_status == "matched"
+    assert plan.serve_args["block_size"] == 128
+    assert plan.serve_args["attention_config"]["backend"] == "FLASHINFER_MLA_SPARSE_DSV41"
+    assert plan.serve_args["engram_config"] == {"cpu_offload": True}
+    assert plan.serve_args["kernel_config"] == {"linear_backend_per_quant": {"mxfp4_w4a16": "humming"}}
+    assert "--safetensors-load-strategy" in plan.eval_args["EXTRA_SERVE_ARGS"]
+    assert "--disable-custom-all-reduce" in plan.eval_args["EXTRA_SERVE_ARGS"]
+    assert "--attention-config" in plan.eval_args["EXTRA_SERVE_ARGS"]
+
+
 def test_release_version_pin_and_compact_dual_channel_serve_args():
     pin = VllmVersionPin("release", version="0.8.5")
     assert pin.to_dict()["version"] == "0.8.5"

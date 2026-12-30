@@ -260,3 +260,15 @@ def test_candidate_identity_is_config_bound():
     assert first.candidate_id.startswith("same--")
     with pytest.raises(CandidateError, match="requested_config_sha256"):
         Candidate("same", {"scheme": "W4A16"}, requested_config_sha256="0" * 64)
+
+
+def test_builtin_candidates_protect_engram_and_compressor_families():
+    candidate = next(
+        candidate
+        for candidate in build_scheme_candidates(
+            analysis(families=FAMILIES + ("engram", "compressor")), probe=probe()
+        )
+        if candidate.name == "conservative"
+    )
+    assert "engram" in candidate.config["ignore_layers"]
+    assert "compressor" in candidate.config["ignore_layers"]

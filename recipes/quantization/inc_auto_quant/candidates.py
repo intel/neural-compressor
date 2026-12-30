@@ -40,6 +40,8 @@ FAMILY_IGNORE_PATTERNS: dict[str, tuple[str, ...]] = {
     "ple": ("ple",),
     "hyper_connection": ("hyper_connection",),
     "indexer": ("indexer",),
+    "engram": ("engram",),
+    "compressor": ("compressor",),
     "attention": ("self_attn", "linear_attn"),
     "shared_expert": ("shared_expert",),
     "norms": ("norm",),
@@ -122,7 +124,18 @@ _RECIPE_ALGORITHMS = {
     "auto-round-light": ("auto_round",),
     "auto-round-best": ("auto_round",),
 }
-_BASE_PROTECTED = ("router", "embedding", "lm_head", "vision", "mtp", "ple", "hyper_connection", "indexer")
+_BASE_PROTECTED = (
+    "router",
+    "embedding",
+    "lm_head",
+    "vision",
+    "mtp",
+    "ple",
+    "hyper_connection",
+    "indexer",
+    "engram",
+    "compressor",
+)
 
 
 class CandidateError(ValueError):

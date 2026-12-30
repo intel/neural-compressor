@@ -651,6 +651,7 @@ _RUN_SPEC_FIELDS = frozenset(
         "candidates",
         "ignore_layers",
         "export_format",
+        "model_free",
         "benchmark",
         "evaluation_id",
         "tolerable_loss",
@@ -723,6 +724,7 @@ class AutoQuantConfig:
     candidates: tuple[Candidate, ...] = ()
     ignore_layers: tuple[str, ...] = ()
     export_format: str = "auto_round"
+    model_free: bool = False
     benchmark: BenchmarkEvalConfig | None = None
     evaluation_id: str = ""
     tolerable_loss: float | None = 0.02
@@ -777,6 +779,7 @@ class AutoQuantConfig:
             "candidates": [candidate.to_dict() for candidate in self.candidates],
             "ignore_layers": list(self.ignore_layers),
             "export_format": self.export_format,
+            "model_free": self.model_free,
             "benchmark": self.benchmark.to_dict() if self.benchmark is not None else None,
             "evaluation_id": self.evaluation_id,
             "tolerable_loss": self.tolerable_loss,
@@ -821,6 +824,7 @@ class AutoQuantConfig:
             candidates=tuple(Candidate.from_dict(item) for item in data.get("candidates", ())),
             ignore_layers=tuple(data.get("ignore_layers", ())),
             export_format=str(data.get("export_format", "auto_round")),
+            model_free=_spec_bool(data, "model_free", False),
             benchmark=BenchmarkEvalConfig.from_dict(benchmark_raw) if benchmark_raw is not None else None,
             evaluation_id=str(data.get("evaluation_id", "")),
             tolerable_loss=data.get("tolerable_loss", 0.02),
@@ -1091,7 +1095,7 @@ def _build_candidates_for_spec(
             algorithms = build_algorithm_candidates(probe=probe)
             runtime_cfg = {
                 "device_map": "auto",
-                "model_free": False,
+                "model_free": spec.model_free,
                 "export_format": spec.export_format,
                 "reloading": False,
             }
@@ -1109,6 +1113,8 @@ def _build_candidates_for_spec(
                 "device_map": "auto",
                 "reloading": False,
             }
+            if spec.model_free:
+                fast_cfg["model_free"] = True
             tuned_cfg: dict[str, Any] = {
                 "scheme": scheme_name,
                 "iters": 200,
@@ -1117,7 +1123,8 @@ def _build_candidates_for_spec(
                 "reloading": False,
             }
             built.append(Candidate(name=f"{slug}-rtn", config=fast_cfg, rationale=f"Fast RTN {scheme_name}"))
-            built.append(Candidate(name=f"{slug}-tuned", config=tuned_cfg, rationale=f"Calibrated {scheme_name}"))
+            if not spec.model_free:
+                built.append(Candidate(name=f"{slug}-tuned", config=tuned_cfg, rationale=f"Calibrated {scheme_name}"))
 
         prepared = []
         for cand in built:

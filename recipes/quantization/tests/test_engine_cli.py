@@ -511,8 +511,99 @@ def test_quant_run_spec_rejects_unknown_fields_and_non_boolean_flags(tmp_path):
     with pytest.raises(WorkflowError, match="candidate_order"):
         AutoQuantConfig.from_dict({**base, "candidate_order": "random"})
     # A spec written by to_dict() must load back unchanged (workflow_plan.json path).
-    spec = AutoQuantConfig.from_dict({**base, "stop_on_first_pass": True, "heuristic_repair": True})
+    spec = AutoQuantConfig.from_dict(
+        {**base, "stop_on_first_pass": True, "heuristic_repair": True, "model_free": True}
+    )
     assert AutoQuantConfig.from_dict(spec.to_dict()) == spec
+    assert spec.to_dict()["model_free"] is True
+    with pytest.raises(WorkflowError, match="model_free.*boolean"):
+        AutoQuantConfig.from_dict({**base, "model_free": "true"})
+    validate_schema("quant_run_spec", spec.to_dict())
+
+
+def test_model_free_spec_propagates_to_generated_candidates(tmp_path):
+    model_dir = write_checkpoint(tmp_path / "model")
+    workdir = tmp_path / "model_free_plan"
+    engine = AutoQuantWorkflow(
+        workdir,
+        preflight_probe=FakePreflightProbe(),
+        capability_probe=DeclaredCapabilityProbe(),
+    )
+    plan = engine.plan(
+        AutoQuantConfig(
+            model=str(model_dir),
+            workdir=workdir,
+            schemes=("MXFP8",),
+            model_free=True,
+        )
+    )
+    candidates = plan.sweep_plan.candidates
+    assert candidates
+    assert all(candidate.config.get("model_free") is True for candidate in candidates)
+    # Model-free only supports a plain RTN pipeline; tuned pipelines are skipped.
+    assert all("recipe" in candidate.config for candidate in candidates)
+    assert all(candidate.config.get("recipe") == "rtn" for candidate in candidates)
+
+
+def test_model_free_spec_skips_tuned_custom_scheme_candidate(tmp_path):
+    model_dir = write_checkpoint(tmp_path / "model")
+    workdir = tmp_path / "model_free_custom"
+    engine = AutoQuantWorkflow(
+        workdir,
+        preflight_probe=FakePreflightProbe(),
+        capability_probe=DeclaredCapabilityProbe(),
+    )
+    plan = engine.plan(
+        AutoQuantConfig(
+            model=str(model_dir),
+            workdir=workdir,
+            schemes=("CUSTOM_MX",),
+            model_free=True,
+        )
+    )
+    candidates = plan.sweep_plan.candidates
+    assert [candidate.name for candidate in candidates] == ["custom_mx-rtn"]
+    assert candidates[0].config["model_free"] is True
+
+
+def test_explicit_onpar_candidate_spec_validates_and_plans(tmp_path):
+    model_dir = write_checkpoint(tmp_path / "model")
+    data = {
+        "schema_version": 2,
+        "model": str(model_dir),
+        "workdir": str(tmp_path / "onpar_plan"),
+        "candidates": [
+            {
+                "name": "onpar-test",
+                "config": {
+                    "scheme": "MXFP8",
+                    "model_free": True,
+                    "export_format": "llm_compressor",
+                    "ignore_layers": "lm_head,embed_tokens",
+                    "quant_lm_head": True,
+                    "layer_config": {"layers.0.self_attn.q_proj": {"bits": 4, "data_type": "mx_fp"}},
+                },
+                "rationale": "module-for-module on-par",
+                "eval_args": {},
+                "origin": None,
+                "proxy_of": None,
+            }
+        ],
+        "tolerable_loss": None,
+    }
+    spec = AutoQuantConfig.from_dict(data)
+    validate_schema("quant_run_spec", spec.to_dict())
+    workflow = AutoQuantWorkflow(
+        tmp_path / "onpar_plan",
+        preflight_probe=FakePreflightProbe(),
+        capability_probe=DeclaredCapabilityProbe(),
+    )
+    plan = workflow.plan(spec)
+    candidate = plan.sweep_plan.candidates[0]
+    assert candidate.config["model_free"] is True
+    assert candidate.config["export_format"] == "llm_compressor"
+    assert candidate.config["layer_config"]["layers.0.self_attn.q_proj"] == {"bits": 4, "data_type": "mx_fp"}
+    assert candidate.config["quant_lm_head"] is True
 
 
 def test_schema_version_1_config_keys_load_with_deprecation_warning(tmp_path):
