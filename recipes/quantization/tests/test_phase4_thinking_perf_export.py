@@ -631,6 +631,116 @@ def test_audit_catches_zero_packed_layers_and_fused_projection_mismatch(tmp_path
     assert any(i["kind"] == "fused_projection_mismatch" for i in mm_report.issues)
 
 
+def test_audit_catches_mxfp_scale_layout_mismatch_and_accepts_valid_mxfp(tmp_path: Path):
+    # 1. Fake MXFP8 export: config claims mxfp8-quantized but weights are still F32 block-128 (Hy4-style passthrough)
+    bad = tmp_path / "mxfp8_block_passthrough"
+    bad.mkdir()
+    (bad / "config.json").write_text(
+        json.dumps(
+            {
+                "quantization_config": {
+                    "format": "mixed-precision",
+                    "quant_method": "compressed-tensors",
+                    "config_groups": {
+                        "group_0": {
+                            "format": "mxfp8-quantized",
+                            "targets": ["Linear"],
+                            "weights": {"num_bits": 8, "group_size": 32, "scale_dtype": "torch.uint8"},
+                        }
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    _write_safetensors(
+        bad / "model.safetensors",
+        {
+            "model.layers.0.self_attn.o_proj.weight": ("F8_E4M3", [64, 128], b"\x01" * (64 * 128)),
+            "model.layers.0.self_attn.o_proj.weight_scale": ("F32", [2, 4], b"\x01" * (2 * 4 * 4)),
+        },
+    )
+    bad_report = audit_autoround_export(bad)
+    assert bad_report.status == "failed"
+    assert any(issue["kind"] == "scale_layout_mismatch" for issue in bad_report.issues)
+
+    # 2. Valid mixed mxfp4/mxfp8 checkpoint passes layout checks
+    good = tmp_path / "mxfp_mixed_valid"
+    good.mkdir()
+    (good / "config.json").write_text(
+        json.dumps(
+            {
+                "quantization_config": {
+                    "format": "mixed-precision",
+                    "quant_method": "compressed-tensors",
+                    "config_groups": {
+                        "group_0": {"format": "mxfp8-quantized", "targets": ["Linear"]},
+                        "group_1": {"format": "mxfp4-pack-quantized", "targets": ["RoutedExperts"]},
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    _write_safetensors(
+        good / "model.safetensors",
+        {
+            "model.layers.0.self_attn.o_proj.weight": ("F8_E4M3", [64, 128], b"\x01" * (64 * 128)),
+            "model.layers.0.self_attn.o_proj.weight_scale": ("U8", [64, 4], b"\x7f" * (64 * 4)),
+            "model.layers.0.mlp.experts.0.up_proj.weight_packed": ("U8", [64, 64], b"\x11" * (64 * 64)),
+            "model.layers.0.mlp.experts.0.up_proj.weight_scale": ("U8", [64, 4], b"\x7f" * (64 * 4)),
+        },
+    )
+    good_report = audit_autoround_export(good)
+    assert not any(issue["kind"] == "scale_layout_mismatch" for issue in good_report.issues)
+
+    # 3. Corrupted mxfp4 layout is caught too
+    bad_mxfp4 = tmp_path / "mxfp4_bad_shape"
+    bad_mxfp4.mkdir()
+    (bad_mxfp4 / "config.json").write_text(
+        json.dumps(
+            {
+                "quantization_config": {
+                    "format": "mixed-precision",
+                    "quant_method": "compressed-tensors",
+                    "config_groups": {
+                        "group_0": {"format": "mxfp4-pack-quantized", "targets": ["RoutedExperts"]}
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    _write_safetensors(
+        bad_mxfp4 / "model.safetensors",
+        {
+            "model.layers.0.mlp.experts.0.up_proj.weight_packed": ("U8", [64, 64], b"\x11" * (64 * 64)),
+            "model.layers.0.mlp.experts.0.up_proj.weight_scale": ("U8", [64, 8], b"\x7f" * (64 * 8)),
+        },
+    )
+    bad_mxfp4_report = audit_autoround_export(bad_mxfp4)
+    assert any(issue["kind"] == "scale_layout_mismatch" for issue in bad_mxfp4_report.issues)
+
+
+def test_repair_fills_missing_index_total_size(tmp_path: Path):
+    ckpt = tmp_path / "missing_total"
+    ckpt.mkdir()
+    (ckpt / "config.json").write_text(
+        json.dumps({"quantization_config": {"quant_method": "auto-round"}}), encoding="utf-8"
+    )
+    payload = _write_safetensors(
+        ckpt / "model.safetensors",
+        {"a.weight": ("BF16", [4], b"\x00" * 8)},
+    )
+    (ckpt / "model.safetensors.index.json").write_text(
+        json.dumps({"weight_map": {"a.weight": "model.safetensors"}}), encoding="utf-8"
+    )
+    receipt = repair_exported_checkpoint(None, ckpt)
+    assert "repair_index_total_size" in receipt.actions
+    index = json.loads((ckpt / "model.safetensors.index.json").read_text(encoding="utf-8"))
+    assert index["metadata"]["total_size"] == payload
+
+
 def test_repair_exported_checkpoint_restores_structure_and_passes_sweep_audit(tmp_path: Path):
     source = _make_source_model(tmp_path / "src_vl", thinking_capable=True, multimodal_nested=True)
     cand = Candidate("mxfp4-vl", {"scheme": "MXFP4", "iters": 0})
@@ -766,3 +876,37 @@ def test_inc_autoround_config_bidirectional_conversion():
     assert round_tripped["data_type"] == "mx_fp"
     assert round_tripped["sym"] is True
     assert round_tripped["reloading"] is False
+
+
+def test_repair_retargets_exact_lm_head_target_for_vllm(tmp_path: Path):
+    ckpt = tmp_path / "retarget_lm_head"
+    ckpt.mkdir()
+    (ckpt / "config.json").write_text(
+        json.dumps(
+            {
+                "quantization_config": {
+                    "quant_method": "compressed-tensors",
+                    "config_groups": {
+                        "group_0": {"format": "mxfp8-quantized", "targets": ["Linear", "lm_head"]},
+                        "group_1": {"format": "mxfp8-quantized", "targets": ["lm_head_proj"]},
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    standalone = {
+        "quant_method": "compressed-tensors",
+        "config_groups": {"group_0": {"format": "mxfp8-quantized", "targets": ["lm_head"]}},
+    }
+    (ckpt / "quantization_config.json").write_text(json.dumps(standalone), encoding="utf-8")
+
+    receipt = repair_exported_checkpoint(None, ckpt)
+    assert "retarget_lm_head_for_vllm" in receipt.actions
+    config = json.loads((ckpt / "config.json").read_text(encoding="utf-8"))
+    groups = config["quantization_config"]["config_groups"]
+    assert groups["group_0"]["targets"] == ["Linear", "re:.*lm_head.*"]
+    assert groups["group_1"]["targets"] == ["lm_head_proj"]
+    standalone_after = json.loads((ckpt / "quantization_config.json").read_text(encoding="utf-8"))
+    assert standalone_after["config_groups"]["group_0"]["targets"] == ["re:.*lm_head.*"]
+    assert receipt.actions.count("retarget_lm_head_for_vllm") == 2

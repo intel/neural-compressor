@@ -56,6 +56,81 @@ _FUSED_GROUPS: tuple[tuple[str, ...], ...] = (
 )
 _EXPORT_OWNED_CONFIG_KEYS = frozenset({"quantization_config", "torch_dtype", "dtype", "_name_or_path"})
 _LAYER_PROJ_RE = re.compile(r"^(.*\b(?:layers|blocks|h)\.\d+\.[^.]+)\.(q_proj|k_proj|v_proj|gate_proj|up_proj)\.(.+)$")
+_MXFP_GROUP_FORMATS = frozenset({"mxfp4-pack-quantized", "mxfp8-quantized"})
+
+
+def _mxfp_group_formats(qcfg: Mapping[str, Any]) -> set[str]:
+    formats: set[str] = set()
+    raw_groups = qcfg.get("config_groups")
+    if isinstance(raw_groups, Mapping):
+        for group in raw_groups.values():
+            if isinstance(group, Mapping) and isinstance(group.get("format"), str) and group["format"]:
+                formats.add(group["format"])
+    top = qcfg.get("format")
+    if isinstance(top, str) and top and top != "mixed-precision":
+        formats.add(top)
+    return formats
+
+
+def _check_mxfp_scale_layout(
+    tensor_meta: Mapping[str, tuple[str, tuple[int, ...]]], formats: set[str]
+) -> list[dict[str, str]]:
+    """Check that MXFP weight/scale dtypes and group shapes match the declared format.
+
+    Mirrors the real-world failure where a block-FP8 source was passed through
+    unchanged while the exported config claimed ``mxfp8-quantized`` (scale stayed
+    F32 block-128 instead of U8 group-32).
+    """
+
+    issues: list[dict[str, str]] = []
+    if "mxfp8-quantized" in formats:
+        for name, (dtype, shape) in sorted(tensor_meta.items()):
+            if not name.endswith(".weight_scale"):
+                continue
+            module = name[: -len(".weight_scale")]
+            weight = tensor_meta.get(module + ".weight")
+            if weight is None:
+                continue
+            weight_dtype, weight_shape = weight
+            problem = None
+            if dtype != "U8":
+                problem = f"mxfp8 weight_scale dtype is {dtype}, expected U8 (E8M0)"
+            elif weight_dtype != "F8_E4M3":
+                problem = f"mxfp8 weight dtype is {weight_dtype}, expected F8_E4M3"
+            elif len(shape) == 2 and len(weight_shape) == 2:
+                expected_cols = (weight_shape[-1] + 31) // 32
+                if shape[0] != weight_shape[0] or shape[-1] != expected_cols:
+                    problem = (
+                        f"mxfp8 weight_scale shape {list(shape)} does not match weight {list(weight_shape)} "
+                        f"(expected [out, ceil(in/32)] = [{weight_shape[0]}, {expected_cols}])"
+                    )
+            if problem:
+                issues.append({"kind": "scale_layout_mismatch", "detail": f"{module}: {problem}"})
+    if "mxfp4-pack-quantized" in formats:
+        for name, (dtype, shape) in sorted(tensor_meta.items()):
+            if not name.endswith(".weight_packed"):
+                continue
+            module = name[: -len(".weight_packed")]
+            scale = tensor_meta.get(module + ".weight_scale")
+            problem = None
+            if dtype != "U8":
+                problem = f"mxfp4 weight_packed dtype is {dtype}, expected U8"
+            elif scale is None:
+                problem = "mxfp4 module is missing weight_scale"
+            else:
+                scale_dtype, scale_shape = scale
+                if scale_dtype != "U8":
+                    problem = f"mxfp4 weight_scale dtype is {scale_dtype}, expected U8 (E8M0)"
+                elif len(shape) == 2 and len(scale_shape) == 2:
+                    expected_cols = (shape[-1] + 15) // 16
+                    if scale_shape[0] != shape[0] or scale_shape[-1] != expected_cols:
+                        problem = (
+                            f"mxfp4 weight_scale shape {list(scale_shape)} does not match packed weight "
+                            f"{list(shape)} (expected [{shape[0]}, {expected_cols}])"
+                        )
+            if problem:
+                issues.append({"kind": "scale_layout_mismatch", "detail": f"{module}: {problem}"})
+    return issues
 
 
 def _read_safetensors_raw_header(path: Path) -> tuple[dict[str, Any], int]:
@@ -199,6 +274,7 @@ def check_quantized_export_semantics(checkpoint: str | Path) -> list[dict[str, s
 
     issues: list[dict[str, str]] = []
     tensor_dtypes: dict[str, str] = {}
+    tensor_meta: dict[str, tuple[str, tuple[int, ...]]] = {}
     for shard in sorted(root.glob("*.safetensors")):
         try:
             header, _ = _read_safetensors_raw_header(shard)
@@ -207,6 +283,9 @@ def check_quantized_export_semantics(checkpoint: str | Path) -> list[dict[str, s
         for name, entry in header.items():
             if name != "__metadata__" and isinstance(entry, Mapping) and isinstance(entry.get("dtype"), str):
                 tensor_dtypes[name] = entry["dtype"]
+                raw_shape = entry.get("shape")
+                shape = tuple(int(dim) for dim in raw_shape) if isinstance(raw_shape, list) else ()
+                tensor_meta[name] = (entry["dtype"], shape)
 
     if tensor_dtypes:
         has_quant_tensor = any(
@@ -287,6 +366,10 @@ def check_quantized_export_semantics(checkpoint: str | Path) -> list[dict[str, s
                 )
                 break
 
+    formats = _mxfp_group_formats(qcfg)
+    if formats and formats <= _MXFP_GROUP_FORMATS:
+        issues.extend(_check_mxfp_scale_layout(tensor_meta, formats))
+
     return issues
 
 
@@ -334,6 +417,34 @@ def _fill_fused_gate_up_gaps(export_cfg: dict[str, Any]) -> list[str]:
     return sorted(added)
 
 
+def _retarget_lm_head_for_vllm(qcfg: Any) -> bool:
+    """Rewrite an exact ``lm_head`` compressed-tensors target to ``re:.*lm_head.*``.
+
+    vLLM registers the LM head under a ``language_model.`` prefix for multimodal
+    wrappers (e.g. Qwen3.5 VL: ``language_model.lm_head``), so an exact-name
+    target matches nothing: the head stays unquantized and weight loading fails
+    with ``There is no module or parameter named 'lm_head.weight_packed'``. The
+    regex matches both the plain and the prefixed runtime names.
+    """
+    if not isinstance(qcfg, dict):
+        return False
+    changed = False
+    groups = qcfg.get("config_groups")
+    if not isinstance(groups, dict):
+        return False
+    for group in groups.values():
+        if not isinstance(group, dict):
+            continue
+        targets = group.get("targets")
+        if not isinstance(targets, list):
+            continue
+        for idx, target in enumerate(targets):
+            if target == "lm_head":
+                targets[idx] = "re:.*lm_head.*"
+                changed = True
+    return changed
+
+
 @dataclass(frozen=True)
 class ExportRepairReceipt:
     repaired: bool
@@ -361,8 +472,11 @@ def repair_exported_checkpoint(
     Repairs applied (when safe and verifiable):
     1. Restore structural ``config.json`` fields stripped by AutoRound while keeping ``quantization_config``.
     2. Fill ``*.gate_up_proj`` in ``quantization_config.extra_config`` when ``gate_proj`` and ``up_proj`` match.
-    3. Normalize ``model.safetensors.index.json`` ``metadata.total_size`` to exact integer shard payload bytes.
-    4. Copy missing ``chat_template.jinja`` from local *source_model* so vLLM/Thinking detection stays consistent.
+    3. Rewrite an exact ``lm_head`` compressed-tensors target to ``re:.*lm_head.*`` so vLLM
+       binds the quantized head under its runtime name (multimodal wrappers register
+       ``language_model.lm_head``).
+    4. Normalize ``model.safetensors.index.json`` ``metadata.total_size`` to exact integer shard payload bytes.
+    5. Copy missing ``chat_template.jinja`` from local *source_model* so vLLM/Thinking detection stays consistent.
     """
     root = Path(export_dir).expanduser().resolve()
     actions: list[dict[str, Any]] = []
@@ -389,7 +503,8 @@ def repair_exported_checkpoint(
                 if isinstance(source_cfg, Mapping):
                     restored_keys = _restore_structural_fields(source_cfg, export_cfg)
             added_fused = _fill_fused_gate_up_gaps(export_cfg)
-            if restored_keys or added_fused:
+            retargeted_lm_head = _retarget_lm_head_for_vllm(export_cfg.get("quantization_config"))
+            if restored_keys or added_fused or retargeted_lm_head:
                 if receipt_path is not None:
                     receipt_path.parent.mkdir(parents=True, exist_ok=True)
                     (receipt_path.parent / "config.json.autoround.bak").write_bytes(original_bytes)
@@ -398,6 +513,22 @@ def repair_exported_checkpoint(
                     actions.append({"kind": "restore_config_structure", "keys": restored_keys})
                 if added_fused:
                     actions.append({"kind": "fill_fused_gate_up_extra_config", "count": len(added_fused)})
+                if retargeted_lm_head:
+                    actions.append({"kind": "retarget_lm_head_for_vllm", "target": "re:.*lm_head.*"})
+
+    # Keep a standalone quantization_config.json (if the exporter wrote one)
+    # consistent with the retargeted config.json.
+    standalone_qc_path = root / "quantization_config.json"
+    if standalone_qc_path.is_file():
+        try:
+            standalone_qc = json.loads(standalone_qc_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            standalone_qc = None
+        if isinstance(standalone_qc, dict) and _retarget_lm_head_for_vllm(standalone_qc):
+            standalone_qc_path.write_text(
+                json.dumps(standalone_qc, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            actions.append({"kind": "retarget_lm_head_for_vllm", "file": "quantization_config.json"})
 
     index_path = root / "model.safetensors.index.json"
     shards = sorted(root.glob("*.safetensors"))
@@ -429,7 +560,7 @@ def repair_exported_checkpoint(
                         meta = {}
                         index_data["metadata"] = meta
                     old_total = meta.get("total_size")
-                    if old_total is not None and (type(old_total) is not int or old_total != payload_sum):
+                    if old_total is None or type(old_total) is not int or old_total != payload_sum:
                         meta["total_size"] = payload_sum
                         index_path.write_text(json.dumps(index_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
                         actions.append(
