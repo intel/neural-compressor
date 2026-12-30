@@ -581,6 +581,10 @@ class DirectLmEvalEvaluator(_BaseEvaluator):
         ]
         if eval_args.get("apply_chat_template"):
             command.append("--apply_chat_template")
+        if eval_args.get("fewshot_as_multiturn"):
+            command.append("--fewshot_as_multiturn")
+        if eval_args.get("num_fewshot") is not None:
+            command.extend(["--num_fewshot", str(eval_args["num_fewshot"])])
         if eval_args.get("limit") is not None:
             command.extend(["--limit", str(eval_args["limit"])])
         gen_kwargs = dict(self.config.generation_config)
@@ -603,23 +607,45 @@ class DirectLmEvalEvaluator(_BaseEvaluator):
     ) -> EvaluationResult:
         runs = []
         logs = []
+        recovered_shutdown_errors: list[dict[str, str]] = []
         for run in range(1, self.config.num_runs + 1):
             cwd = self._run_dir(output_dir, run)
             log = cwd / "driver.log"
-            self.runner.run(
-                self._command(model_path, cwd, eval_args),
-                cwd=cwd,
-                log_path=log,
-                env=self._env(cwd, eval_args),
-            )
+            try:
+                self.runner.run(
+                    self._command(model_path, cwd, eval_args),
+                    cwd=cwd,
+                    log_path=log,
+                    env=self._env(cwd, eval_args),
+                )
+            except BenchmarkError as exc:
+                # vLLM's engine can abort during interpreter finalization after
+                # lm_eval has already aggregated and written its complete
+                # results_*.json. Trust completed, validated results only for
+                # that specific post-results crash; every other nonzero exit
+                # remains a failure.
+                log_text = log.read_text(encoding="utf-8", errors="ignore") if log.is_file() else ""
+                if not _lm_eval_post_results_shutdown_crash(log_text):
+                    raise
+                try:
+                    parsed = _parse_lm_eval(cwd, tasks=self.config.tasks)
+                except BenchmarkError:
+                    raise exc
+                recovered_shutdown_errors.append({"log": str(log), "error": str(exc)})
+            else:
+                parsed = _parse_lm_eval(cwd, tasks=self.config.tasks)
             logs.append(str(log))
-            runs.append(_parse_lm_eval(cwd, tasks=self.config.tasks))
+            runs.append(parsed)
         result = _aggregate_lm_eval(runs)
+        extra: dict[str, Any] = {}
+        if recovered_shutdown_errors:
+            extra["recovered_shutdown_errors"] = recovered_shutdown_errors
         details = self._details(
             model_path,
             eval_args,
             logs=logs,
             raw_result_sha256s=[run["raw_result_sha256"] for run in runs],
+            **extra,
         )
         return EvaluationResult(result["score"], result["metrics"], details=details)
 
@@ -862,6 +888,15 @@ class DirectEvalscopeEvaluator(_BaseEvaluator):
             raw_result_sha256=result["raw_result_sha256"],
         )
         return EvaluationResult(result["score"], result["metrics"], details=details)
+
+
+def _lm_eval_post_results_shutdown_crash(log_text: str) -> bool:
+    if "Saving results aggregated" not in log_text:
+        return False
+    return (
+        "Fatal Python error:" in log_text
+        or "terminate called without an active exception" in log_text
+    )
 
 
 _LM_EVAL_NON_METRIC_KEYS = frozenset({"sample_len", "sample_count", "num_samples"})

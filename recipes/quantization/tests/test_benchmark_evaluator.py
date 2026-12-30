@@ -316,3 +316,159 @@ def test_config_serialization_matches_schema_shape():
         "generation_config",
         "model_family",
     }
+
+
+def test_direct_lm_eval_passes_fewshot_chat_template_flags(tmp_path):
+    import json
+    import sys
+
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
+
+    fake_pkg = tmp_path / "fake_site" / "lm_eval"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("")
+    (fake_pkg / "__main__.py").write_text(
+        "import json, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "out = pathlib.Path(args[args.index('--output_path') + 1])\n"
+        "(out / 'argv.json').write_text(json.dumps(args))\n"
+        "(out / 'results_direct.json').write_text(json.dumps(%r))\n" % (lm_eval_payload(),)
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa",))
+    evaluator = DirectLmEvalEvaluator(config)
+    evaluator.evaluate(
+        "org/model",
+        output_dir=tmp_path / "direct_fewshot",
+        eval_args={
+            "python_executable": sys.executable,
+            "env": {"PYTHONPATH": str(tmp_path / "fake_site")},
+            "apply_chat_template": True,
+            "fewshot_as_multiturn": True,
+            "num_fewshot": 5,
+        },
+    )
+    argv = json.loads((tmp_path / "direct_fewshot" / "run-1" / "argv.json").read_text())
+    assert "--apply_chat_template" in argv
+    assert "--fewshot_as_multiturn" in argv
+    assert argv[argv.index("--num_fewshot") + 1] == "5"
+
+
+def test_direct_lm_eval_recovers_post_results_shutdown_crash(tmp_path):
+    import json
+    import sys
+
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
+
+    fake_pkg = tmp_path / "fake_site" / "lm_eval"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("")
+    (fake_pkg / "__main__.py").write_text(
+        "import json, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "out = pathlib.Path(args[args.index('--output_path') + 1])\n"
+        "(out / 'results_direct.json').write_text(json.dumps(%r))\n"
+        "print('Saving results aggregated', flush=True)\n"
+        "print('Fatal Python error: PyEval_SaveThread: the function must be called with the GIL held', flush=True)\n"
+        "sys.exit(1)\n" % (lm_eval_payload(),)
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa", "hellaswag"), num_runs=2)
+    result = DirectLmEvalEvaluator(config).evaluate(
+        "org/model",
+        output_dir=tmp_path / "direct_recover",
+        eval_args={"python_executable": sys.executable, "env": {"PYTHONPATH": str(tmp_path / "fake_site")}},
+    )
+    assert result.score == pytest.approx(0.75)
+    assert len(result.details["recovered_shutdown_errors"]) == 2
+    assert len(result.details["raw_result_sha256s"]) == 2
+    assert (tmp_path / "direct_recover" / "run-1" / "driver.log").is_file()
+
+
+def test_direct_lm_eval_rejects_shutdown_crash_with_incomplete_results(tmp_path):
+    import json
+    import sys
+
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
+
+    payload = lm_eval_payload()
+    payload["results"].pop("hellaswag")
+    payload["configs"].pop("hellaswag")
+    payload["n-samples"].pop("hellaswag")
+    fake_pkg = tmp_path / "fake_site" / "lm_eval"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("")
+    (fake_pkg / "__main__.py").write_text(
+        "import json, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "out = pathlib.Path(args[args.index('--output_path') + 1])\n"
+        "(out / 'results_direct.json').write_text(json.dumps(%r))\n"
+        "print('Saving results aggregated', flush=True)\n"
+        "print('terminate called without an active exception', flush=True)\n"
+        "sys.exit(1)\n" % (payload,)
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa", "hellaswag"))
+    with pytest.raises(BenchmarkError, match="rc=1"):
+        DirectLmEvalEvaluator(config).evaluate(
+            "org/model",
+            output_dir=tmp_path / "direct_incomplete",
+            eval_args={"python_executable": sys.executable, "env": {"PYTHONPATH": str(tmp_path / "fake_site")}},
+        )
+
+
+def test_direct_lm_eval_rejects_non_shutdown_failure_with_results(tmp_path):
+    import json
+    import sys
+
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
+
+    fake_pkg = tmp_path / "fake_site" / "lm_eval"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("")
+    (fake_pkg / "__main__.py").write_text(
+        "import json, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "out = pathlib.Path(args[args.index('--output_path') + 1])\n"
+        "(out / 'results_direct.json').write_text(json.dumps(%r))\n"
+        "print('some other failure', flush=True)\n"
+        "sys.exit(1)\n" % (lm_eval_payload(),)
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa", "hellaswag"))
+    with pytest.raises(BenchmarkError, match="rc=1"):
+        DirectLmEvalEvaluator(config).evaluate(
+            "org/model",
+            output_dir=tmp_path / "direct_other_failure",
+            eval_args={"python_executable": sys.executable, "env": {"PYTHONPATH": str(tmp_path / "fake_site")}},
+        )
+
+
+def test_lm_eval_post_results_shutdown_crash_markers():
+    from inc_auto_quant.benchmark_evaluator import _lm_eval_post_results_shutdown_crash
+
+    assert _lm_eval_post_results_shutdown_crash("Saving results aggregated\nFatal Python error: boom")
+    assert _lm_eval_post_results_shutdown_crash(
+        "Saving results aggregated\nterminate called without an active exception"
+    )
+    assert not _lm_eval_post_results_shutdown_crash("Fatal Python error: boom")
+    assert not _lm_eval_post_results_shutdown_crash("Saving results aggregated\nnormal exit")
+
+
+def test_direct_lm_eval_rejects_shutdown_crash_without_results_file(tmp_path):
+    import sys
+
+    from inc_auto_quant.benchmark_evaluator import DirectLmEvalEvaluator
+
+    fake_pkg = tmp_path / "fake_site" / "lm_eval"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("")
+    (fake_pkg / "__main__.py").write_text(
+        "import sys\n"
+        "print('Saving results aggregated', flush=True)\n"
+        "print('Fatal Python error: boom', flush=True)\n"
+        "sys.exit(1)\n"
+    )
+    config = BenchmarkEvalConfig(driver="lm_eval", tasks=("piqa",))
+    with pytest.raises(BenchmarkError, match="rc=1"):
+        DirectLmEvalEvaluator(config).evaluate(
+            "org/model",
+            output_dir=tmp_path / "direct_missing_results",
+            eval_args={"python_executable": sys.executable, "env": {"PYTHONPATH": str(tmp_path / "fake_site")}},
+        )
