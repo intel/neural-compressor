@@ -19,6 +19,8 @@ the stages that use them. A selected candidate converts to and from
 | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | Install, write a run specification, run one sweep, read the result |
 | [`docs/USAGE_GUIDE.md`](docs/USAGE_GUIDE.md) | CLI reference, `AutoQuantConfig` fields, thinking modes, throughput, KL proxy pruning, advisors, Python API, troubleshooting |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, run sequence, accuracy gate, selection, identities, workdir layout |
+| [`docs/ONPAR_QUANTIZATION.md`](docs/ONPAR_QUANTIZATION.md) | Module-for-module on-par quantization guide, per-model recipes and AutoRound/vLLM pitfalls |
+| [`docs/AUTO_QUANT_RECIPES.md`](docs/AUTO_QUANT_RECIPES.md) | Model-specific AutoRound/auto-quant recipes, scheme/algorithm/export reference, diffusion/VLM notes and field lessons |
 | [`docs/REAL_RUN_USAGE_CODEX.md`](docs/REAL_RUN_USAGE_CODEX.md) | Report of a 20-candidate `Qwen4-35B-A3B` MXFP4/MXFP8 run on H200 |
 | [`docs/RELEASE_REPORT.md`](docs/RELEASE_REPORT.md) | Test coverage and known limitations |
 | [`examples/`](examples/README.md) | Python examples for `AutoQuantWorkflow` and `execute_sweep` |
@@ -121,7 +123,7 @@ recipes/quantization/
 ├── inc_auto_quant/         package and CLI; advisor/ holds the advisor transports
 ├── schema/                 JSON Schema (draft 2020-12) for every artifact, schema_version 1
 ├── golden/                 example artifacts validated against schema/
-├── skills/                 instructions for coding agents that drive inc-quant
+├── skills/                 instructions for coding agents that drive inc-quant (including quantization-recipes)
 ├── scripts/                configure_advisor_endpoint.py, sync_skills.py
 ├── examples/               Python examples
 ├── docs/

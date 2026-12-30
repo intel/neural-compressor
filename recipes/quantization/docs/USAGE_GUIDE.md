@@ -33,6 +33,7 @@ This manual walks through installing `inc_auto_quant`, inspecting a model withou
    - [Low-Level Candidate Composition and Sweep (`execute_sweep`)](#92-low-level-candidate-composition-and-sweep-execute_sweep)
    - [Neural Compressor Core `AutoRoundConfig` Interoperability](#93-neural-compressor-core-autoroundconfig-interoperability)
 10. [Workspace Layout and Troubleshooting](#10-workspace-layout-and-troubleshooting)
+11. [Model-Specific Quantization Recipes & Field Experience](#11-model-specific-quantization-recipes--field-experience)
 
 ---
 
@@ -94,7 +95,7 @@ inc-quant inspect \
 
 Key fields in the JSON output:
 
-- `status`: `"resolved"` when all weight tensors map to known module families (`attention`, `routed_experts`, `shared_expert`, `dense_mlp`, `router`, `embedding`, `lm_head`, `vision`, `mtp`, `ple`, `hyper_connection`, `indexer`, `norms`), or `"needs_review"` if novel `unclassified:<name>` tensors appear.
+- `status`: `"resolved"` when all weight tensors map to known module families (`attention`, `routed_experts`, `shared_expert`, `dense_mlp`, `router`, `embedding`, `lm_head`, `vision`, `mtp`, `ple`, `hyper_connection`, `indexer`, `engram`, `compressor`, `norms`), or `"needs_review"` if novel `unclassified:<name>` tensors appear.
 - `module_families`: parameter counts, shard counts, dtypes, and sample tensor names per family.
 - `details.alignment_risks` (emitted with `--details`): linear projections whose `in_features` or `out_features` is smaller than the 128-element microscaling block size (`MXFP8` / `MXFP4`) or fails divisibility checks.
 - `details.thinking_capable`: whether `chat_template.jinja` or `tokenizer_config.json` exposes a toggleable `enable_thinking` flag.
@@ -301,6 +302,7 @@ Retention policies (`checkpoint_retention` / `--policy`):
 | `candidates` | `list[object]` | `[]` | Explicit `Candidate` entries (`name`, `config`, `eval_args`, `protected`, `scheme_family`). |
 | `ignore_layers` | `list[string]` | `[]` | Layer substrings or regex patterns forced to FP16/BF16 (`bits: 16`). |
 | `export_format` | `string` | `"auto_round"` | Checkpoint export format (`"auto_round"` or `"llm_compressor"` for `compressed-tensors`). |
+| `model_free` | `bool` | `false` | Propagate `model_free: true` to generated candidates (streams already-quantized sources; only plain-RTN pipelines survive the capability probe). Explicit candidates set `model_free` in their own `config`. |
 | `benchmark` | `object \| null` | `null` | `BenchmarkEvalConfig` object (Section 4). |
 | `evaluation_id` | `string` | `""` | Evaluation identity used in `plan_id` and the baseline cache key; `<driver>:<task1-task2-…>:v1` when omitted. It does not cover other benchmark or serving settings. |
 | `tolerable_loss` | `float \| null` | `0.02` | Maximum allowed relative accuracy drop vs. baseline (`0.02` = 2.0%). Set `null` for ungated sweeps. |
@@ -387,7 +389,7 @@ To pin model-specific vLLM flags from a reproducible JSON file, pass `serving.vl
 }
 ```
 
-User constraints in `ServingSpec` take precedence over recipe defaults. Unmapped or unsafe flags (`api_key`, `ssl_keyfile`, `middleware`, `uvicorn_log_config`) are rejected at plan time rather than silently ignored.
+User constraints in `ServingSpec` take precedence over recipe defaults. Unmapped or unsafe flags (`api_key`, `ssl_keyfile`, `middleware`, `uvicorn_log_config`) are rejected at plan time rather than silently ignored. Model-specific structured flags used by on-par recipes — `attention_config`, `engram_config`, `kernel_config`, `safetensors_load_strategy`, `disable_custom_all_reduce`, `block_size` — are accepted; see [`ONPAR_QUANTIZATION.md`](ONPAR_QUANTIZATION.md).
 
 ---
 
@@ -458,7 +460,7 @@ An **Outer Agent** (Codex CLI, GitHub Copilot CLI, Kimi Code, or Claude Code run
 
 ### 7.1 Mounting Skills per Coding Agent
 
-Link `recipes/quantization/skills/` (`autoround-sweep`, `benchmark-evaluate`, `advisor-analysis`, `advisor-repair`, `advisor-endpoint`) into your Outer Agent's skill discovery path using `scripts/sync_skills.py`:
+Link `recipes/quantization/skills/` (`autoround-sweep`, `benchmark-evaluate`, `onpar-quantization`, `quantization-recipes`, `advisor-analysis`, `advisor-repair`, `advisor-endpoint`) into your Outer Agent's skill discovery path using `scripts/sync_skills.py`:
 
 ```bash
 # Codex CLI
@@ -959,3 +961,69 @@ The baseline directory moves to `baseline_cache_dir` when that field is set. See
 | vLLM OOM during evaluation or throughput probe | `gpu_memory_utilization` or `max_model_len` exceeds free VRAM on the target GPU. | Lower `serving.gpu_memory_utilization` (e.g., `0.80`) and `serving.max_model_len`, or enable `heuristic_repair: true` for automatic Tier-1 serving backoff. |
 | `PreflightCheck("gpu", "failed", ...)` | `nvidia-smi` lists fewer GPUs than `serving.tp_size`, or is not available (non-NVIDIA host). The count includes every GPU on the host; `CUDA_VISIBLE_DEVICES` is not applied. | On NVIDIA hosts, check `nvidia-smi` and `serving.tp_size`. On other accelerators set `preflight_strict: false`. Pin devices with `CUDA_VISIBLE_DEVICES` regardless; vLLM honours it even though preflight does not. |
 | `AdvisorError: api_key must not be stored in AdvisorProfile` | Raw secret string placed inside JSON configuration. | Export the key in your shell (`export INC_ADVISOR_API_KEY=...`) and set `"api_key_env": "INC_ADVISOR_API_KEY"`. |
+
+
+---
+
+## 11. Model-Specific Quantization Recipes & Field Experience
+
+The curated recipe library lives in [`AUTO_QUANT_RECIPES.md`](AUTO_QUANT_RECIPES.md), with the outer-agent workflow in
+[`skills/quantization-recipes/SKILL.md`](../skills/quantization-recipes/SKILL.md). It aggregates validated
+AutoRound / auto-quant model recipes and field lessons from validated runs and this repository's docs, including dense vs
+MoE/fused-expert models, pre-quantized `model_free` handling, mixed precision `layer_config`/`ignore_layers`,
+export formats, diffusion/VLM notes, vLLM/compressed-tensors constraints, and evaluation pitfalls.
+
+### 11.1 Quick usage
+
+1. **Load the skill** in your outer coding agent (or read `skills/quantization-recipes/SKILL.md` manually):
+   ```bash
+   python recipes/quantization/scripts/sync_skills.py --target ~/.claude/skills
+   ```
+2. **Inspect without loading weights**:
+   ```bash
+   inc-quant inspect --model <model> --details --output inspection.json
+   ```
+3. **Consult the recipe library** (`docs/AUTO_QUANT_RECIPES.md` §3 LLM recipes, §4 diffusion/VLM,
+   §5 field lessons) and simulate `ignore_layers` + `layer_config` over the real tensor index before
+   writing `quant_run_spec.json`. Key traps include `mlp.gate` matching `gate_proj`, fused groups,
+   exported `ignore` coverage vs plaintext weights, MXFP8 `N >= 128`, and model-free/static-KV limits.
+4. **Author the spec** using explicit `candidates[].config` for mixed precision:
+   ```json
+   {
+     "schema_version": 2,
+     "model": "<MODEL>",
+     "workdir": "runs/<name>",
+     "candidates": [{
+       "name": "dense-mxfp4-mixed",
+       "config": {
+         "scheme": "MXFP4",
+         "model_free": true,
+         "export_format": "llm_compressor",
+         "ignore_layers": ["visual", "lm_head", "embed_tokens", "mtp", "in_proj_a", "in_proj_b"],
+         "layer_config": {
+           "self_attn": {"bits": 8, "data_type": "mx_fp", "group_size": 32, "act_bits": 8, "act_data_type": "mx_fp", "act_group_size": 32},
+           "linear_attn": {"bits": 8, "data_type": "mx_fp", "group_size": 32, "act_bits": 8, "act_data_type": "mx_fp", "act_group_size": 32}
+         }
+       }
+     }],
+     "benchmark": {"driver": "lm_eval", "tasks": ["piqa", "hellaswag", "mmlu", "gsm8k"], "runtime": "vllm"},
+     "serving": {"tp_size": 1, "max_model_len": 8192, "gpu_memory_utilization": 0.85, "thinking_mode": "auto"},
+     "tolerable_loss": 0.02,
+     "permissions": {"approval_policy": "gated"}
+   }
+   ```
+5. **Plan/run/verify**: `inc-quant plan` → `inc-quant run` → inspect export audit, do a real vLLM smoke
+   load + deterministic generation, then formal evaluation with raw JSON/SHA-256 evidence. Exit code 20
+   requires explicit user approval via `inc-quant resume --approve/--reject`.
+6. **Record** the structure fingerprint, matcher-simulated precision table, chosen recipe, version pins,
+   caveats and validation results in the run report / recipe doc.
+
+### 11.2 Version scope and provenance
+
+- Evidence spans auto-round 0.15–0.17, transformers 5.x and vLLM 0.28–0.34; module names, predefined
+  ignore lists, model-free scheme whitelists and kernel constraints are version-specific. Re-verify with
+  the installed auto-round source and actual checkpoint headers.
+- Commands in `AUTO_QUANT_RECIPES.md` are reference AutoRound invocations for recipe grounding/isolated
+  verification; production runs go through `inc-quant` / `AutoQuantWorkflow` (see §1.3 mapping table).
+- Published model recipe manifests are documentation references only and are not part of inc-quant's
+  runtime recipe store.

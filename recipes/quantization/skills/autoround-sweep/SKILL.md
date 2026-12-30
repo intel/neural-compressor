@@ -14,6 +14,11 @@ the work — never build a custom quantization, evaluation, or retry loop outsid
 it. Never modify `tasks`, `metrics`, `tolerable_loss`, or `selection` to force
 a failing candidate to pass.
 
+When the target is **module-for-module on-par with a reference checkpoint**
+(NVFP4/FP8 -> MXFP4/MXFP8, explicit `layer_config`/`ignore_layers`, `model_free`),
+also load the [`onpar-quantization`](../onpar-quantization/SKILL.md) skill and
+[`docs/ONPAR_QUANTIZATION.md`](../../docs/ONPAR_QUANTIZATION.md).
+
 Use `inc-quant` (`AutoQuantWorkflow`) as the single workflow controller. Never construct an ad-hoc quantization, evaluation, QDA, or retry shell loop outside `inc_auto_quant`.
 
 ## 1. Intake

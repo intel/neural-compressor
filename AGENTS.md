@@ -16,8 +16,10 @@ Claude Code.
 | Skill | Path | When to use |
 |---|---|---|
 | `autoround-sweep` | `recipes/quantization/skills/autoround-sweep/SKILL.md` | **Start here.** End-to-end AutoRound sweep: inspect, plan, run, handle approval gates, verify results. |
+| `onpar-quantization` | `recipes/quantization/skills/onpar-quantization/SKILL.md` | Module-for-module on-par quantization against a reference checkpoint (NVFP4/FP8 -> MXFP4/MXFP8): inspect reference headers, explicit candidate, export audit, evaluation. |
 | `advisor-endpoint` | `recipes/quantization/skills/advisor-endpoint/SKILL.md` | Configure an inner-advisor endpoint (OpenAI-compatible HTTP, Codex CLI, Copilot CLI, Kimi Code). |
-| `benchmark-evaluate` | `recipes/quantization/skills/benchmark-evaluate/SKILL.md` | Understand evaluation methodology, benchmark drivers, and thinking-mode gating. |
+| `benchmark-evaluate` | `recipes/quantization/skills/benchmark-evaluate/SKILL.md` | Formal evaluation methodology, the 4 inc-quant drivers, thinking-mode gating, and when/how to use standalone `benchmark/` suites (IFBench, HumanEval+, agent benchmarks, T2I/VBench). |
+| `quantization-recipes` | `recipes/quantization/skills/quantization-recipes/SKILL.md` | Model-specific AutoRound/auto-quant recipe selection: dense vs MoE/fused experts, mixed precision ignore/layer_config, model_free vs calibrated, export formats, diffusion/VLM notes and field-tested vLLM/eval fixes; backs `docs/AUTO_QUANT_RECIPES.md`. |
 
 > **Inner-advisor skills** (`advisor-analysis`, `advisor-repair`) in
 > `recipes/quantization/skills/` are system prompts for the LLM embedded
@@ -49,7 +51,8 @@ done
 > `sync_skills.py --target <dir>` syncs **all** skills (including inner-advisor
 > ones) into an arbitrary directory — it is used for programmatic provisioning
 > inside `AutoQuantWorkflow` and for manual IDE setup. The repo-root symlinks
-> above cover only the three outer-agent skills.
+> above cover only the outer-agent skills (`autoround-sweep`, `onpar-quantization`,
+`advisor-endpoint`, `benchmark-evaluate`, `quantization-recipes`).
 
 ## Outer-agent contract
 

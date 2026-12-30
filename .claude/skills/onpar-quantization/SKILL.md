@@ -1,0 +1,1 @@
+../../../recipes/quantization/skills/onpar-quantization/SKILL.md

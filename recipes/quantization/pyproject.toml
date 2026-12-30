@@ -33,10 +33,14 @@ include = ["inc_auto_quant*"]
 "share/inc_auto_quant/skills/advisor-endpoint" = ["skills/advisor-endpoint/SKILL.md"]
 "share/inc_auto_quant/scripts" = ["scripts/configure_advisor_endpoint.py", "scripts/sync_skills.py"]
 "share/inc_auto_quant/skills/autoround-sweep" = ["skills/autoround-sweep/SKILL.md"]
+"share/inc_auto_quant/skills/onpar-quantization" = ["skills/onpar-quantization/SKILL.md"]
+"share/inc_auto_quant/skills/quantization-recipes" = ["skills/quantization-recipes/SKILL.md"]
 "share/inc_auto_quant/docs" = [
   "docs/QUICKSTART.md",
   "docs/USAGE_GUIDE.md",
   "docs/ARCHITECTURE.md",
+  "docs/ONPAR_QUANTIZATION.md",
+  "docs/AUTO_QUANT_RECIPES.md",
   "docs/RELEASE_REPORT.md",
   "docs/REAL_RUN_USAGE_CODEX.md",
 ]
