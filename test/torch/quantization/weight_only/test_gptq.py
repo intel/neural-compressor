@@ -31,6 +31,30 @@ def get_woq_linear_num(model, woq_module_type_name):
     return woq_linear_num
 
 
+def test_gptq_model_without_checkpoint_path():
+    # A model built from a config (or any in-memory model) has no checkpoint path to resolve.
+    # GPTQ only needs one in layer-wise/block-wise mode, so the default config must still work.
+    config = transformers.LlamaConfig(
+        num_hidden_layers=2,
+        hidden_size=64,
+        intermediate_size=128,
+        num_attention_heads=4,
+        num_key_value_heads=4,
+        vocab_size=128,
+    )
+    model = transformers.LlamaForCausalLM(config).to(device).eval()
+    assert model.name_or_path == ""
+    example_inputs = torch.tensor([[10, 20, 30, 40, 50, 60]], dtype=torch.long).to(device)
+    with torch.no_grad():
+        fp32_out = model(example_inputs)[0]
+    model = prepare(model, GPTQConfig(bits=4, group_size=32))
+    run_fn(model)
+    model = convert(model)
+    assert get_woq_linear_num(model, "INCWeightOnlyLinear") == 14
+    with torch.no_grad():
+        q_out = model(example_inputs)[0]
+    assert torch.allclose(q_out, fp32_out, atol=0.1)
+
 class TestGPTQQuant:
     def setup_class(self):
         self.tiny_gptj = transformers.AutoModelForCausalLM.from_pretrained(
