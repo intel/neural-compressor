@@ -259,7 +259,7 @@ def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float3
             return jnp.array(1.0, dtype=compute_dtype)
         dtype_max = jnp.finfo(dtype).max.astype(orig_weight.dtype).astype(orig_weight.dtype)
         max_val = jnp.max(jnp.abs(orig_weight), axis=axis, keepdims=True)
-        return (max_val / dtype_max).astype(compute_dtype)
+        return jnp.where(max_val == 0, 1.0, max_val / dtype_max).astype(compute_dtype)
 
     @partial(jax.lax.composite, name="inc.get_scale_int")
     def integer_get_scale(orig_weight):
@@ -276,7 +276,7 @@ def get_scale(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.float3
             return jnp.array(1.0, dtype=compute_dtype)
         dtype_max = jnp.array(jnp.iinfo(dtype).max).astype(orig_weight.dtype)
         max_val = jnp.max(jnp.abs(orig_weight), axis=axis, keepdims=True)
-        return (max_val / dtype_max).astype(compute_dtype)
+        return jnp.where(max_val == 0, 1.0, max_val / dtype_max).astype(compute_dtype)
 
     if jnp.issubdtype(dtype, jnp.floating):
         return float_get_scale(orig_weight)
@@ -319,7 +319,11 @@ def get_q_params(orig_weight, dtype=ml_dtypes.float8_e4m3, compute_dtype=jnp.flo
         dtype_max = jnp.array(jnp.iinfo(dtype).max).astype(compute_dtype)
         orig_min = jnp.min(orig_weight, axis=axis, keepdims=True).astype(compute_dtype)
         orig_max = jnp.max(orig_weight, axis=axis, keepdims=True).astype(compute_dtype)
-        scale = (orig_max - orig_min) / (dtype_max - dtype_min)
+        # Include real zero only for constant groups so the constant maps to an endpoint.
+        constant = orig_min == orig_max
+        orig_min = jnp.where(constant, jnp.minimum(orig_min, 0), orig_min)
+        orig_max = jnp.where(constant, jnp.maximum(orig_max, 0), orig_max)
+        scale = jnp.where(orig_min == orig_max, 1.0, (orig_max - orig_min) / (dtype_max - dtype_min))
         zero_point = jnp.round(dtype_min - orig_min / scale)
         return scale.astype(compute_dtype), zero_point.astype(jnp.int32)
 

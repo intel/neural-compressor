@@ -49,6 +49,33 @@ def _read_value(var_or_array, is_const):
     return var_or_array if is_const else var_or_array.value
 
 
+@pytest.mark.parametrize(
+    "config_cls,dtype,batch,pruned",
+    [
+        (DynamicQuantConfig, "fp8_e4m3", [[1, -1, 0.5, -0.25], [-0.5, 1, -1, 0.25]], True),
+        (StaticQuantConfig, "fp8_e5m2", [[0.0] * 4] * 2, False),
+        (DynamicQuantConfig, "int8", [[-1.25] * 4] * 2, False),
+    ],
+    ids=["zero_channel", "zero_batch", "constant_batch"],
+)
+@pytest.mark.smoke_test
+def test_dense_degenerate_ranges(config_cls, dtype, batch, pruned):
+    inputs = keras.Input(shape=(4,))
+    model = keras.Model(inputs, keras.layers.Dense(3)(inputs))
+    kernel = jnp.array([[1, 1, -0.5], [0.2, 0.5, 1], [-0.1, -1, 0.25], [0.3, 0.25, 0.5]])
+    if pruned:
+        kernel = kernel.at[:, 0].set(0)
+    model.set_weights([kernel, jnp.array([0.25, -0.5, 0.75])])
+    batch = jnp.array(batch)
+    expected = model(batch)
+
+    config = config_cls(weight_dtype=dtype, activation_dtype=dtype, weight_scale_granularity="per_channel")
+    calibrate = (lambda m: m(batch)) if config_cls is StaticQuantConfig else None
+    q_model = quantize_model(model, config, calibrate)
+    actual = jax.jit(q_model)(batch)
+    assert jnp.allclose(actual, expected, rtol=0, atol=0.01 if dtype == "int8" else 0)
+
+
 @pytest.mark.parametrize("dynamic", [False, True], ids=["dynamic=False", "dynamic=True"])
 @pytest.mark.parametrize("const_vars", [False, True], ids=["const_vars=False", "const_vars=True"])
 @pytest.mark.parametrize(
