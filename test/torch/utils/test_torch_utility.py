@@ -4,7 +4,7 @@ import pytest
 import torch
 
 import neural_compressor.torch.utils.environ as inc_torch_env
-from neural_compressor.torch.utils.utility import get_double_quant_config_dict
+from neural_compressor.torch.utils.utility import get_double_quant_config_dict, validate_modules
 
 
 def get_gpt_j():
@@ -97,3 +97,8 @@ class TestPackingWithNumba:
     @patch.object(inc_torch_env, "is_numba_available", lambda: False)
     def test_numba_not_installed(self):
         assert inc_torch_env.can_pack_with_numba() is False, "`can_pack_with_numba` should return False."
+
+
+def test_validate_modules_error_names_the_modules():
+    with pytest.raises(ValueError, match="detected as dependent, fc and fc.linear"):
+        validate_modules([("fc", None), ("fc.linear", None)])

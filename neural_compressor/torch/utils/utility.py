@@ -520,7 +520,7 @@ def validate_modules(module_names):  # pragma: no cover
     # Check if the shortest name is a substring of the longest name
     if shortest_module in longest_module:
         raise ValueError(
-            "Invalid modules, at least two modules detected" " as dependent, {shortest_module} and {longest_module}"
+            f"Invalid modules, at least two modules detected as dependent, {shortest_module} and {longest_module}"
         )
     return True
 
